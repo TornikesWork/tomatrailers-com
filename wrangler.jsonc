@@ -9,9 +9,9 @@
     "not_found_handling": "single-page-application",
     "run_worker_first": ["/api/*", "/img/*"]
   },
-  // D1 and R2 are created automatically on first deploy
+  // D1 and KV are created automatically on first deploy
   "d1_databases": [{ "binding": "DB" }],
-  "r2_buckets": [{ "binding": "IMAGES" }],
+  "kv_namespaces": [{ "binding": "IMAGES" }],
   "send_email": [{ "name": "MAILER" }],
   "vars": { "CONTACT_FROM": "website@tomatrailers.com" },
   "routes": [

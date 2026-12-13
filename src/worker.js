@@ -110,10 +110,10 @@ export default {
     const method = req.method;
 
     if (p.startsWith('/img/')) {
-      const obj = await env.IMAGES.get(p.slice(5));
+      const obj = await env.IMAGES.get(p.slice(5), { type: 'stream', cacheTtl: 86400 });
       if (!obj) return new Response('Not found', { status: 404 });
-      return new Response(obj.body, {
-        headers: { 'content-type': obj.httpMetadata?.contentType || 'image/jpeg', 'cache-control': 'public, max-age=31536000, immutable', etag: obj.httpEtag },
+      return new Response(obj, {
+        headers: { 'content-type': 'image/jpeg', 'cache-control': 'public, max-age=31536000, immutable' },
       });
     }
 
@@ -201,7 +201,7 @@ export default {
         const buf = await req.arrayBuffer();
         if (buf.byteLength > 8 * 1024 * 1024) return bad('Image too large (max 8 MB)');
         const key = 'm/' + crypto.randomUUID() + '.jpg';
-        await env.IMAGES.put(key, buf, { httpMetadata: { contentType: 'image/jpeg' } });
+        await env.IMAGES.put(key, buf);
         return json({ url: '/img/' + key });
       }
       if (p === '/api/admin/messages' && method === 'GET') {

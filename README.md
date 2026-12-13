@@ -6,13 +6,13 @@ International brand site for TomaTrailers (cargo trailers and teardrop campers).
 - `src/worker.js`: Cloudflare Worker API
   - `GET /api/models`: visible models
   - `POST /api/contact`: contact form, stored in D1 and emailed via Email Routing
-  - `/api/admin/*`: password-protected admin (models CRUD, photo upload to R2, messages)
-  - `/img/*`: photos from R2
+  - `/api/admin/*`: password-protected admin (models CRUD, photo upload to KV, messages)
+  - `/img/*`: photos from KV
 - Admin panel: `/admin`
 
 ## Cloudflare setup
 
-Bindings (see `wrangler.jsonc`): D1 `DB`, R2 `IMAGES` (auto-created on first deploy), `send_email` `MAILER`.
+Bindings (see `wrangler.jsonc`): D1 `DB`, KV `IMAGES` (auto-created on first deploy), `send_email` `MAILER`.
 
 Secrets / variables to set on the Worker:
 - `ADMIN_PASSWORD`: admin panel password (secret)
