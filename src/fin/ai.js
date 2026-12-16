@@ -93,8 +93,10 @@ export async function extractDocument(env, docId, fetchFn = fetch, { force = fal
       }),
     });
     if (!r.ok) {
-      const t = (await r.text().catch(() => '')).slice(0, 150);
-      return markFailed(db, d.id, r.status === 429 ? '429 limit — სცადეთ მოგვიანებით' : `${r.status} ${t}`);
+      const t = await r.text().catch(() => '');
+      let m = t;
+      try { m = JSON.parse(t)?.error?.message || t; } catch {}
+      return markFailed(db, d.id, r.status === 429 ? '429 limit — სცადეთ მოგვიანებით' : `${r.status} ${String(m).slice(0, 290)}`);
     }
     const data = await r.json();
     const text = (data?.candidates?.[0]?.content?.parts || []).map((p) => p.text || '').join('');
@@ -125,4 +127,22 @@ async function extractRoute({ env, user, params }) {
   return json({ document: { ...doc, extracted: doc.extracted ? JSON.parse(doc.extracted) : null } });
 }
 
-export const routes = [{ method: 'POST', path: '/documents/:id/extract', roles: ['owner', 'accountant'], handler: extractRoute }];
+// Lists the models this API key may call, so the owner can pick a current GEMINI_MODEL.
+export async function listModels(env, fetchFn = fetch) {
+  const r = await fetchFn(API.replace(/\/$/, '') + '?pageSize=1000', { headers: { 'x-goog-api-key': env.GEMINI_API_KEY } });
+  if (!r.ok) throw new Error(`${r.status} ${(await r.text().catch(() => '')).slice(0, 290)}`);
+  const data = await r.json();
+  const models = (data.models || [])
+    .filter((m) => (m.supportedGenerationMethods || []).includes('generateContent'))
+    .map((m) => String(m.name).replace(/^models\//, ''));
+  return { current: env.GEMINI_MODEL || 'gemini-2.5-flash', models };
+}
+
+async function modelsRoute({ env }) {
+  try { return json(await listModels(env)); } catch (e) { return bad(String(e.message || e), 502); }
+}
+
+export const routes = [
+  { method: 'POST', path: '/documents/:id/extract', roles: ['owner', 'accountant'], handler: extractRoute },
+  { method: 'GET', path: '/ai/models', roles: ['owner'], handler: modelsRoute },
+];

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { env } from 'cloudflare:test';
-import { extractDocument, retryPending, validateExtraction } from '../../src/fin/ai.js';
+import { extractDocument, retryPending, validateExtraction, listModels } from '../../src/fin/ai.js';
 import { call, setupOwner } from './helpers.js';
 
 const gem = (obj, status = 200) => {
@@ -107,4 +107,35 @@ it('a document rejected while AI is running stays rejected', async () => {
   await env.DB.prepare("UPDATE fin_documents SET status = 'new' WHERE id = ?").bind(id).run();
   await extractDocument(env, id, g);
   expect((await doc(id)).status).toBe('confirmed');
+});
+
+describe('gemini errors and model list', () => {
+  it('stores the full Google error message, not raw JSON', async () => {
+    const { id } = await newDoc(7);
+    const msg = 'This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-9-flash instead.';
+    const f = async () => new Response(JSON.stringify({ error: { code: 404, message: msg, status: 'NOT_FOUND' } }), { status: 404 });
+    await extractDocument(env, id, f);
+    const d = await doc(id);
+    expect(d.status).toBe('failed');
+    expect(d.ai_error).toContain('gemini-9-flash instead');
+    expect(d.ai_error.startsWith('404 ')).toBe(true);
+  });
+  it('lists generateContent models for the owner', async () => {
+    const f = async (url, init) => {
+      expect(url).toContain('/v1beta/models');
+      expect(init.headers['x-goog-api-key']).toBe('test');
+      return new Response(JSON.stringify({ models: [
+        { name: 'models/gemini-9-flash', supportedGenerationMethods: ['generateContent', 'countTokens'] },
+        { name: 'models/text-embedding-9', supportedGenerationMethods: ['embedContent'] },
+      ] }), { headers: { 'content-type': 'application/json' } });
+    };
+    const r = await listModels(env, f);
+    expect(r).toEqual({ current: env.GEMINI_MODEL || 'gemini-2.5-flash', models: ['gemini-9-flash'] });
+  });
+  it('model list route is owner-only', async () => {
+    const c = await setupOwner();
+    const { createUser } = await import('./helpers.js');
+    const { cookie } = await createUser(c, { email: 'acc@toma.ge', name: 'A', password: 'acc-pass-1234', role: 'accountant' });
+    expect((await call('/api/fin/ai/models', { cookie })).status).toBe(403);
+  });
 });
