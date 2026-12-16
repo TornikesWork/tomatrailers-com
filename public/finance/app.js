@@ -132,12 +132,12 @@ async function route(ev) {
   }
   if (!S.me) { nav(); return name === 'setup' ? viewSetup() : viewLogin(arg); }
   const r = name || (isOA() ? 'home' : 'inbox');
-  const SECTION = { doc: 'inbox', quick: 'home', purchase: 'purchases', sale: 'sales', booking: 'rentals', accounts: 'more', parties: 'more', users: 'more', products: 'more', payroll: 'more', run: 'more', reports: 'more', print: 'more', recurring: 'more', help: 'more', party: 'more', bank: 'more', wo: 'production', stock: 'production' };
+  const SECTION = { doc: 'inbox', quick: 'home', purchase: 'purchases', sale: 'sales', booking: 'rentals', bookings: 'rentals', accounts: 'more', parties: 'more', users: 'more', products: 'more', payroll: 'more', run: 'more', reports: 'more', print: 'more', recurring: 'more', help: 'more', party: 'more', bank: 'more', wo: 'production', stock: 'production' };
   nav(SECTION[r] || r);
   app.onclick = null;
   const views = {
     home: viewHome, quick: () => viewQuick(arg), inbox: viewInbox, doc: () => viewDoc(arg), entries: viewEntries,
-    purchases: viewPurchases, purchase: () => viewPurchase(arg), sales: viewSales, sale: () => viewSale(arg), rentals: () => viewRentals(arg), booking: () => viewBooking(arg), products: viewProducts, parties: viewParties, more: viewMore, accounts: viewAccounts, users: viewUsers, payroll: viewPayroll, run: () => viewRun(arg), reports: viewReports, print: () => viewPrint(arg, arg2), recurring: viewRecurring, help: viewHelp, search: viewSearch, party: () => viewParty(arg), bank: () => viewBank(arg), production: viewProduction, wo: () => viewWorkOrder(arg), stock: viewStock,
+    purchases: viewPurchases, purchase: () => viewPurchase(arg), sales: viewSales, sale: () => viewSale(arg), rentals: () => viewRentals(arg), booking: () => viewBooking(arg), bookings: viewBookings, products: viewProducts, parties: viewParties, more: viewMore, accounts: viewAccounts, users: viewUsers, payroll: viewPayroll, run: () => viewRun(arg), reports: viewReports, print: () => viewPrint(arg, arg2), recurring: viewRecurring, help: viewHelp, search: viewSearch, party: () => viewParty(arg), bank: () => viewBank(arg), production: viewProduction, wo: () => viewWorkOrder(arg), stock: viewStock,
   };
   const v = views[r];
   if (!v || (!isOA() && !['inbox', 'doc', 'more', 'help'].includes(r)) || (r === 'users' && S.me.role !== 'owner')) { location.hash = isOA() ? '#/' : '#/inbox'; return; }
@@ -934,7 +934,7 @@ async function viewRentals(month) {
     return b ? `<a class="cal-b st-${b.status}" href="#/booking/${esc(b.id)}" title="${esc(b.party_name || b.customer_name)} · ${esc(b.start_date)} → ${esc(b.end_date)}">${b.start_date === date || day === 1 ? esc((b.party_name || b.customer_name).slice(0, 8)) : ''}</a>`
       : `<a class="cal-f" href="#/booking/new?unit=${esc(u.id)}&start=${date}" title="თავისუფალია ${date}"></a>`;
   };
-  app.innerHTML = `<div class="row" style="justify-content:space-between"><h1>ქირა</h1><a class="btn acc" href="#/booking/new">+ ჯავშანი</a></div>
+  app.innerHTML = `<div class="row" style="justify-content:space-between"><h1>ქირა</h1><span class="row"><a class="btn ghost" href="#/bookings">ყველა ჯავშანი</a><a class="btn acc" href="#/booking/new">+ ჯავშანი</a></span></div>
     <div class="row" style="margin-bottom:12px"><a class="btn ghost" href="#/rentals/${shiftMonth(m, -1)}">←</a><b>${mLabel(m)}</b><a class="btn ghost" href="#/rentals/${shiftMonth(m, 1)}">→</a>
       <span class="small muted" style="margin-inline-start:auto">დატვირთვა: <b>${d.occupancy.percent}%</b> (${d.occupancy.booked_days} / ${d.occupancy.capacity_days} დღე)</span></div>
     ${d.units.length ? `<div class="card scroll"><table class="cal"><tr><th class="unit">ერთეული</th>${dayNums.map((x) => `<th class="${x === todayDay ? 'today' : ''}">${x}</th>`).join('')}<th class="num">%</th></tr>
@@ -982,6 +982,18 @@ async function viewBooking(arg) {
   const q = new URLSearchParams(qs || location.hash.split('?')[1] || '');
   const live = liveCheck();
   const [{ units }, { parties }, d, srcOpts] = await Promise.all([api('/rental-units'), api('/parties?kind=customer'), isNew ? null : api('/bookings/' + encodeURIComponent(id)), moneyAccountsOpts()]);
+async function viewBookings() {
+  app.innerHTML = `<p><a href="#/rentals">← ქირა</a></p><h1>ყველა ჯავშანი</h1>
+    <p class="small muted">აქ ჩანს დაბრუნებული და გაუქმებული ჯავშნებიც.</p>
+    <div class="row lbar" id="lbar"></div><div class="list" id="lrows"><p class="muted">იტვირთება…</p></div>`;
+  await filteredList({ page: 'bookings', path: '/booking-list', key: 'bookings', statuses: { money: 'დასახურია: ქირა ან გირაო', ...BSTATUS }, hint: 'კლიენტი, ტელეფონი, ერთეული…',
+    card: (b) => { const due = b.price_minor - b.rent_paid; return `<a class="card entry" href="#/booking/${esc(b.id)}" style="display:block;text-decoration:none;margin-bottom:8px">
+      <div class="row" style="justify-content:space-between"><b>${esc(b.unit_name)} · ${esc(b.party_name || b.customer_name)}</b><span class="badge">${BSTATUS[b.status]}</span></div>
+      <div class="small muted">${esc(b.start_date)} → ${esc(b.end_date)} · ${dayDiff(b.start_date, b.end_date)} დღე${b.phone ? ' · ' + esc(b.phone) : ''}</div>
+      <div>${money(b.price_minor)} ₾${b.status === 'cancelled' ? '' : due > 0 ? ` · <span class="neg">დარჩა ${money(due)}</span>` : ' · <span class="pos">გადახდილია</span>'}${b.deposit_held > 0 ? ` · გირაო ინახება ${money(b.deposit_held)}` : ''}</div></a>`; },
+    none: empty('ჯავშნები ჯერ არ არის', 'დაამატეთ პირველი ჯავშანი: ერთეული, დღეები და კლიენტი.', '#/booking/new', '+ პირველი ჯავშანი') });
+}
+
   if (!live()) return;
   const start = q.get('start') || today();
   const k = d ? d.booking : { unit_id: q.get('unit') || '', start_date: start, end_date: new Date(Date.parse(start) + 2 * 864e5).toISOString().slice(0, 10), customer_name: '', phone: '', note: '', status: 'booked' };

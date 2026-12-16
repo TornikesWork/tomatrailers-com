@@ -4,6 +4,7 @@ import { isDate } from './rates.js';
 import { postEntry, LedgerError } from './ledger.js';
 import { splitVat } from './sales.js';
 import { audit } from './audit.js';
+import { listQuery } from './listing.js';
 
 const OA = ['owner', 'accountant'];
 const txt = (v, n = 200) => String(v ?? '').trim().slice(0, n);
@@ -124,6 +125,23 @@ async function listBookings({ req, env }) {
   });
 }
 
+// Every booking, newest first, the cancelled ones too (the month view leaves those out). status=money: rent not paid in full or a deposit still held.
+const PAID = "(SELECT COALESCE(SUM(amount_minor), 0) FROM fin_booking_payments p WHERE p.booking_id = b.id AND p.kind = 'rent')";
+const HELD = "(SELECT COALESCE(SUM(CASE kind WHEN 'deposit' THEN amount_minor WHEN 'deposit_return' THEN -amount_minor ELSE 0 END), 0) FROM fin_booking_payments p WHERE p.booking_id = b.id)";
+async function bookingHistory({ req, env }) {
+  const f = listQuery(req, {
+    statusCol: 'b.status', statuses: STATUSES, special: { money: `b.status <> 'cancelled' AND (b.price_minor > ${PAID} OR ${HELD} > 0)` },
+    text: ['b.customer_name', 'c.name', 'b.phone', 'b.note', 'u.name'],
+  });
+  const { results } = await env.DB.prepare(
+    `SELECT b.*, u.name AS unit_name, c.name AS party_name, ${PAID} AS rent_paid, ${HELD} AS deposit_held
+     FROM fin_bookings b JOIN fin_rental_units u ON u.id = b.unit_id LEFT JOIN fin_parties c ON c.id = b.customer_id
+     ${f.where} ORDER BY b.start_date DESC, b.created DESC LIMIT ? OFFSET ?`
+  ).bind(...f.binds).all();
+  const { rows, more } = f.page(results);
+  return json({ bookings: rows, more });
+}
+
 async function createBooking({ req, env, user }) {
   const b = await readJson(req);
   if (!b) return bad('Invalid request');
@@ -176,6 +194,8 @@ async function addPayment({ req, env, user, params }) {
   const v = await view(env.DB, params.id);
   if (!v) return bad('Not found', 404);
   const k = v.booking;
+  const CANCELLED = 'ჯავშანი გაუქმებულია და თანხას ვერ მიიღებს. ჯერ შეუცვალეთ სტატუსი.';
+  if (k.status === 'cancelled') return bad(CANCELLED, 409);
   if (!['rent', 'deposit', 'deposit_return'].includes(b.kind)) return bad('არასწორი ტიპი');
   if (!isDate(b.date)) return bad('არასწორი თარიღი');
   const amount = amt(b.amount);
@@ -194,14 +214,12 @@ async function addPayment({ req, env, user, params }) {
   const label = { rent: 'ქირა', deposit: 'გირაო', deposit_return: 'გირაოს დაბრუნება' }[b.kind];
   const id = crypto.randomUUID();
   await postEntry(env, user, {
-  const CANCELLED = 'ჯავშანი გაუქმებულია და თანხას ვერ მიიღებს. ჯერ შეუცვალეთ სტატუსი.';
-  if (k.status === 'cancelled') return bad(CANCELLED, 409);
     date: b.date, memo: `ქირა ${k.unit_name} ${k.start_date}→${k.end_date}: ${label}${note ? ' — ' + note : ''}`, lines,
   }, fetch, (entryId) => [
-    // For a deposit return the held amount is re-checked inside the batch: an invalid kind fails the CHECK and rolls everything back.
+    // A booking cancelled in the meantime takes no money, and for a deposit return the held amount is re-checked inside the batch: an invalid kind fails the CHECK and rolls everything back.
     env.DB.prepare(
       `INSERT INTO fin_booking_payments (id, booking_id, kind, date, amount_minor, account_id, entry_id, note, created)
-       SELECT ?1, ?2, CASE WHEN ?3 <> 'deposit_return' OR ?5 <= (SELECT COALESCE(SUM(CASE kind WHEN 'deposit' THEN amount_minor WHEN 'deposit_return' THEN -amount_minor ELSE 0 END), 0)
+       SELECT ?1, ?2, CASE WHEN EXISTS (SELECT 1 FROM fin_bookings WHERE id = ?2 AND status = 'cancelled') THEN 'cancelled' WHEN ?3 <> 'deposit_return' OR ?5 <= (SELECT COALESCE(SUM(CASE kind WHEN 'deposit' THEN amount_minor WHEN 'deposit_return' THEN -amount_minor ELSE 0 END), 0)
          FROM fin_booking_payments WHERE booking_id = ?2) THEN ?3 ELSE 'over_return' END, ?4, ?5, ?6, ?7, ?8, ?9`
     ).bind(id, k.id, b.kind, b.date, amount, account_id, entryId, note, Date.now()),
   ]).catch(async (e) => {
@@ -217,6 +235,7 @@ export const routes = [
   { method: 'POST', path: '/rental-units', roles: OA, handler: createUnit },
   { method: 'PUT', path: '/rental-units/:id', roles: OA, handler: updateUnit },
   { method: 'GET', path: '/bookings', roles: OA, handler: listBookings },
+  { method: 'GET', path: '/booking-list', roles: OA, handler: bookingHistory },
   { method: 'POST', path: '/bookings', roles: OA, handler: createBooking },
   { method: 'GET', path: '/bookings/:id', roles: OA, handler: getBooking },
   { method: 'PUT', path: '/bookings/:id', roles: OA, handler: updateBooking },
