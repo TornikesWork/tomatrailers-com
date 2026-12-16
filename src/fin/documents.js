@@ -1,0 +1,119 @@
+import { json, bad, readJson } from './http.js';
+import { audit } from './audit.js';
+import { sha256 } from './auth.js';
+import { extractDocument } from './ai.js';
+
+export const MAX_BYTES = 20 * 1024 * 1024;
+export const MIME = ['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif', 'application/pdf'];
+const COLS = 'd.id, d.filename, d.mime, d.size, d.sha256, d.source, d.uploaded_by, d.no_ai, d.status, d.extracted, d.ai_error, d.ai_attempts, d.entry_id, d.created, u.name AS uploaded_by_name';
+const STATUSES = ['new', 'extracted', 'failed', 'confirmed', 'rejected', 'skipped'];
+const canSeeAll = (user) => user.role === 'owner' || user.role === 'accountant';
+
+const decodeName = (h) => {
+  try { return decodeURIComponent(h || '').replace(/[\r\n\\/]/g, '_').slice(0, 200) || 'document'; } catch { return 'document'; }
+};
+const shape = (d) => (d ? { ...d, extracted: d.extracted ? JSON.parse(d.extracted) : null } : d);
+
+export async function loadDocument(db, user, id) {
+  const d = await db.prepare(`SELECT ${COLS}, d.r2_key FROM fin_documents d LEFT JOIN fin_users u ON u.id = d.uploaded_by WHERE d.id = ?`).bind(id).first();
+  if (!d || (!canSeeAll(user) && d.uploaded_by !== user.id)) return null;
+  return d;
+}
+
+// Stores bytes and creates the document row. Used by upload route (and later by email/Telegram intake).
+export async function storeDocument(env, ctx, user, { bytes, mime, filename, source = 'upload', noAi = false }) {
+  const db = env.DB;
+  if (!MIME.includes(mime)) return { error: bad('ფაილის ეს ტიპი არ მიიღება (JPG, PNG, WEBP, HEIC, PDF)', 415) };
+  if (!bytes.byteLength) return { error: bad('ცარიელი ფაილი') };
+  if (bytes.byteLength > MAX_BYTES) return { error: bad('ფაილი ძალიან დიდია (მაქს. 20 MB)', 413) };
+  const hash = await sha256(bytes);
+  const dup = await db.prepare('SELECT id FROM fin_documents WHERE sha256 = ?').bind(hash).first();
+  if (dup) return { error: bad('ეს დოკუმენტი უკვე ატვირთულია', 409, { id: dup.id }) };
+  const id = crypto.randomUUID(), now = new Date();
+  const key = `docs/${now.getUTCFullYear()}/${String(now.getUTCMonth() + 1).padStart(2, '0')}/${id}`;
+  const status = noAi || !user.ai_consent_at ? 'skipped' : 'new';
+  await env.DOCS.put(key, bytes, { httpMetadata: { contentType: mime } });
+  try {
+    await db.batch([
+      db.prepare('INSERT INTO fin_documents (id, r2_key, filename, mime, size, sha256, source, uploaded_by, no_ai, status, created) VALUES (?,?,?,?,?,?,?,?,?,?,?)')
+        .bind(id, key, filename, mime, bytes.byteLength, hash, source, user.id, noAi ? 1 : 0, status, now.getTime()),
+      audit(db, user.id, 'document.upload', 'document', id, null, { id, filename, mime, size: bytes.byteLength, source, status }),
+    ]);
+  } catch (e) {
+    await env.DOCS.delete(key);
+    const again = await db.prepare('SELECT id FROM fin_documents WHERE sha256 = ?').bind(hash).first();
+    if (again) return { error: bad('ეს დოკუმენტი უკვე ატვირთულია', 409, { id: again.id }) };
+    throw e;
+  }
+  if (status === 'new' && ctx?.waitUntil) ctx.waitUntil(extractDocument(env, id).catch((e) => console.error('extract failed', e)));
+  const { r2_key, ...doc } = await loadDocument(db, user, id);
+  return { document: shape(doc) };
+}
+
+async function uploadRoute({ req, env, ctx, user }) {
+  const len = Number(req.headers.get('content-length') || 0);
+  if (len > MAX_BYTES) return bad('ფაილი ძალიან დიდია (მაქს. 20 MB)', 413);
+  const mime = (req.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+  if (!MIME.includes(mime)) return bad('ფაილის ეს ტიპი არ მიიღება (JPG, PNG, WEBP, HEIC, PDF)', 415);
+  const bytes = new Uint8Array(await req.arrayBuffer());
+  const r = await storeDocument(env, ctx, user, {
+    bytes, mime, filename: decodeName(req.headers.get('x-filename')), noAi: req.headers.get('x-no-ai') === '1',
+  });
+  return r.error || json(r);
+}
+
+async function listRoute({ req, env, user }) {
+  const u = new URL(req.url).searchParams;
+  const where = [], args = [];
+  if (!canSeeAll(user)) { where.push('d.uploaded_by = ?'); args.push(user.id); }
+  if (STATUSES.includes(u.get('status'))) { where.push('d.status = ?'); args.push(u.get('status')); }
+  const limit = Math.min(Math.max(parseInt(u.get('limit')) || 50, 1), 200);
+  const offset = Math.max(parseInt(u.get('offset')) || 0, 0);
+  const { results } = await env.DB.prepare(
+    `SELECT ${COLS} FROM fin_documents d LEFT JOIN fin_users u ON u.id = d.uploaded_by
+     ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY d.created DESC LIMIT ? OFFSET ?`
+  ).bind(...args, limit, offset).all();
+  return json({ documents: results.map(shape) });
+}
+
+async function getRoute({ env, user, params }) {
+  const d = await loadDocument(env.DB, user, params.id);
+  if (!d) return bad('Not found', 404);
+  const { r2_key, ...doc } = d;
+  return json({ document: shape(doc) });
+}
+
+async function fileRoute({ env, user, params }) {
+  const d = await loadDocument(env.DB, user, params.id);
+  if (!d) return bad('Not found', 404);
+  const obj = await env.DOCS.get(d.r2_key);
+  if (!obj) return bad('ფაილი ვერ მოიძებნა', 404);
+  return new Response(obj.body, {
+    headers: {
+      'content-type': d.mime,
+      'content-disposition': `inline; filename*=UTF-8''${encodeURIComponent(d.filename)}`,
+      'cache-control': 'private, no-store',
+      'x-content-type-options': 'nosniff',
+    },
+  });
+}
+
+async function rejectRoute({ req, env, user, params }) {
+  const b = (await readJson(req)) || {};
+  const d = await loadDocument(env.DB, user, params.id);
+  if (!d) return bad('Not found', 404);
+  if (d.status === 'confirmed' || d.status === 'rejected') return bad('დოკუმენტი უკვე დამუშავებულია', 409);
+  await env.DB.batch([
+    env.DB.prepare("UPDATE fin_documents SET status = 'rejected' WHERE id = ?").bind(d.id),
+    audit(env.DB, user.id, 'document.reject', 'document', d.id, { status: d.status }, { status: 'rejected', reason: String(b.reason || '').slice(0, 500) }),
+  ]);
+  return json({ ok: true });
+}
+
+export const routes = [
+  { method: 'POST', path: '/documents', handler: uploadRoute },
+  { method: 'GET', path: '/documents', handler: listRoute },
+  { method: 'GET', path: '/documents/:id', handler: getRoute },
+  { method: 'GET', path: '/documents/:id/file', handler: fileRoute },
+  { method: 'POST', path: '/documents/:id/reject', roles: ['owner', 'accountant'], handler: rejectRoute },
+];
