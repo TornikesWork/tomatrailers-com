@@ -41,8 +41,7 @@ async function accounts(force) {
 
 /* ---------- nav & router ---------- */
 function nav(route) {
-  const items = [['inbox', 'შემოსულები']];
-  if (isOA()) items.push(['entries', 'ჩანაწერები'], ['accounts', 'ნაშთები']);
+  const items = isOA() ? [['home', 'მთავარი'], ['inbox', 'შემოსულები'], ['entries', 'ჩანაწერები'], ['accounts', 'ნაშთები']] : [['inbox', 'შემოსულები']];
   if (S.me && S.me.role === 'owner') items.push(['users', 'მომხმარებლები']);
   $('#nav').innerHTML = S.me
     ? items.map(([k, t]) => `<a href="#/${k}" class="${route === k ? 'on' : ''}">${t}</a>`).join('') + `<button id="logout" title="${esc(S.me.email)}">გასვლა</button>`
@@ -59,11 +58,11 @@ async function route() {
     try { S.me = (await api('/me')).user; } catch { S.me = null; }
   }
   if (!S.me) { nav(); return name === 'setup' ? viewSetup() : viewLogin(); }
-  const r = name || 'inbox';
-  nav(r === 'doc' ? 'inbox' : r);
-  const views = { inbox: viewInbox, doc: () => viewDoc(arg), entries: viewEntries, accounts: viewAccounts, users: viewUsers };
+  const r = name || (isOA() ? 'home' : 'inbox');
+  nav(r === 'doc' ? 'inbox' : r === 'quick' ? 'home' : r);
+  const views = { home: viewHome, quick: () => viewQuick(arg), inbox: viewInbox, doc: () => viewDoc(arg), entries: viewEntries, accounts: viewAccounts, users: viewUsers };
   const v = views[r];
-  if (!v || (!isOA() && r !== 'inbox' && r !== 'doc') || (r === 'users' && S.me.role !== 'owner')) { location.hash = '#/inbox'; return; }
+  if (!v || (!isOA() && r !== 'inbox' && r !== 'doc') || (r === 'users' && S.me.role !== 'owner')) { location.hash = isOA() ? '#/' : '#/inbox'; return; }
   try { await v(); } catch (e) { if (seq === route.seq) app.innerHTML = `<p class="err">${esc(e.message)}</p>`; }
 }
 window.addEventListener('hashchange', route);
@@ -78,7 +77,7 @@ function viewLogin() {
   $('#f').onsubmit = async (ev) => {
     ev.preventDefault();
     const f = Object.fromEntries(new FormData(ev.target));
-    try { await api('/login', { method: 'POST', body: f }); S.me = null; location.hash = '#/inbox'; route(); } catch (e) { $('#e').textContent = e.message; }
+    try { await api('/login', { method: 'POST', body: f }); S.me = null; location.hash = '#/'; route(); } catch (e) { $('#e').textContent = e.message; }
   };
 }
 
@@ -96,7 +95,7 @@ function viewSetup() {
     try {
       await api('/setup', { method: 'POST', body: f });
       await api('/login', { method: 'POST', body: { email: f.email, password: f.password } });
-      location.hash = '#/inbox';
+      location.hash = '#/';
     } catch (e) { $('#e').textContent = e.status === 403 ? 'არასწორი token, ან მფლობელი უკვე შექმნილია.' : e.message; }
   };
 }
@@ -300,6 +299,130 @@ async function viewEntries() {
     try { await api(`/entries/${encodeURIComponent(id)}/reverse`, { method: 'POST', body: { memo } }); toast('შებრუნდა'); load(); } catch (er) { alert(er.message); }
   };
   await load();
+}
+
+/* ---------- home (dashboard) ---------- */
+const MONTHS = ['იან', 'თებ', 'მარ', 'აპრ', 'მაი', 'ივნ', 'ივლ', 'აგვ', 'სექ', 'ოქტ', 'ნოე', 'დეკ'];
+const mLabel = (ym) => MONTHS[Number(ym.slice(5, 7)) - 1] + ' ' + ym.slice(2, 4);
+const isMoney = (a) => a.type === 'asset' && a.code >= '1100' && a.code < '1300';
+
+async function viewHome() {
+  const live = liveCheck();
+  const d = await api('/reports/summary?months=6');
+  if (!live()) return;
+  const cur = d.months[d.months.length - 1];
+  const res = cur.income_gel - cur.expense_gel;
+  const total = d.money.reduce((s, m) => s + m.balance_gel, 0);
+  const max = Math.max(1, ...d.months.flatMap((m) => [m.income_gel, m.expense_gel]));
+  const catMax = Math.max(1, ...d.categories.map((c) => c.amount_gel));
+  const pending = d.inbox.new + d.inbox.extracted + d.inbox.failed;
+  const from = d.month + '-01', to = today().slice(0, 7) === d.month ? today() : d.month + '-31';
+  app.innerHTML = `<h1>მთავარი</h1>
+    <div class="row quick">
+      <a class="btn acc" href="#/quick/expense">− ხარჯი</a>
+      <a class="btn" href="#/quick/income">+ შემოსავალი</a>
+      <a class="btn ghost" href="#/quick/transfer">⇄ გადარიცხვა</a>
+      <a class="btn ghost" href="#/inbox">📎 ქვითრის ატვირთვა</a>
+    </div>
+    ${pending ? `<a class="card notice" href="#/inbox">შემოსულებში დასამუშავებელია: <b>${pending}</b>
+      ${d.inbox.extracted ? ` · ამოკითხული, დასადასტურებელი ${d.inbox.extracted}` : ''}${d.inbox.failed ? ` · შეცდომით ${d.inbox.failed}` : ''} →</a>` : ''}
+    <div class="tiles">
+      <div class="card tile"><div class="small muted">ფული სულ</div><div class="big">${money(total)} ₾</div></div>
+      <div class="card tile"><div class="small muted">შემოსავალი · ${mLabel(cur.month)}</div><div class="big">${money(cur.income_gel)} ₾</div></div>
+      <div class="card tile"><div class="small muted">ხარჯი · ${mLabel(cur.month)}</div><div class="big">${money(cur.expense_gel)} ₾</div></div>
+      <div class="card tile"><div class="small muted">შედეგი · ${mLabel(cur.month)}</div><div class="big ${res < 0 ? 'neg' : 'pos'}">${res < 0 ? '' : '+'}${money(res)} ₾</div></div>
+    </div>
+    <div class="grid2">
+      <div class="card"><h2 style="margin-top:0">ფული ანგარიშებზე</h2>
+        <table>${d.money.map((m) => `<tr><td>${esc(m.code)} ${esc(m.name)}</td><td class="num ${m.balance_gel < 0 ? 'neg' : ''}">${money(m.balance_gel)} ₾</td></tr>`).join('')}</table>
+        ${d.money.some((m) => m.balance_gel < 0) ? '<p class="small muted">უარყოფითი ნაშთი ნიშნავს, რომ ანგარიშიდან მეტი გავიდა, ვიდრე ჩაწერილია შემოსულად. შეამოწმეთ, ყველა შემოსავალი ხომ შეყვანილია.</p>' : ''}
+      </div>
+      <div class="card"><h2 style="margin-top:0">შემოსავალი და ხარჯი, 6 თვე</h2>
+        <div class="legend small"><span><i class="sw s1"></i>შემოსავალი</span><span><i class="sw s2"></i>ხარჯი</span></div>
+        <div class="chart" role="img" aria-label="შემოსავალი და ხარჯი თვეების მიხედვით">
+          ${d.months.map((m) => `<div class="col"><div class="bars">
+            <i class="b s1" style="height:${(m.income_gel / max) * 100}%" title="${mLabel(m.month)} · შემოსავალი ${money(m.income_gel)} ₾"></i>
+            <i class="b s2" style="height:${(m.expense_gel / max) * 100}%" title="${mLabel(m.month)} · ხარჯი ${money(m.expense_gel)} ₾"></i>
+          </div><div class="small muted">${mLabel(m.month)}</div></div>`).join('')}
+        </div>
+        <details class="small"><summary>ცხრილად</summary><table><tr><th>თვე</th><th class="num">შემოსავალი ₾</th><th class="num">ხარჯი ₾</th><th class="num">შედეგი ₾</th></tr>
+          ${d.months.map((m) => `<tr><td>${mLabel(m.month)}</td><td class="num">${money(m.income_gel)}</td><td class="num">${money(m.expense_gel)}</td><td class="num">${money(m.income_gel - m.expense_gel)}</td></tr>`).join('')}</table></details>
+      </div>
+    </div>
+    <div class="grid2" style="margin-top:16px">
+      <div class="card"><h2 style="margin-top:0">ხარჯები კატეგორიებით · ${mLabel(cur.month)}</h2>
+        ${d.categories.length ? d.categories.map((c) => `<div class="hbar" title="${esc(c.name)} ${money(c.amount_gel)} ₾">
+          <div class="row" style="justify-content:space-between"><span>${esc(c.code)} ${esc(c.name)}</span><b>${money(c.amount_gel)} ₾</b></div>
+          <div class="track"><i class="s1" style="width:${Math.max(2, (c.amount_gel / catMax) * 100)}%"></i></div></div>`).join('') : '<p class="muted">ამ თვეში ხარჯი ჯერ არ არის.</p>'}
+      </div>
+      <div class="card"><h2 style="margin-top:0">ექსპორტი ბუღალტრისთვის</h2>
+        <p class="small muted">CSV ფაილი Excel-ში იხსნება. ჟურნალი: ყველა ოპერაცია. ბრუნვითი უწყისი: ნაშთი და ბრუნვა ანგარიშებით.</p>
+        <form id="exp" class="row"><div><label>დან</label><input type="date" name="from" value="${from}" required></div>
+          <div><label>მდე</label><input type="date" name="to" value="${to}" required></div></form>
+        <div class="row" style="margin-top:10px"><button class="btn ghost" data-x="journal">⬇ ჟურნალი</button><button class="btn ghost" data-x="trial-balance">⬇ ბრუნვითი უწყისი</button></div>
+      </div>
+    </div>`;
+  $$('[data-x]').forEach((b) => (b.onclick = () => {
+    const f = $('#exp');
+    if (!f.reportValidity()) return;
+    if (f.from.value > f.to.value) return alert('„დან“ თარიღი „მდე“-ზე გვიან არის.');
+    location.href = `/api/fin/export/${b.dataset.x}.csv?` + new URLSearchParams({ from: f.from.value, to: f.to.value });
+  }));
+}
+
+/* ---------- quick entry: expense / income / transfer ---------- */
+const QUICK = {
+  expense: { title: 'ხარჯი', cat: 'expense', catLabel: 'რაზე დაიხარჯა', srcLabel: 'საიდან გადავიხადე', debt: 'acc-3110', debtLabel: 'ჯერ არ გადამიხდია (ვალი მომწოდებელს)' },
+  income: { title: 'შემოსავალი', cat: 'income', catLabel: 'რისგან შემოვიდა', srcLabel: 'სად შემოვიდა', debt: 'acc-1410', debtLabel: 'ჯერ არ გადაუხდია (კლიენტის ვალი)' },
+  transfer: { title: 'გადარიცხვა ანგარიშებს შორის', srcLabel: 'საიდან', dstLabel: 'სად' },
+};
+
+async function viewQuick(kind) {
+  const q = QUICK[kind];
+  if (!q) { location.hash = '#/'; return; }
+  const live = liveCheck();
+  const accs = (await accounts()).filter((a) => a.active);
+  if (!live()) return;
+  const opt = (list) => list.map((a) => `<option value="${esc(a.id)}">${esc(a.code)} ${esc(a.name)}</option>`).join('');
+  const moneyAccs = accs.filter(isMoney);
+  const debt = q.debt && accs.find((a) => a.id === q.debt);
+  const srcOpts = opt(moneyAccs) + (debt ? `<option value="${esc(debt.id)}">${esc(q.debtLabel)}</option>` : '');
+  app.innerHTML = `<h1>${q.title}</h1>
+    <div class="row" style="margin-bottom:12px">${Object.entries(QUICK).map(([k, v]) => `<a class="btn ${k === kind ? '' : 'ghost'}" href="#/quick/${k}">${v.title.split(' ')[0]}</a>`).join('')}</div>
+    <form class="card" id="qf">
+      <div class="row"><div style="flex:2"><label>თანხა</label><input name="amount" inputmode="decimal" placeholder="0,00" required autofocus></div>
+        <div style="flex:1"><label>ვალუტა</label><select name="currency">${CUR.map((c) => `<option>${c}</option>`).join('')}</select></div>
+        <div style="flex:1" id="rateBox" hidden><label>კურსი (ცარიელი = ეროვნული ბანკი)</label><input name="rate" inputmode="decimal" placeholder="ავტომატურად"></div></div>
+      ${q.cat ? `<label>${q.catLabel}</label><select name="cat">${opt(accs.filter((a) => a.type === q.cat))}</select>` : `<label>${q.srcLabel}</label><select name="from">${opt(moneyAccs)}</select>`}
+      <label>${q.cat ? q.srcLabel : q.dstLabel}</label><select name="${q.cat ? 'src' : 'to'}">${q.cat ? srcOpts : opt(moneyAccs)}</select>
+      <div class="row"><div style="flex:1"><label>თარიღი</label><input type="date" name="date" value="${today()}" required></div>
+        <div style="flex:3"><label>აღწერა</label><input name="memo" maxlength="500" placeholder="${kind === 'expense' ? 'მაგ. ღერძი 750 კგ, ფორვარდერი' : kind === 'income' ? 'მაგ. კემპერის ავანსი' : 'მაგ. ბანკიდან სალაროში'}"></div></div>
+      <p class="err" id="qe"></p>
+      <div class="row"><button class="btn acc">ჩაწერა</button><a class="btn ghost" href="#/">გაუქმება</a></div>
+    </form>
+    <p class="small muted">${kind === 'transfer' ? 'ერთ ვალუტაში გადარიცხვისთვის. ვალუტის კონვერტაცია (მაგ. USD → GEL) ჩაწერეთ „ჩანაწერებში“ ან ქვითრის დადასტურებით.' : 'ქვითარი თუ გაქვთ, ჯობს „შემოსულებში“ ატვირთოთ: დოკუმენტი ჩანაწერს მიებმება.'}</p>`;
+  const f = $('#qf');
+  if (f.to && f.to.options.length > 1) f.to.selectedIndex = 1; // don't start a transfer from and to the same account
+  f.currency.onchange = () => { $('#rateBox').hidden = f.currency.value === 'GEL'; };
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    const amount = f.amount.value.trim();
+    const line = (account_id, side) => ({ account_id, side, amount, currency: f.currency.value, rate: f.currency.value === 'GEL' ? undefined : f.rate.value.trim() || undefined });
+    let lines;
+    if (kind === 'expense') lines = [line(f.cat.value, 'debit'), line(f.src.value, 'credit')];
+    else if (kind === 'income') lines = [line(f.src.value, 'debit'), line(f.cat.value, 'credit')];
+    else {
+      if (f.from.value === f.to.value) { $('#qe').textContent = 'აირჩიეთ ორი სხვადასხვა ანგარიში.'; return; }
+      lines = [line(f.to.value, 'debit'), line(f.from.value, 'credit')];
+    }
+    const btn = f.querySelector('button');
+    btn.disabled = true;
+    try {
+      await api('/entries', { method: 'POST', body: { date: f.date.value, memo: f.memo.value.trim(), lines } });
+      toast(q.title.split(' ')[0] + ' ჩაიწერა');
+      location.hash = '#/';
+    } catch (er) { $('#qe').textContent = er.message; btn.disabled = false; }
+  };
 }
 
 /* ---------- accounts & balances ---------- */
