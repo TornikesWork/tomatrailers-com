@@ -155,3 +155,4 @@ form.card+.list{margin-top:10px}
   table.tight td:nth-child(2){font-size:13px;overflow-wrap:anywhere}
   table.tight .btn.small{padding:7px 8px;font-size:12px}
 }
+.empty{text-align:center;padding:24px 16px}.empty p{margin:6px auto 12px;max-width:440px}

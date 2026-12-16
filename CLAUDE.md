@@ -28,14 +28,14 @@ This repo also serves tomatrailers.com (marketing site); the finance app lives a
 - Gemini: model gemini-flash-latest (fallback flash-lite), secret GEMINI_API_KEY. Free key now; paid key later = just replace the secret. 429 does not consume ai_attempts; other errors stop after 5.
 
 ## Modules done
-Inbox with AI receipt reading, quick income/expense/transfer, purchases with landed cost, sales (advances, profit per unit), rentals (calendar, deposits), payroll, recurring expenses, bank CSV import, production/work orders + stock, party statements, search, P&L / balance sheet / VAT report, CSV exports (journal, trial balance, sales), printable invoice/rental confirmation (not a tax invoice), backup, help page.
+Inbox with AI receipt reading, quick income/expense/transfer, purchases with landed cost, sales (advances, profit per unit), rentals (calendar, deposits), payroll, recurring expenses, bank CSV import, production/work orders + stock with reorder alerts (fin_stock_min, keyed by part code or name), party statements, search, P&L / balance sheet / VAT report, CSV exports with Georgian headers (journal, trial balance, sales), printable invoice/rental confirmation (not a tax invoice), backup, help page.
 
 ## Unverified / known risks
 - Real TBC/Bank of Georgia CSV formats never seen; Gemini, Telegram bot and email routing not tested live; payroll rates + deadlines need accountant confirmation.
 - The cloud sandbox cannot reach tomatrailers.com, so live UI was never checked there. Live checks must come from a local session with a logged-in browser.
 
 ## Ideas not yet done
-Live QA pass on every screen (mobile 390px + desktop), real bank CSV tests, RS.ge export formats (ask accountant), stock reorder alerts, multi-currency receivables on home, better empty states, accessibility pass.
+Live QA pass on every screen (mobile 390px + desktop), real bank CSV tests, RS.ge export formats (ask accountant), accessibility pass.
 
 ## Git
 Branch work on `claude/*` is fine; final deploy = push to `main` (git push origin <branch>:main). If two sessions work at once, `git pull` first.

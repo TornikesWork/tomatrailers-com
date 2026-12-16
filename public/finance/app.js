@@ -22,6 +22,8 @@ function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.ad
 // The server's few technical messages, in Georgian.
 const ERR_KA = { 'Not found': 'ვერ მოიძებნა.', 'Invalid request': 'მოთხოვნა არასწორია. განაახლეთ გვერდი და სცადეთ თავიდან.', Forbidden: 'ამის უფლება არ გაქვთ.', Unauthorized: 'შესვლის ვადა გავიდა. განაახლეთ გვერდი და თავიდან შედით.', 'Server error': 'სერვერის შეცდომა. სცადეთ თავიდან.', 'Method not allowed': 'ეს მოქმედება მიუწვდომელია.' };
 // Phones show table.cards as one card per row: every cell gets its column title as a label.
+// An empty list says what the page is for and gives the first step.
+const empty = (title, hint, href, label) => `<div class="card empty"><b>${title}</b><p class="small muted">${hint}</p>${href ? `<a class="btn ghost small" href="${href}">${label}</a>` : ''}</div>`;
 function labelCells() {
   $$('table.cards', app).forEach((t) => {
     const heads = [...t.rows[0].cells].map((h) => h.textContent.trim());
@@ -174,7 +176,7 @@ async function loadList() {
         const sub = [x.vendor_name, x.total && `${x.total} ${x.currency || ''}`, x.doc_date].filter(Boolean).join(' · ');
         return `<a class="item" href="#/doc/${esc(d.id)}"><div><b>${esc(d.filename)}</b><div class="small muted">${esc(sub || dt(d.created))}${isOA() ? ' · ' + esc(d.uploaded_by_name || '') : ''}</div></div>${badge(d.status)}</a>`;
       }).join('')
-    : '<p class="muted pad">დოკუმენტები ჯერ არ არის.</p>';
+    : st ? '<p class="muted pad">ამ სტატუსით დოკუმენტი არ არის.</p>' : '<p class="muted pad">დოკუმენტები ჯერ არ არის. გადაუღეთ ქვითარს ფოტო და ზემოთ ატვირთეთ.</p>';
   clearInterval(route.poll);
   if (documents.some((d) => d.status === 'new')) route.poll = setInterval(loadList, 8000);
 }
@@ -350,7 +352,7 @@ async function viewEntries() {
       <table><tr><th>ანგარიში</th><th class="num">დებეტი ₾</th><th class="num">კრედიტი ₾</th></tr>
       ${e.lines.map((l) => `<tr><td>${esc(l.code)} ${esc(l.account_name)}${l.currency !== 'GEL' ? `<div class="small muted">${money(l.amount_minor)} ${esc(l.currency)} @ ${(l.rate_micro / 1e6).toFixed(4)}</div>` : ''}</td>
         <td class="num">${l.debit_gel ? money(l.debit_gel) : ''}</td><td class="num">${l.credit_gel ? money(l.credit_gel) : ''}</td></tr>`).join('')}</table></div>`).join('')
-      : '<p class="muted">ამ პერიოდში ჩანაწერები არ არის.</p>';
+      : empty('ამ პერიოდში ჩანაწერები არ არის', 'შეცვალეთ თარიღები ზემოთ, ან ჩაწერეთ პირველი ხარჯი.', '#/quick/expense', '− ხარჯის ჩაწერა');
     const next = entries.length === PAGE ? `<p id="moreE"><button class="btn ghost" data-more="${offset + PAGE}">მეტის ჩვენება</button></p>` : '';
     if (offset) $('#ents').insertAdjacentHTML('beforeend', html + next); else $('#ents').innerHTML = html + next;
   };
@@ -381,6 +383,8 @@ async function viewHome() {
   const max = Math.max(1, ...d.months.flatMap((m) => [m.income_gel, m.expense_gel]));
   const catMax = Math.max(1, ...d.categories.map((c) => c.amount_gel));
   const owed = td.owed_totals || [], owedN = owed.reduce((t, x) => t + x.n, 0);
+  // Nothing recorded in six months and no money anywhere: show the first steps instead of only zeros.
+  const fresh = d.money.every((m) => !m.balance_gel) && d.months.every((m) => !m.income_gel && !m.expense_gel);
   const pending = d.inbox.new + d.inbox.extracted + d.inbox.failed;
   const from = d.month + '-01', to = today();
   app.innerHTML = `<h1>მთავარი</h1>
@@ -393,6 +397,12 @@ async function viewHome() {
     ${pending ? `<a class="card notice" href="#/inbox">შემოსულებში დასამუშავებელია: <b>${pending}</b>
       ${d.inbox.extracted ? ` · ამოკითხული, დასადასტურებელი ${d.inbox.extracted}` : ''}${d.inbox.failed ? ` · შეცდომით ${d.inbox.failed}` : ''} →</a>` : ''}
     ${todoHtml(td)}
+    ${fresh ? `<div class="card todo"><h2 style="margin-top:0">საიდან დავიწყო</h2><ul>
+      <li><a href="#/quick/expense">1. ჩაწერეთ პირველი ხარჯი</a></li>
+      <li><a href="#/inbox">2. ატვირთეთ ქვითრის ფოტო</a></li>
+      <li><a href="#/purchase/new">3. შეიყვანეთ ნაწილების შესყიდვა</a></li>
+      <li><a href="#/sale/new">4. ჩაწერეთ გაყიდვა</a></li></ul>
+      <p class="small muted">თუ ბანკში ან სალაროში ფული უკვე გაქვთ, საწყისი ნაშთი ბუღალტერთან ერთად შეიტანეთ. შემოსავლად ნუ ჩაწერთ: მოგება გაიზრდება.</p></div>` : ''}
     <div class="tiles">
       <div class="card tile"><div class="small muted">ფული სულ</div><div class="big">${money(total)} ₾</div></div>
       ${owed.length ? `<a class="card tile" href="#/sales" style="text-decoration:none"><div class="small muted">მოსაკრები კლიენტებისგან</div>${owed.map((x) => `<div class="big">${money(x.balance_minor)} ${x.currency === 'GEL' ? '₾' : esc(x.currency)}</div>`).join('')}<div class="small muted">${owedN} გაყიდვა</div></a>` : ''}
@@ -526,7 +536,7 @@ async function viewParties() {
     <p class="small muted">მომწოდებლები (მაგ. ჩინელი ქარხნები, ფორვარდერი) და კლიენტები.</p>
     <div class="card scroll"><table class="cards"><tr><th>სახელი</th><th>ტიპი</th><th>ს/კ</th><th>ქვეყანა</th><th>კონტაქტი</th><th></th></tr>
     ${parties.map((p) => `<tr class="${p.active ? '' : 'rev'}"><td><a href="#/party/${esc(p.id)}">${esc(p.name)}</a></td><td>${PKIND[p.kind]}</td><td>${esc(p.tax_id || '')}</td><td>${esc(p.country || '')}</td><td>${esc(p.contact || '')}</td>
-      <td><button class="btn ghost small" data-edit="${esc(p.id)}">შეცვლა</button></td></tr>`).join('') || '<tr><td colspan="6" class="muted">ჯერ არავინ არის.</td></tr>'}</table></div>
+      <td><button class="btn ghost small" data-edit="${esc(p.id)}">შეცვლა</button></td></tr>`).join('') || '<tr><td colspan="6" class="muted">ჯერ არავინ არის. დაამატეთ ქვემოთ.</td></tr>'}</table></div>
     <h2>დამატება / შეცვლა</h2><form class="card" id="pf"><input type="hidden" name="id">
       <div class="row"><div style="flex:3"><label>სახელი</label><input name="name" required maxlength="200"></div>
         <div style="flex:1"><label>ტიპი</label><select name="kind">${Object.entries(PKIND).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></div></div>
@@ -568,7 +578,7 @@ async function viewPurchases() {
     <div class="list">${purchases.map((p) => `<a class="card entry" href="#/purchase/${esc(p.id)}" style="display:block;text-decoration:none;margin-bottom:8px">
       <div class="row" style="justify-content:space-between"><b>${esc(p.number)}</b><span class="badge">${PSTATUS[p.status]}</span></div>
       <div class="small muted">${esc(p.date)} · ${esc(p.supplier_name || 'მომწოდებელი არ არის მითითებული')} · ${p.item_count} პოზიცია</div>
-      <div>${money(p.goods_minor)} ${esc(p.currency)}</div></a>`).join('') || '<p class="muted">შესყიდვები ჯერ არ არის.</p>'}</div>`;
+      <div>${money(p.goods_minor)} ${esc(p.currency)}</div></a>`).join('') || empty('შესყიდვები ჯერ არ არის', 'დაამატეთ შეკვეთა მომწოდებელთან. მერე მიუწერეთ ტრანსპორტი და ბაჟი, და აპი გამოთვლის, რეალურად რა დაგიჯდათ თითო ნაწილი.', '#/purchase/new', '+ პირველი შესყიდვა')}</div>`;
 }
 
 const itemRow = (it = {}) => `<tr>
@@ -674,7 +684,7 @@ async function viewProducts() {
     <p class="small muted">მოდელები, რომლებსაც ყიდით. ფასი და სავარაუდო თვითღირებულება (მასალა + შრომა) გაყიდვისას ავტომატურად ჩაიწერება.</p>
     <div class="card scroll"><table class="cards"><tr><th>მოდელი</th><th>ტიპი</th><th class="num">ფასი ₾</th><th class="num">თვითღირ. ₾</th><th class="num">მარჟა</th><th></th></tr>
     ${products.map((p) => `<tr class="${p.active ? '' : 'rev'}"><td>${esc(p.name)}</td><td>${PRKIND[p.kind]}</td><td class="num">${money(p.price_minor)}</td><td class="num">${money(p.cost_minor)}</td>
-      <td class="num">${p.price_minor ? Math.round(((p.price_minor - p.cost_minor) / p.price_minor) * 100) + '%' : '—'}</td><td><button class="btn ghost small" data-edit="${esc(p.id)}">შეცვლა</button></td></tr>`).join('') || '<tr><td colspan="6" class="muted">ჯერ არაფერია.</td></tr>'}</table></div>
+      <td class="num">${p.price_minor ? Math.round(((p.price_minor - p.cost_minor) / p.price_minor) * 100) + '%' : '—'}</td><td><button class="btn ghost small" data-edit="${esc(p.id)}">შეცვლა</button></td></tr>`).join('') || '<tr><td colspan="6" class="muted">მოდელი ჯერ არ არის. დაამატეთ ქვემოთ.</td></tr>'}</table></div>
     <h2>დამატება / შეცვლა</h2><form class="card" id="prf"><input type="hidden" name="id">
       <div class="row"><div style="flex:3"><label>მოდელი</label><input name="name" required maxlength="200" placeholder="მაგ. Teardrop 750 Off-road"></div>
         <div style="flex:1"><label>ტიპი</label><select name="kind">${Object.entries(PRKIND).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></div></div>
@@ -711,7 +721,7 @@ async function viewSales() {
     <div class="list">${sales.map((s) => `<a class="card entry ${s.status === 'cancelled' ? 'rev' : ''}" href="#/sale/${esc(s.id)}" style="display:block;text-decoration:none;margin-bottom:8px">
       <div class="row" style="justify-content:space-between"><b>${esc(s.number)} · ${esc(s.title)}</b><span class="badge">${SSTATUS[s.status]}</span></div>
       <div class="small muted">${esc(s.date)} · ${esc(s.customer_name || 'კლიენტი არ არის მითითებული')}</div>
-      <div>${money(s.price_minor)} ${esc(s.currency)}${s.status !== 'cancelled' && s.price_minor - s.paid_minor > 0 ? ` · <span class="neg">დარჩა ${money(s.price_minor - s.paid_minor)}</span>` : s.status !== 'cancelled' ? ' · <span class="pos">გადახდილია</span>' : ''}</div></a>`).join('') || '<p class="muted">გაყიდვები ჯერ არ არის.</p>'}</div>`;
+      <div>${money(s.price_minor)} ${esc(s.currency)}${s.status !== 'cancelled' && s.price_minor - s.paid_minor > 0 ? ` · <span class="neg">დარჩა ${money(s.price_minor - s.paid_minor)}</span>` : s.status !== 'cancelled' ? ' · <span class="pos">გადახდილია</span>' : ''}</div></a>`).join('') || empty('გაყიდვები ჯერ არ არის', 'ჩაწერეთ კლიენტი, ფასი და ავანსი. აპი გაჩვენებთ, რამდენი დარჩა გადასახდელი და რა მოგება გაქვთ.', '#/sale/new', '+ პირველი გაყიდვა')}</div>`;
 }
 
 async function viewSale(id) {
@@ -1074,7 +1084,7 @@ async function viewRecurring() {
       <div class="row" style="justify-content:space-between"><b>${esc(r.name)}</b><span>${money(r.amount_minor)} ₾</span></div>
       <div class="small muted">ყოველი თვის ${r.day} · ${esc(r.exp_code)} ${esc(r.exp_name)} ← ${esc(r.pay_code)} ${esc(r.pay_name)} · ბოლოს: ${esc(r.last_period || '—')}</div>
       <div class="row" style="margin-top:6px">${r.due ? `<button class="btn acc small" data-post="${esc(r.id)}" data-amt="${dec(r.amount_minor)}">გატარება (${esc(period)})</button>` : r.active ? '<span class="pos small">✓ ამ თვეს გატარებულია</span>' : ''}
-        <button class="btn ghost small" data-edit="${esc(r.id)}">შეცვლა</button></div></div>`).join('') || '<p class="muted">ჯერ არაფერია.</p>'}</div>
+        <button class="btn ghost small" data-edit="${esc(r.id)}">შეცვლა</button></div></div>`).join('') || empty('ყოველთვიური ხარჯი ჯერ არ არის', 'დაამატეთ ქვემოთ, მაგალითად ქირა ან ინტერნეტი. ვადის მოახლოებისას „მთავარზე“ შეგახსენებთ.')}</div>
     <h2>დამატება / შეცვლა</h2><form class="card" id="rf"><input type="hidden" name="id">
       <div class="row"><div style="flex:2"><label>დასახელება</label><input name="name" required maxlength="120" placeholder="მაგ. სახელოსნოს ქირა"></div><div><label>თანხა ₾</label><input name="amount" inputmode="decimal" required></div><div><label>რიცხვი (1–28)</label><input name="day" type="number" min="1" max="28" value="1" required></div></div>
       <div class="row"><div><label>ხარჯის სახე</label><select name="expense_account_id">${expOpts}</select></div><div><label>საიდან</label><select name="pay_account_id">${payOpts}</select></div></div>
@@ -1250,7 +1260,7 @@ async function viewBank(tab) {
       <div class="row" style="justify-content:space-between"><b>${esc(l.date)}</b><b class="${l.amount_minor < 0 ? 'neg' : 'pos'}">${l.amount_minor < 0 ? '−' : '+'}${money(Math.abs(l.amount_minor))} ${esc(l.currency)}</b></div>
       <div class="small">${esc(l.description) || '<span class="muted">აღწერის გარეშე</span>'}</div><div class="small muted">${esc(l.acc_code)} ${esc(l.acc_name)}</div>
       ${tab === 'new' ? `<div class="row" style="margin-top:8px"><select data-cat style="flex:1;min-width:200px">${catOpts(l)}</select><button class="btn acc small" data-post>ჩაწერა</button><button class="btn ghost small" data-ign>გამოტოვება</button></div>`
-        : tab === 'ignored' ? '<button class="btn ghost small" data-back>დაბრუნება</button>' : ''}</div>`).join('') || `<p class="muted">${tab === 'new' ? 'დასამუშავებელი არაფერია.' : 'ცარიელია.'}</p>`}</div>
+        : tab === 'ignored' ? '<button class="btn ghost small" data-back>დაბრუნება</button>' : ''}</div>`).join('') || `<p class="muted">${tab === 'new' ? 'დასამუშავებელი არაფერია. ახალი ამონაწერი ზემოთ ატვირთეთ.' : 'აქ ჯერ არაფერია.'}</p>`}</div>
     ${tab === 'new' && lines.length ? '<p class="small muted">კატეგორია: ხარჯისთვის ხარჯის ანგარიში (მაგ. 7510 მარკეტინგი), შემოსავლისთვის 6110/6120, კლიენტის გადახდისთვის 1410, მომწოდებლისთვის 3110, საკუთარ ანგარიშებს შორის გადარიცხვისთვის მეორე საბანკო ანგარიში. გაყიდვის ან ქირის გადახდა სჯობს თავად გაყიდვის/ჯავშნის გვერდზე ჩაწეროთ და აქ „გამოტოვება“ დააჭიროთ, რომ ორჯერ არ ჩაიწეროს.</p>' : ''}`;
   const syncCur = () => { const a = accs.find((x) => x.id === $('#bacc').value); if (a?.currency) $('#bcur').value = a.currency; };
   $('#bacc').onchange = syncCur; syncCur();
@@ -1327,7 +1337,7 @@ async function viewProduction() {
     <p class="small muted">თითო კემპერზე/მისაბმელზე ერთი შეკვეთა. მასალა აიღეთ მიღებული შესყიდვებიდან: ფასი ავტომატურად ითვლება ტრანსპორტისა და ბაჟის ჩათვლით. დასრულების შემდეგ „გაყიდვა“: თვითღირებულება თავად ჩაჯდება.</p>
     <div class="list">${list.map((w) => `<a class="card entry ${w.status === 'cancelled' ? 'rev' : ''}" href="#/wo/${esc(w.id)}" style="display:block;text-decoration:none;margin-bottom:8px">
       <div class="row" style="justify-content:space-between"><b>${esc(w.number)} · ${esc(w.title)}</b><span class="badge">${WSTATUS[w.status]}</span></div>
-      <div class="small muted">${esc(w.start_date)}${w.serial ? ' · ' + esc(w.serial) : ''} · მასალა ${money(w.material_gel)} ₾${w.sale_number ? ' · გაყიდვა ' + esc(w.sale_number) : ''}</div></a>`).join('') || '<p class="muted">შეკვეთა ჯერ არ არის.</p>'}</div>
+      <div class="small muted">${esc(w.start_date)}${w.serial ? ' · ' + esc(w.serial) : ''} · მასალა ${money(w.material_gel)} ₾${w.sale_number ? ' · გაყიდვა ' + esc(w.sale_number) : ''}</div></a>`).join('') || empty('წარმოებაში ჯერ არაფერია', 'შეავსეთ ფორმა ქვემოთ: ერთი შეკვეთა ერთ კემპერზე ან მისაბმელზე.')}</div>
     <h2>ახალი შეკვეთა</h2><form class="card" id="wf">
       <div class="row"><div><label>ნომერი</label><input name="number" required value="${next}"></div><div style="flex:2"><label>დასახელება</label><input name="title" required placeholder="მაგ. Teardrop 750 #014"></div></div>
       <div class="row"><div><label>მოდელი</label><select name="product_id"><option value="">—</option>${optList(products.filter((p) => p.active))}</select></div><div><label>სერიული / VIN</label><input name="serial"></div><div><label>დაწყება</label><input type="date" name="start_date" value="${today()}" required></div></div>
@@ -1395,7 +1405,7 @@ async function viewStock() {
   app.innerHTML = `<p><a href="#/production">← წარმოება</a></p><h1>საწყობი</h1>
     <p class="small muted">მიღებული შესყიდვების ნაშთი (შესყიდული − წარმოებაში გამოყენებული), ტრანსპორტისა და ბაჟის ჩათვლით. მარაგის ღირებულება: <b>${money(stock_value_gel)} ₾</b>. ფიზიკური ნაშთი პერიოდულად გადათვალეთ და შეადარეთ.</p>
     <div class="card scroll"><table class="cards"><tr><th>მასალა</th><th>შესყიდვა</th><th class="num">შესყიდული</th><th class="num">დარჩა</th><th class="num">ერთ. ₾</th><th class="num">ღირებულება ₾</th></tr>
-    ${rows.map((i) => `<tr><td>${esc(i.name)}${i.sku ? ' <span class="small muted">' + esc(i.sku) + '</span>' : ''}</td><td><a href="#/purchase/${esc(i.purchase_id)}">${esc(i.purchase_number)}</a></td><td class="num">${i.qty}</td><td class="num"><b>${i.left}</b></td><td class="num">${money(i.unit_cost_gel)}</td><td class="num">${money(Math.round(i.left * i.unit_cost_gel))}</td></tr>`).join('') || '<tr><td colspan="6" class="muted">საწყობი ცარიელია. შესყიდვას სტატუსი „მიღებული“ მიანიჭეთ.</td></tr>'}</table></div>
+    ${rows.map((i) => `<tr><td>${esc(i.name)}${i.sku ? ' <span class="small muted">' + esc(i.sku) + '</span>' : ''}</td><td><a href="#/purchase/${esc(i.purchase_id)}">${esc(i.purchase_number)}</a></td><td class="num">${i.qty}</td><td class="num"><b>${i.left}</b></td><td class="num">${money(i.unit_cost_gel)}</td><td class="num">${money(Math.round(i.left * i.unit_cost_gel))}</td></tr>`).join('') || '<tr><td colspan="6" class="muted">საწყობი ცარიელია. ნაწილები აქ გამოჩნდება, როცა <a href="#/purchases">შესყიდვას</a> სტატუსს „მიღებული“ მიანიჭებთ.</td></tr>'}</table></div>
     ${groups.length ? `<h2>როდის შეგახსენოთ შეკვეთა</h2>
     <p class="small muted">ჩაწერეთ მინიმალური რაოდენობა. როცა ნაშთი ამ რიცხვამდე ან ქვემოთ ჩამოვა, „მთავარზე“ შეგახსენებთ. ცარიელი = არ შემახსენო. ერთი და იმავე ნაწილის შესყიდვები კოდით ჯამდება, კოდის გარეშე კი დასახელებით.</p>
     <div class="card scroll"><table class="cards" id="mins"><tr><th>მასალა</th><th class="num">დარჩა სულ</th><th class="num">მინიმუმი</th></tr>
@@ -1423,7 +1433,7 @@ async function viewPayroll() {
       <div class="small muted">${r.people} თანამშრომელი · დარიცხული ${money(r.gross)} ₾ · ხელზე ${money(r.net)} ₾${r.status === 'posted' ? ` · ${r.paid_entry_id ? '<span class="pos">გაცემულია</span>' : '<span class="neg">გასაცემია</span>'} · ${r.tax_entry_id ? '<span class="pos">გადასახადი გადახდილია</span>' : '<span class="neg">გადასახადი გადასახდელია</span>'}` : ''}</div></a>`).join('') || '<p class="muted">უწყისი ჯერ არ არის.</p>'}</div>
     <h2>თანამშრომლები</h2>
     <div class="card scroll"><table class="cards"><tr><th>სახელი</th><th>თანამდებობა</th><th class="num">ხელფასი ₾ (დარიცხული)</th><th>საპენსიო</th><th></th></tr>
-    ${employees.map((e) => `<tr class="${e.active ? '' : 'rev'}"><td>${esc(e.name)}</td><td>${esc(e.position)}</td><td class="num">${money(e.base_salary_minor)}</td><td>${e.pension ? 'კი' : 'არა'}</td><td><button class="btn ghost small" data-edit="${esc(e.id)}">შეცვლა</button></td></tr>`).join('') || '<tr><td colspan="5" class="muted">ჯერ არავინ.</td></tr>'}</table></div>
+    ${employees.map((e) => `<tr class="${e.active ? '' : 'rev'}"><td>${esc(e.name)}</td><td>${esc(e.position)}</td><td class="num">${money(e.base_salary_minor)}</td><td>${e.pension ? 'კი' : 'არა'}</td><td><button class="btn ghost small" data-edit="${esc(e.id)}">შეცვლა</button></td></tr>`).join('') || '<tr><td colspan="5" class="muted">ჯერ არავინ არის. დაამატეთ ქვემოთ, მერე შექმენით თვის უწყისი.</td></tr>'}</table></div>
     <form class="card" id="ef"><input type="hidden" name="id">
       <div class="row"><div style="flex:2"><label>სახელი, გვარი</label><input name="name" required maxlength="120"></div><div style="flex:2"><label>თანამდებობა</label><input name="position" maxlength="120"></div></div>
       <div class="row"><div><label>პირადი ნომერი</label><input name="personal_id" inputmode="numeric" maxlength="11" pattern="\\d{11}"></div><div><label>ხელფასი ₾ (დარიცხული, გადასახადამდე)</label><input name="salary" inputmode="decimal" required></div><div><label>დაწყების თარიღი</label><input type="date" name="start_date"></div></div>

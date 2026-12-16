@@ -104,3 +104,9 @@ describe('screen', () => {
     expect((await asset('/app.js')).match(/<table class="cards">/g).length).toBeGreaterThan(10);
   });
 });
+
+it('empty screens say what to do first', async () => {
+  const js = await asset('/app.js');
+  for (const href of ['#/purchase/new', '#/sale/new', '#/quick/expense']) expect(js).toMatch(new RegExp(`empty\\('[^']+', '[^']+', '${href}'`));
+  expect(js).toContain('საიდან დავიწყო');
+});
