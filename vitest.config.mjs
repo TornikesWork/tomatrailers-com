@@ -13,6 +13,7 @@ export default defineConfig(async () => {
             FIN_SETUP_TOKEN: 'setup-test',
             GEMINI_API_KEY: 'test',
             ADMIN_PASSWORD: 'admin-test',
+            FINANCE_HOST: 'finance.tomatrailers.com', // .dev.vars may blank it for local dev
           },
         },
       }),
