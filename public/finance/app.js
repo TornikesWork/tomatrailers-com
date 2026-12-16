@@ -849,7 +849,7 @@ async function viewSale(id) {
   const s = d ? d.sale : { number: next.number, date: today(), currency: 'GEL', status: 'reserved', title: wo ? wo.work_order.title : '', serial: wo?.work_order.serial || '', note: '', price_minor: 0, cost_gel: wo ? wo.material_gel : 0, product_id: wo?.work_order.product_id || null };
   const locked = !!s.revenue_entry_id, closed = s.status === 'cancelled';
   const c = d && d.calc;
-  app.innerHTML = `<p><a href="#/sales">← გაყიდვები</a>${d && !closed ? ` · <a href="#/print/sale/${esc(s.id)}">🖨 ინვოისი</a>` : ''}</p>${wo ? `<div class="card notice">წარმოების შეკვეთა ${esc(wo.work_order.number)}: თვითღირებულება = მასალა ${money(wo.material_gel)} ₾</div>` : ''}<h1>${isNew ? 'ახალი გაყიდვა' : esc(s.number) + ' · ' + esc(s.title)} ${d ? `<span class="badge">${SSTATUS[s.status]}</span>` : ''}</h1>
+  app.innerHTML = `<p><a href="#/sales">← გაყიდვები</a>${d && !closed ? ` · <a href="#/print/sale/${esc(s.id)}">🖨 ${s.status === 'quote' ? 'შეთავაზება' : 'ინვოისი'}</a>` : ''}</p>${wo ? `<div class="card notice">წარმოების შეკვეთა ${esc(wo.work_order.number)}: თვითღირებულება = მასალა ${money(wo.material_gel)} ₾</div>` : ''}<h1>${isNew ? 'ახალი გაყიდვა' : esc(s.number) + ' · ' + esc(s.title)} ${d ? `<span class="badge">${SSTATUS[s.status]}</span>` : ''}</h1>
     <form class="card" id="sf">
       <div class="row"><div style="flex:1"><label>ნომერი</label><input name="number" required value="${esc(s.number)}" placeholder="S-2026-01"></div>
         <div style="flex:1"><label>თარიღი</label><input type="date" name="date" required value="${esc(s.date)}"></div>
@@ -1184,16 +1184,16 @@ async function viewPrint(kind, id) {
   if (kind === 'sale') {
     const { sale: s, calc: c } = d;
     const p = parties.find((x) => x.id === s.customer_id);
-    const vat = c.vat_gel > 0;
-    body = `${head}<div style="text-align:right"><h1 style="margin:0">ინვოისი</h1><div>№ ${esc(s.number)}</div><div class="small">${esc(today())}</div></div></div>
+    const vat = c.vat_gel > 0, offer = s.status === 'quote';
+    body = `${head}<div style="text-align:right"><h1 style="margin:0">${offer ? 'ფასის შეთავაზება' : 'ინვოისი'}</h1><div>№ ${esc(s.number)}</div><div class="small">${esc(today())}</div></div></div>
       <p><b>მყიდველი:</b> ${esc(p?.name || 'მითითებული არ არის')}${p?.tax_id ? ' · ს/კ ' + esc(p.tax_id) : ''}${p?.contact ? '<br>' + esc(p.contact) : ''}</p>
       <table><tr><th>დასახელება</th><th class="num">რაოდ.</th><th class="num">თანხა ${esc(s.currency)}</th></tr>
         <tr><td>${esc(s.title)}${s.serial ? '<br><span class="small">სერიული / VIN: ' + esc(s.serial) + '</span>' : ''}</td><td class="num">1</td><td class="num">${money(s.price_minor)}</td></tr>
         ${vat && s.currency === 'GEL' ? `<tr><td colspan="2" class="num">მ.შ. დღგ 18%</td><td class="num">${money(c.vat_gel)}</td></tr>` : ''}
         <tr><th colspan="2" class="num">სულ</th><th class="num">${money(s.price_minor)}</th></tr>
         ${c.paid_minor ? `<tr><td colspan="2" class="num">გადახდილია</td><td class="num">${money(c.paid_minor)}</td></tr><tr><th colspan="2" class="num">გადასახდელი</th><th class="num">${money(c.balance_minor)}</th></tr>` : ''}</table>
-      ${bank}${vat ? '' : '<p class="small">კომპანია არ არის დღგ-ის გადამხდელი.</p>'}
-      <p class="small muted">ეს დოკუმენტი გადახდის მოთხოვნაა და არ არის საგადასახადო ანგარიშ-ფაქტურა. ანგარიშ-ფაქტურა, საჭიროების შემთხვევაში, rs.ge-ზე გამოიწერება.</p>`;
+      ${offer ? '' : bank}${vat ? '' : '<p class="small">კომპანია არ არის დღგ-ის გადამხდელი.</p>'}
+      ${offer ? '' : '<p class="small muted">ეს დოკუმენტი გადახდის მოთხოვნაა და არ არის საგადასახადო ანგარიშ-ფაქტურა. ანგარიშ-ფაქტურა, საჭიროების შემთხვევაში, rs.ge-ზე გამოიწერება.</p>'}`;
   } else {
     const { booking: k, calc: c } = d;
     body = `${head}<div style="text-align:right"><h1 style="margin:0">ქირის დადასტურება</h1><div class="small">${esc(today())}</div></div></div>
