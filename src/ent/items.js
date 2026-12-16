@@ -35,7 +35,7 @@ export function parseItem(b) {
     source: oneOf(b.source, SOURCES, 'წყარო'), currency: oneOf(b.currency, ['GEL', ...FOREIGN], 'ვალუტა'),
     price_minor: money(b.price, 'ფასი'), freight_gel: money(b.freight, 'ტრანსპორტი'),
     customs_bp: percent(b.customs, 'ბაჟი'), vat_bp: percent(b.vat, 'დღგ'),
-    price_status: oneOf(b.price_status, ['unverified', 'verified'], 'ფასის სტატუსი'), price_source: text(b.price_source, 500), price_date: text(b.price_date, 10) || null,
+    price_status: oneOf(b.price_status, ['unverified', 'verified'], 'ფასის სტატუსი'), price_source: text(b.price_source, 2000), price_date: text(b.price_date, 10) || null,
     status: oneOf(b.status, STATUSES, 'სტატუსი'), scenario: oneOf(Number(b.scenario), [50, 75, 100], 'სცენარი'),
     kw: number(b.kw, 'kW', 1000, 2), phase: blank(b.phase) ? null : oneOf(Number(b.phase), [1, 3], 'ფაზა'), note: text(b.note, 1000),
   };

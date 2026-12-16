@@ -72,7 +72,7 @@ export async function viewItem(live, id) {
       ${select('price_status', 'ფასის სტატუსი', PRICE)}${input('freight', 'ტრანსპორტი მთელ ხაზზე, ₾', plain(r.freight_gel, 100), num)}
       <span class="imp">${input('customs', 'ბაჟი, %', plain(r.customs_bp, 100), num)}</span><span class="imp">${input('vat', 'დღგ, %', plain(r.vat_bp, 100), num)}</span>${input('price_date', 'ფასის თარიღი', r.price_date || '', 'type="date"')}</div>
       <p class="small muted">უცნობი ველი ცარიელი დატოვეთ. თუ ნამდვილად ნულია, ჩაწერეთ 0.</p>
-      ${input('price_source', 'ფასის წყარო (ბმული ან ვინ თქვა)', r.price_source, 'maxlength="500"')}
+      ${input('price_source', 'ფასის წყარო (ბმული ან ვინ თქვა)', r.price_source, 'maxlength="2000"')}
       <h2>დამატებით</h2><div class="grid">${input('kw', 'სიმძლავრე, kW', plain(r.kw), num)}${select('phase', 'ფაზა', { '': 'არ ვიცი', 1: '1 ფაზა', 3: '3 ფაზა' })}</div>
       <label>შენიშვნა<textarea name="note" rows="3" maxlength="1000">${esc(r.note)}</textarea></label>
       <p class="err" role="alert"></p>${S.me.owner ? `<div class="row"><button class="btn">შენახვა</button>${isNew ? '' : `<button type="button" class="btn ghost" id="arch">${r.archived ? 'არქივიდან დაბრუნება' : 'არქივში გადატანა'}</button>`}</div>` : ''}
