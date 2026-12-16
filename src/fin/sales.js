@@ -69,6 +69,7 @@ export function saleCalc(s, payments, from) {
   return { price_gel, net_gel: net, vat_gel: vat, paid_gel, paid_minor, balance_minor: s.price_minor - paid_minor, profit_gel: net - s.cost_gel };
 }
 
+const CHANGED = 'გაყიდვა ამასობაში შეიცვალა. განაახლეთ გვერდი და სცადეთ თავიდან.';
 const STATUSES = ['quote', 'reserved', 'delivered', 'cancelled'];
 async function view(db, id) {
   const s = await db.prepare(
@@ -93,6 +94,7 @@ async function fields(db, b, base, fetchFn) {
   if (b.price !== undefined) s.price_minor = amt(b.price);
   if (b.cost !== undefined) s.cost_gel = amt(b.cost);
   if (b.status !== undefined) {
+    if (s.revenue_entry_id && b.status !== base.status) throw new LedgerError('მიწოდებულია. სტატუსის დასაბრუნებლად მიწოდების ჩანაწერი შეაბრუნეთ „ჩანაწერებში“.', 409);
     if (!['quote', 'reserved'].includes(b.status) && b.status !== base.status) throw new LedgerError('მიწოდება და გაუქმება ცალკე ღილაკით');
     s.status = b.status;
   }
@@ -157,11 +159,11 @@ async function updateSale({ req, env, user, params }) {
   if (!before) return bad('Not found', 404);
   if (before.status === 'cancelled') return bad('გაუქმებულია', 409);
   const s = await fields(env.DB, b, before);
-  await env.DB.batch([
-    env.DB.prepare('UPDATE fin_sales SET number=?, date=?, customer_id=?, product_id=?, title=?, serial=?, currency=?, price_minor=?, rate_micro=?, cost_gel=?, status=?, note=? WHERE id=?')
-      .bind(s.number, s.date, s.customer_id, s.product_id, s.title, s.serial, s.currency, s.price_minor, s.rate_micro, s.cost_gel, s.status, s.note, s.id),
-    audit(env.DB, user.id, 'sale.update', 'sale', s.id, before, s),
-  ]);
+  // Only if it was not delivered or cancelled since it was read: otherwise this save would undo that.
+  const r = await env.DB.prepare('UPDATE fin_sales SET number=?, date=?, customer_id=?, product_id=?, title=?, serial=?, currency=?, price_minor=?, rate_micro=?, cost_gel=?, status=?, note=? WHERE id=? AND status=? AND revenue_entry_id IS ?')
+    .bind(s.number, s.date, s.customer_id, s.product_id, s.title, s.serial, s.currency, s.price_minor, s.rate_micro, s.cost_gel, s.status, s.note, s.id, before.status, before.revenue_entry_id).run();
+  if (!r.meta.changes) return bad(CHANGED, 409);
+  await audit(env.DB, user.id, 'sale.update', 'sale', s.id, before, s).run();
   return json(await view(env.DB, s.id));
 }
 
@@ -186,9 +188,13 @@ async function addPayment({ req, env, user, params }) {
     date: b.date, memo: `გაყიდვა ${s.number}: გადახდა${note ? ' — ' + note : ''}`,
     lines: [line(account_id, 'debit'), line('acc-1410', 'credit')],
   }, fetch, (entryId) => [
-    env.DB.prepare('INSERT INTO fin_sale_payments (id, sale_id, date, currency, amount_minor, rate_micro, account_id, entry_id, note, created) VALUES (?,?,?,?,?,?,?,?,?,?)')
+    // NULL breaks the NOT NULL rule, so a sale cancelled meanwhile takes no payment and the entry rolls back too.
+    env.DB.prepare("INSERT INTO fin_sale_payments (id, sale_id, date, currency, amount_minor, rate_micro, account_id, entry_id, note, created) VALUES (?1,(SELECT id FROM fin_sales WHERE id = ?2 AND status <> 'cancelled'),?3,?4,?5,?6,?7,?8,?9,?10)")
       .bind(id, s.id, b.date, currency, amount, rate, account_id, entryId, note, Date.now()),
-  ]);
+  ]).catch((e) => {
+    if (/NOT NULL constraint/i.test(String(e?.message))) throw new LedgerError(CHANGED, 409);
+    throw e;
+  });
   return json(await view(env.DB, s.id));
 }
 
@@ -211,10 +217,12 @@ async function deliver({ req, env, user, params }) {
   if (!price && !s.cost_gel) return bad('ფასი 0-ია');
   try {
     await postEntry(env, user, { date, memo: `გაყიდვა ${s.number}: მიწოდება — ${s.title}`, lines: lines.filter((l) => l.amount > 0) }, fetch, (entryId) => [
-      db.prepare("UPDATE fin_sales SET status = 'delivered', delivered_on = ?, revenue_entry_id = CASE WHEN revenue_entry_id IS NULL THEN ? ELSE 'stale' END WHERE id = ?").bind(date, entryId, s.id),
+      // The entry is built from the price read above: if the sale changed meanwhile, the CHECK fails and nothing is posted.
+      db.prepare(`UPDATE fin_sales SET status = 'delivered', delivered_on = ?, revenue_entry_id = CASE WHEN revenue_entry_id IS NULL AND status <> 'cancelled'
+        AND currency = ? AND price_minor = ? AND rate_micro = ? AND cost_gel = ? THEN ? ELSE 'stale' END WHERE id = ?`).bind(date, s.currency, s.price_minor, s.rate_micro, s.cost_gel, entryId, s.id),
     ]);
   } catch (e) {
-    if (/CHECK constraint/i.test(String(e?.message))) return bad('უკვე მიწოდებულია', 409);
+    if (/CHECK constraint/i.test(String(e?.message))) return bad(CHANGED, 409);
     throw e;
   }
   return json(await view(db, s.id));
@@ -226,11 +234,12 @@ async function cancel({ env, user, params }) {
   if (s.revenue_entry_id) return bad('მიწოდებული გაყიდვა: ჯერ შეაბრუნეთ მიწოდების ჩანაწერი „ჩანაწერებში“', 409);
   const paid = await env.DB.prepare('SELECT COUNT(*) AS n FROM fin_sale_payments WHERE sale_id = ?').bind(s.id).first();
   if (paid.n) return bad('გადახდები აქვს. დაბრუნება ჩაწერეთ ხარჯად/გადარიცხვად, მერე გააუქმეთ.', 409);
-  await env.DB.batch([
-    env.DB.prepare("UPDATE fin_sales SET status = 'cancelled' WHERE id = ?").bind(s.id),
-    env.DB.prepare('UPDATE fin_work_orders SET sale_id = NULL WHERE sale_id = ?').bind(s.id),
-    audit(env.DB, user.id, 'sale.cancel', 'sale', s.id, { status: s.status }, { status: 'cancelled' }),
+  const [r] = await env.DB.batch([
+    env.DB.prepare("UPDATE fin_sales SET status = 'cancelled' WHERE id = ?1 AND revenue_entry_id IS NULL AND NOT EXISTS (SELECT 1 FROM fin_sale_payments WHERE sale_id = ?1)").bind(s.id),
+    env.DB.prepare("UPDATE fin_work_orders SET sale_id = NULL WHERE sale_id = ?1 AND EXISTS (SELECT 1 FROM fin_sales WHERE id = ?1 AND status = 'cancelled')").bind(s.id),
   ]);
+  if (!r.meta.changes) return bad(CHANGED, 409);
+  await audit(env.DB, user.id, 'sale.cancel', 'sale', s.id, { status: s.status }, { status: 'cancelled' }).run();
   return json(await view(env.DB, s.id));
 }
 

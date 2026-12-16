@@ -28,7 +28,7 @@ const toMicro = (rate, qty) => {
   return r ? Math.round(r / q) : null;
 };
 
-export async function getRate(db, date, currency, fetchFn = fetch) {
+export async function getRate(db, date, currency, fetchFn = fetch, now = Date.now()) {
   if (currency === 'GEL') return 1_000_000;
   if (!CURRENCIES.includes(currency) || !isDate(date)) return null;
   const cached = await db.prepare('SELECT rate_micro FROM fin_rates WHERE date = ? AND currency = ?').bind(date, currency).first();
@@ -51,7 +51,8 @@ export async function getRate(db, date, currency, fetchFn = fetch) {
     stmts.push(db.prepare("INSERT OR IGNORE INTO fin_rates (date, currency, rate_micro, source) VALUES (?,?,?,'nbg')").bind(date, c.code, micro));
     if (c.code === currency) found = micro;
   }
-  if (stmts.length) await db.batch(stmts);
+  // For a day that has not come yet NBG answers with the latest rate. Use it, but do not store it as that day's official rate.
+  if (stmts.length && date <= new Date(now + 4 * 3600e3).toISOString().slice(0, 10)) await db.batch(stmts);
   return found;
 }
 

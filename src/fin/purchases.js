@@ -146,6 +146,20 @@ export async function load(db, id) {
   ]);
   return { p, items: items.results, costs: costs.results };
 }
+// Many purchases in one round trip. D1 allows 50 queries per request on the free plan (a batch counts as one), so never load them in a loop.
+export async function loadMany(db, ids) {
+  if (!ids.length) return [];
+  const list = JSON.stringify(ids); // one bound value: D1 allows 100 per query
+  const [ps, items, costs] = await db.batch([
+    db.prepare('SELECT p.*, s.name AS supplier_name FROM fin_purchases p LEFT JOIN fin_parties s ON s.id = p.supplier_id WHERE p.id IN (SELECT value FROM json_each(?))').bind(list),
+    db.prepare('SELECT * FROM fin_purchase_items WHERE purchase_id IN (SELECT value FROM json_each(?)) ORDER BY id').bind(list),
+    db.prepare('SELECT * FROM fin_purchase_costs WHERE purchase_id IN (SELECT value FROM json_each(?)) ORDER BY date, created').bind(list),
+  ]);
+  const by = new Map(ps.results.map((p) => [p.id, { p, items: [], costs: [] }]));
+  for (const i of items.results) by.get(i.purchase_id)?.items.push(i);
+  for (const c of costs.results) by.get(c.purchase_id)?.costs.push(c);
+  return ids.map((id) => by.get(id)).filter(Boolean);
+}
 async function view(db, id) {
   const r = await load(db, id);
   if (!r) return null;
@@ -216,6 +230,11 @@ async function updatePurchase({ req, env, user, params }) {
   if (!before) return bad('Not found', 404);
   const h = await headerFrom(env.DB, b, before);
   let items = b.items !== undefined ? parseItems(b.items) : null;
+  const usedInProduction = () => env.DB.prepare("SELECT 1 FROM fin_wo_materials m JOIN fin_purchase_items i ON i.id = m.purchase_item_id JOIN fin_work_orders w ON w.id = m.wo_id WHERE i.purchase_id = ? AND w.status <> 'cancelled' LIMIT 1").bind(h.id).first();
+  const inStock = (s) => s === 'received' || s === 'closed';
+  if (inStock(before.status) && !inStock(h.status) && await usedInProduction()) {
+    return bad('ამ შესყიდვის მასალა უკვე გამოყენებულია წარმოებაში: სტატუსი „მიღებული“ ან „დახურული“ უნდა დარჩეს.', 409);
+  }
   // Unchanged items are left alone, so status and notes stay editable after a material was used in production.
   if (items && sameItems(items, (await load(env.DB, h.id)).items)) items = null;
   if (items && await env.DB.prepare('SELECT 1 FROM fin_wo_materials m JOIN fin_purchase_items i ON i.id = m.purchase_item_id WHERE i.purchase_id = ? LIMIT 1').bind(h.id).first()) {
@@ -324,10 +343,9 @@ async function partyStatement({ env, params }) {
   ]);
   const vatFrom = await vatFromSetting(db);
   const purchases = [];
-  for (const { id } of pur.results) {
-    const r = await load(db, id);
+  for (const r of await loadMany(db, pur.results.map((x) => x.id))) {
     const c = landed(r.p, r.items, r.costs, vatFrom);
-    purchases.push({ id, number: r.p.number, date: r.p.date, status: r.p.status, currency: r.p.currency, goods_minor: c.goods_minor, paid_minor: c.paid_minor, balance_minor: c.supplier_balance_minor });
+    purchases.push({ id: r.p.id, number: r.p.number, date: r.p.date, status: r.p.status, currency: r.p.currency, goods_minor: c.goods_minor, paid_minor: c.paid_minor, balance_minor: c.supplier_balance_minor });
   }
   const add = (o, k, v) => { if (v) o[k] = (o[k] || 0) + v; };
   const receivable = {}, payable = {}, deposits = {};

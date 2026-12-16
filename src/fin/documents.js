@@ -112,10 +112,22 @@ async function rejectRoute({ req, env, user, params }) {
   return json({ ok: true });
 }
 
+// Undo a mistaken rejection: the same file cannot be uploaded again, so without this the receipt would be lost.
+async function restoreRoute({ env, user, params }) {
+  const d = await loadDocument(env.DB, user, params.id);
+  if (!d) return bad('Not found', 404);
+  const to = d.extracted ? 'extracted' : 'skipped';
+  const r = await env.DB.prepare("UPDATE fin_documents SET status = ? WHERE id = ? AND status = 'rejected' AND entry_id IS NULL").bind(to, d.id).run();
+  if (!r.meta.changes) return bad('მხოლოდ უარყოფილი დოკუმენტი ბრუნდება', 409);
+  await audit(env.DB, user.id, 'document.restore', 'document', d.id, { status: 'rejected' }, { status: to }).run();
+  return json({ ok: true });
+}
+
 export const routes = [
   { method: 'POST', path: '/documents', handler: uploadRoute },
   { method: 'GET', path: '/documents', handler: listRoute },
   { method: 'GET', path: '/documents/:id', handler: getRoute },
   { method: 'GET', path: '/documents/:id/file', handler: fileRoute },
   { method: 'POST', path: '/documents/:id/reject', roles: ['owner', 'accountant'], handler: rejectRoute },
+  { method: 'POST', path: '/documents/:id/restore', roles: ['owner', 'accountant'], handler: restoreRoute },
 ];

@@ -64,7 +64,7 @@ async function todo({ env }) {
   const db = env.DB;
   const day = todayTbs();
   const soon = new Date(Date.parse(day) + 3 * 864e5).toISOString().slice(0, 10);
-  const [owed, pickups, returns, payroll, transit, recurring, bank, wo, owedTotals] = await db.batch([
+  const [owed, pickups, returns, payroll, transit, recurring, bank, wo, owedTotals, unsettled] = await db.batch([
     db.prepare(
       `SELECT s.id, s.number, s.title, s.currency, s.status, s.price_minor - COALESCE(SUM(CASE WHEN p.currency = s.currency THEN p.amount_minor END), 0) AS balance_minor
        FROM fin_sales s LEFT JOIN fin_sale_payments p ON p.sale_id = s.id
@@ -97,11 +97,19 @@ async function todo({ env }) {
          WHERE s.status IN ('reserved','delivered') GROUP BY s.id)
        WHERE balance > 0 GROUP BY currency ORDER BY currency = 'GEL' DESC, currency`
     ),
+    // Returned rentals where rent is still unpaid or the deposit was not given back.
+    db.prepare(
+      `SELECT * FROM (SELECT b.id, b.end_date, u.name AS unit, COALESCE(c.name, b.customer_name) AS customer_name,
+         b.price_minor - COALESCE((SELECT SUM(amount_minor) FROM fin_booking_payments p WHERE p.booking_id = b.id AND p.kind = 'rent'), 0) AS rent_due,
+         COALESCE((SELECT SUM(CASE kind WHEN 'deposit' THEN amount_minor WHEN 'deposit_return' THEN -amount_minor ELSE 0 END) FROM fin_booking_payments p WHERE p.booking_id = b.id), 0) AS deposit_held
+       FROM fin_bookings b JOIN fin_rental_units u ON u.id = b.unit_id LEFT JOIN fin_parties c ON c.id = b.customer_id WHERE b.status = 'returned')
+       WHERE rent_due > 0 OR deposit_held > 0 ORDER BY end_date LIMIT 20`
+    ),
   ]);
   const st = await stock(db);
   const stock_value_gel = st.reduce((t, i) => t + Math.round(Math.max(0, i.left) * i.unit_cost_gel), 0);
   const low_stock = (await stockGroups(db, st)).filter((g) => g.low);
-  return json({ today: day, low_stock, owed: owed.results, owed_totals: owedTotals.results, pickups: pickups.results, returns: returns.results, payroll: payroll.results, transit: transit.results, recurring: recurring.results, bank_new: bank.results[0].n, production: { open: wo.results[0].open || 0, unsold: wo.results[0].unsold || 0, stock_value_gel } });
+  return json({ today: day, low_stock, owed: owed.results, owed_totals: owedTotals.results, pickups: pickups.results, returns: returns.results, unsettled: unsettled.results, payroll: payroll.results, transit: transit.results, recurring: recurring.results, bank_new: bank.results[0].n, production: { open: wo.results[0].open || 0, unsold: wo.results[0].unsold || 0, stock_value_gel } });
 }
 
 /* ---------- CSV ---------- */

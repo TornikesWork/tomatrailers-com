@@ -19,6 +19,26 @@ const badge = (s) => `<span class="badge b-${esc(s)}">${esc(STATUS[s] || s)}</sp
 
 function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), 2600); }
 
+// In-page replacement for the browser's alert/confirm/prompt, whose buttons are in English on many phones.
+// ask(text) → true/null; with `input` → the typed value/null; `only` → a message with one button.
+function ask(text, { input, ok = 'დიახ', danger = false, only = false } = {}) {
+  return new Promise((done) => {
+    const d = document.createElement('dialog');
+    d.className = 'card ask';
+    d.innerHTML = `<form><label ${input ? 'for="askv"' : ''}>${esc(text)}</label>
+      ${input ? `<input id="askv" name="v" type="${input.type || 'text'}" ${input.mode ? `inputmode="${input.mode}"` : ''} value="${esc(input.value || '')}" ${input.required ? 'required' : ''}>` : ''}
+      <div class="row">${only ? '' : '<button type="button" class="btn ghost" data-no>არა, დაბრუნება</button>'}<button class="btn ${danger ? 'danger' : 'acc'}">${only ? 'გასაგებია' : ok}</button></div></form>`;
+    document.body.append(d);
+    let out = null;
+    d.querySelector('form').onsubmit = (e) => { e.preventDefault(); out = input ? d.querySelector('#askv').value : true; d.close(); };
+    if (!only) d.querySelector('[data-no]').onclick = () => d.close();
+    d.onclose = () => { d.remove(); done(out); };
+    d.showModal();
+    (d.querySelector('#askv') || d.querySelector('form .btn:last-child')).focus();
+  });
+}
+const say = (text) => ask(text, { only: true });
+
 // The server's few technical messages, in Georgian.
 const ERR_KA = { 'Not found': 'ვერ მოიძებნა.', 'Invalid request': 'მოთხოვნა არასწორია. განაახლეთ გვერდი და სცადეთ თავიდან.', Forbidden: 'ამის უფლება არ გაქვთ.', Unauthorized: 'შესვლის ვადა გავიდა. განაახლეთ გვერდი და თავიდან შედით.', 'Server error': 'სერვერის შეცდომა. სცადეთ თავიდან.', 'Method not allowed': 'ეს მოქმედება მიუწვდომელია.' };
 // Phones show table.cards as one card per row: every cell gets its column title as a label.
@@ -36,7 +56,15 @@ function labelCells() {
 new MutationObserver(labelCells).observe(app, { childList: true, subtree: true });
 window.addEventListener('unhandledrejection', (e) => toast(e.reason?.message || 'შეცდომა'));
 
-async function api(path, { method = 'GET', body, raw, headers = {} } = {}) {
+// A second tap on the same button while the first request is still running must not record the money twice.
+const inflight = new Map();
+function api(path, opt = {}) {
+  if (!opt.method || opt.method === 'GET' || opt.raw !== undefined) return request(path, opt);
+  const key = `${opt.method} ${path} ${JSON.stringify(opt.body)}`;
+  if (!inflight.has(key)) inflight.set(key, request(path, opt).finally(() => inflight.delete(key)));
+  return inflight.get(key);
+}
+async function request(path, { method = 'GET', body, raw, headers = {} } = {}) {
   const opt = { method, headers: { ...headers }, credentials: 'same-origin' };
   if (raw !== undefined) opt.body = raw;
   else if (body !== undefined) { opt.body = JSON.stringify(body); opt.headers['content-type'] = 'application/json'; }
@@ -286,6 +314,7 @@ async function viewDoc(id) {
       <dt>ჯამი</dt><dd><b>${esc(x.total || '—')} ${esc(x.currency || '')}</b></dd><dt>დღგ</dt><dd>${esc(x.vat || '—')}</dd></dl>
       ${x.items && x.items.length ? `<div class="scroll"><table><tr><th>პოზიცია</th><th class="num">რაოდ.</th><th class="num">თანხა</th></tr>${x.items.map((i) => `<tr><td>${esc(i.description)}</td><td class="num">${esc(i.quantity || '')}</td><td class="num">${esc(i.amount || '')}</td></tr>`).join('')}</table></div>` : ''}</div>`;
   }
+  if (isOA() && d.status === 'rejected') right += '<p><button class="btn ghost" id="res">↩ უარყოფის გაუქმება</button></p>';
   const canConfirm = isOA() && ['new', 'extracted', 'failed', 'skipped'].includes(d.status);
   if (canConfirm) {
     right += `<h2>დადასტურება და ჩაწერა</h2><form class="card" id="cf">
@@ -299,6 +328,7 @@ async function viewDoc(id) {
       <button type="button" class="btn danger" id="rej">უარყოფა</button></div></form>`;
   }
   app.innerHTML = `<p><a href="#/inbox" class="small">← შემოსულები</a></p><h1>${esc(d.filename)}</h1><div class="grid2"><div>${preview(d)}</div><div>${right}</div></div>`;
+  if ($('#res')) $('#res').onclick = async () => { try { await api(`/documents/${encodeURIComponent(d.id)}/restore`, { method: 'POST' }); toast('დაბრუნდა'); viewDoc(d.id); } catch (e) { say(e.message); } };
   if (!canConfirm) return;
   const accs = await accounts();
   if (!live()) return;
@@ -319,7 +349,7 @@ async function viewDoc(id) {
     } catch (e) { $('#e').textContent = e.message; }
   };
   $('#rej').onclick = async () => {
-    const reason = prompt('უარყოფის მიზეზი (არასავალდებულო):');
+    const reason = await ask('უარყოფის მიზეზი (არასავალდებულო)', { input: {}, ok: 'უარყოფა', danger: true });
     if (reason === null) return;
     try { await api(`/documents/${encodeURIComponent(d.id)}/reject`, { method: 'POST', body: { reason } }); toast('უარყოფილია'); viewDoc(d.id); } catch (e) { $('#e').textContent = e.message; }
   };
@@ -361,9 +391,9 @@ async function viewEntries() {
     if (e.target.dataset.more) { e.target.disabled = true; return load(Number(e.target.dataset.more)); }
     const id = e.target.dataset.rev;
     if (!id) return;
-    const memo = prompt('შებრუნების მიზეზი:');
+    const memo = await ask('რატომ აბრუნებთ ამ ჩანაწერს?', { input: {}, ok: 'შებრუნება', danger: true });
     if (memo === null) return;
-    try { await api(`/entries/${encodeURIComponent(id)}/reverse`, { method: 'POST', body: { memo } }); toast('შებრუნდა'); load(); } catch (er) { alert(er.message); }
+    try { await api(`/entries/${encodeURIComponent(id)}/reverse`, { method: 'POST', body: { memo } }); toast('შებრუნდა'); load(); } catch (er) { say(er.message); }
   };
   await load();
 }
@@ -444,7 +474,7 @@ async function viewHome() {
   $$('[data-x]').forEach((b) => (b.onclick = () => {
     const f = $('#exp');
     if (!f.reportValidity()) return;
-    if (f.from.value > f.to.value) return alert('„დან“ თარიღი „მდე“-ზე გვიან არის.');
+    if (f.from.value > f.to.value) return say('„დან“ თარიღი „მდე“-ზე გვიან არის.');
     location.href = `/api/fin/export/${b.dataset.x}.csv?` + new URLSearchParams({ from: f.from.value, to: f.to.value });
   }));
 }
@@ -454,6 +484,7 @@ function todoHtml(t) {
   const items = [
     ...t.returns.map((b) => li('#/booking/' + esc(b.id), `🔁 ${b.end_date < t.today ? '<b class="neg">დაგვიანებული</b> ' : ''}დასაბრუნებელია ${esc(b.end_date)}: ${esc(b.unit)} — ${esc(b.customer_name)}`)),
     ...t.pickups.map((b) => li('#/booking/' + esc(b.id), `🚐 გასატანია ${esc(b.start_date)}: ${esc(b.unit)} — ${esc(b.customer_name)}`)),
+    ...(t.unsettled || []).map((b) => li('#/booking/' + esc(b.id), `💶 ${esc(b.unit)} — ${esc(b.customer_name)}: დაბრუნდა, ${[b.rent_due > 0 && `ქირიდან დარჩა ${money(b.rent_due)} ₾`, b.deposit_held > 0 && `დასაბრუნებელია გირაო ${money(b.deposit_held)} ₾`].filter(Boolean).join(', ')}`)),
     ...t.payroll.map((r) => li('#/run/' + esc(r.id), `💼 ხელფასი ${esc(r.period)}: ${[!r.paid && 'გასაცემია', !r.taxes_paid && 'საშემოსავლო/საპენსიო გადასახდელია (15 რიცხვამდე)'].filter(Boolean).join(', ')}`)),
     ...t.owed.map((s) => li('#/sale/' + esc(s.id), `💰 ${esc(s.number)} ${esc(s.title)}: ${s.status === 'delivered' ? 'მიწოდებულია, ' : ''}დარჩა ${money(s.balance_minor)} ${esc(s.currency)}`)),
     ...(t.bank_new ? [li('#/bank', `🏦 საბანკო ამონაწერში დასამუშავებელია ${t.bank_new} სტრიქონი`)] : []),
@@ -665,11 +696,11 @@ async function viewPurchase(id) {
     const t = e.target;
     if (t.dataset.post) {
       const src = $(`select[data-src="${t.dataset.post}"]`).value;
-      if (!confirm('ჩაიწეროს ბუღალტერიაში? ჩაწერილს მხოლოდ შებრუნებით შეცვლით.')) return;
-      try { await api(`/purchases/${encodeURIComponent(id)}/costs/${encodeURIComponent(t.dataset.post)}/post`, { method: 'POST', body: { account_id: src } }); toast('ჩაიწერა'); viewPurchase(id); } catch (er) { alert(er.message); }
+      if (!(await ask('ჩაიწეროს ბუღალტერიაში? ჩაწერილს მხოლოდ შებრუნებით შეცვლით.'))) return;
+      try { await api(`/purchases/${encodeURIComponent(id)}/costs/${encodeURIComponent(t.dataset.post)}/post`, { method: 'POST', body: { account_id: src } }); toast('ჩაიწერა'); viewPurchase(id); } catch (er) { say(er.message); }
     } else if (t.dataset.delc) {
-      if (!confirm('წაიშალოს?')) return;
-      try { await api(`/purchases/${encodeURIComponent(id)}/costs/${encodeURIComponent(t.dataset.delc)}`, { method: 'DELETE' }); viewPurchase(id); } catch (er) { alert(er.message); }
+      if (!(await ask('წაიშალოს?'))) return;
+      try { await api(`/purchases/${encodeURIComponent(id)}/costs/${encodeURIComponent(t.dataset.delc)}`, { method: 'DELETE' }); viewPurchase(id); } catch (er) { say(er.message); }
     }
   };
 }
@@ -803,14 +834,14 @@ async function viewSale(id) {
   };
   const dl = $('#dlv');
   if (dl) dl.onclick = async () => {
-    const date = prompt('მიწოდების თარიღი (YYYY-MM-DD):', today());
+    const date = await ask('მიწოდების თარიღი', { input: { type: 'date', value: today(), required: true }, ok: 'მიწოდება' });
     if (!date) return;
-    try { await api(`/sales/${encodeURIComponent(id)}/deliver`, { method: 'POST', body: { date } }); toast('მიწოდებულია'); viewSale(id); } catch (er) { alert(er.message); }
+    try { await api(`/sales/${encodeURIComponent(id)}/deliver`, { method: 'POST', body: { date } }); toast('მიწოდებულია'); viewSale(id); } catch (er) { say(er.message); }
   };
   const cn = $('#cnl');
   if (cn) cn.onclick = async () => {
-    if (!confirm('გაუქმდეს გაყიდვა?')) return;
-    try { await api(`/sales/${encodeURIComponent(id)}/cancel`, { method: 'POST' }); viewSale(id); } catch (er) { alert(er.message); }
+    if (!(await ask('გაუქმდეს გაყიდვა?'))) return;
+    try { await api(`/sales/${encodeURIComponent(id)}/cancel`, { method: 'POST' }); viewSale(id); } catch (er) { say(er.message); }
   };
 }
 
@@ -989,7 +1020,7 @@ async function viewMore() {
   const vf = $('#vf');
   if (owner) vf.onsubmit = async (e) => {
     e.preventDefault();
-    try { await api('/settings/vat_from', { method: 'PUT', body: { date: vf.date.value } }); toast('შენახულია'); } catch (er) { alert(er.message); }
+    try { await api('/settings/vat_from', { method: 'PUT', body: { date: vf.date.value } }); toast('შენახულია'); } catch (er) { say(er.message); }
   };
 }
 
@@ -1031,7 +1062,7 @@ async function viewReports() {
       <tr><td>ჩასათვლელი დღგ (შესყიდვები)</td><td class="num">${money(vat.input_vat)}</td></tr>
       <tr><th>${vat.payable >= 0 ? 'ბიუჯეტში გადასახდელი' : 'ჩასათვლელი სხვაობა'}</th><th class="num">${money(Math.abs(vat.payable))}</th></tr></table>
       <p class="small muted">გამოითვლება ჩანაწერებიდან (ანგარიშები 3410 და 1810). დეკლარაცია rs.ge-ზე ბუღალტერმა გადაამოწმოს.</p></div>`;
-  $('#pf').onsubmit = (e) => { e.preventDefault(); const f = e.target; if (f.from.value > f.to.value) return alert('„დან“ თარიღი „მდე“-ზე გვიან არის.'); location.hash = `#/reports?from=${f.from.value}&to=${f.to.value}`; };
+  $('#pf').onsubmit = (e) => { e.preventDefault(); const f = e.target; if (f.from.value > f.to.value) return say('„დან“ თარიღი „მდე“-ზე გვიან არის.'); location.hash = `#/reports?from=${f.from.value}&to=${f.to.value}`; };
   $('#pr').onclick = () => print();
 }
 
@@ -1094,10 +1125,10 @@ async function viewRecurring() {
   app.onclick = async (e) => {
     const t = e.target;
     if (t.dataset.post) {
-      const amt = prompt('თანხა ამ თვისთვის ₾', t.dataset.amt);
+      const amt = await ask('თანხა ამ თვისთვის ₾', { input: { value: t.dataset.amt, mode: 'decimal', required: true }, ok: 'გატარება' });
       if (amt === null) return;
       t.disabled = true;
-      try { await api(`/recurring/${encodeURIComponent(t.dataset.post)}/post`, { method: 'POST', body: { amount: amt } }); toast('გატარებულია'); viewRecurring(); } catch (er) { alert(er.message); t.disabled = false; }
+      try { await api(`/recurring/${encodeURIComponent(t.dataset.post)}/post`, { method: 'POST', body: { amount: amt } }); toast('გატარებულია'); viewRecurring(); } catch (er) { say(er.message); t.disabled = false; }
     } else if (t.dataset.edit) {
       const r = items.find((x) => x.id === t.dataset.edit);
       f.id.value = r.id; f.name.value = r.name; f.amount.value = dec(r.amount_minor); f.day.value = r.day;
@@ -1165,7 +1196,7 @@ function viewHelp() {
 /* ---------- search ---------- */
 async function viewSearch() {
   const q0 = new URLSearchParams(location.hash.split('?')[1] || '').get('q') || '';
-  app.innerHTML = `<h1>ძიება</h1><input id="sq" type="search" placeholder="ნომერი, VIN, კლიენტი, ტელეფონი, ქვითარი, აღწერა…" value="${esc(q0)}" autofocus><div id="sr" style="margin-top:14px"></div>`;
+  app.innerHTML = `<h1>ძიება</h1><input id="sq" type="search" placeholder="ნომერი, VIN, კლიენტი, ტელეფონი, ქვითარი, შესყიდვა, ნაწილი…" aria-label="ძიება" value="${esc(q0)}" autofocus><div id="sr" style="margin-top:14px"></div>`;
   const inp = $('#sq'), out = $('#sr');
   const group = (title, rows) => rows.length ? `<h2>${title}</h2><div class="card"><ul class="plain">${rows.join('')}</ul></div>` : '';
   const run = async () => {
@@ -1180,6 +1211,8 @@ async function viewSearch() {
     const html = [
       group('გაყიდვები', r.sales.map((s) => a('#/sale/' + esc(s.id), `${esc(s.number)} · ${esc(s.title)}`, `${esc(s.date)}${s.serial ? ' · ' + esc(s.serial) : ''} · ${SSTATUS[s.status] || ''}`))),
       group('ქირა', r.bookings.map((b) => a('#/booking/' + esc(b.id), `${esc(b.customer_name)} · ${esc(b.unit)}`, `${esc(b.start_date)} → ${esc(b.end_date)}${b.phone ? ' · ' + esc(b.phone) : ''}`))),
+      group('შესყიდვები', r.purchases.map((p) => a('#/purchase/' + esc(p.id), esc(p.number), `${esc(p.date)}${p.supplier_name ? ' · ' + esc(p.supplier_name) : ''} · ${PSTATUS[p.status] || ''}`))),
+      group('წარმოება', r.work_orders.map((w) => a('#/wo/' + esc(w.id), `${esc(w.number)} · ${esc(w.title)}`, `${esc(w.start_date)}${w.serial ? ' · ' + esc(w.serial) : ''} · ${WSTATUS[w.status] || ''}`))),
       group('კონტრაგენტები', r.parties.map((p) => a('#/party/' + esc(p.id), esc(p.name), `${PKIND[p.kind] || ''}${p.tax_id ? ' · ' + esc(p.tax_id) : ''}`))),
       group('ქვითრები', r.documents.map((d) => a('#/doc/' + esc(d.id), esc(d.filename), `${dt(d.created)} · ${esc(STATUS[d.status] || d.status)}`))),
       group('ჩანაწერები', r.entries.map((e) => `<li class="${e.status === 'reversed' ? 'rev' : ''}"><b>${esc(e.date)}</b> ${esc(e.memo)} <span class="small muted">${money(e.total || 0)} ₾</span></li>`)),
@@ -1314,7 +1347,7 @@ async function viewBank(tab) {
     try {
       if (e.target.matches('[data-post]')) {
         const cat = card.querySelector('[data-cat]').value;
-        if (!cat) return alert('აირჩიეთ კატეგორია');
+        if (!cat) return say('აირჩიეთ კატეგორია');
         e.target.disabled = true;
         await api(`/bank/${encodeURIComponent(id)}/post`, { method: 'POST', body: { category_id: cat } });
         card.remove(); toast('ჩაიწერა');
@@ -1322,7 +1355,7 @@ async function viewBank(tab) {
         await api(`/bank/${encodeURIComponent(id)}/status`, { method: 'POST', body: { status: e.target.matches('[data-back]') ? 'new' : 'ignored' } });
         card.remove();
       }
-    } catch (er) { alert(er.message); e.target.disabled = false; }
+    } catch (er) { say(er.message); e.target.disabled = false; }
   };
 }
 
@@ -1385,14 +1418,14 @@ async function viewWorkOrder(id) {
     };
     $('#hf').onsubmit = async (e) => {
       e.preventDefault();
-      try { await api('/work-orders/' + encodeURIComponent(id), { method: 'PUT', body: Object.fromEntries(new FormData(e.target)) }); toast('შენახულია'); reload(); } catch (er) { alert(er.message); }
+      try { await api('/work-orders/' + encodeURIComponent(id), { method: 'PUT', body: Object.fromEntries(new FormData(e.target)) }); toast('შენახულია'); reload(); } catch (er) { say(er.message); }
     };
-    $('#done').onclick = async () => { if (!confirm('დავასრულო? მასალის ფასები დაფიქსირდება.')) return; try { await api(`/work-orders/${encodeURIComponent(id)}/done`, { method: 'POST', body: {} }); reload(); } catch (er) { alert(er.message); } };
-    $('#cx').onclick = async () => { if (!confirm('გავაუქმო შეკვეთა? მასალა საწყობში დაბრუნდება.')) return; try { await api(`/work-orders/${encodeURIComponent(id)}/cancel`, { method: 'POST' }); reload(); } catch (er) { alert(er.message); } };
+    $('#done').onclick = async () => { if (!(await ask('დავასრულო? მასალის ფასები დაფიქსირდება.'))) return; try { await api(`/work-orders/${encodeURIComponent(id)}/done`, { method: 'POST', body: {} }); reload(); } catch (er) { say(er.message); } };
+    $('#cx').onclick = async () => { if (!(await ask('გავაუქმო შეკვეთა? მასალა საწყობში დაბრუნდება.'))) return; try { await api(`/work-orders/${encodeURIComponent(id)}/cancel`, { method: 'POST' }); reload(); } catch (er) { say(er.message); } };
     app.onclick = async (e) => {
       const rm = e.target.dataset.rm;
       if (!rm) return;
-      try { await api(`/work-orders/${encodeURIComponent(id)}/materials/${rm}`, { method: 'DELETE' }); reload(); } catch (er) { alert(er.message); }
+      try { await api(`/work-orders/${encodeURIComponent(id)}/materials/${rm}`, { method: 'DELETE' }); reload(); } catch (er) { say(er.message); }
     };
   }
 }
@@ -1496,11 +1529,11 @@ async function viewRun(id) {
          <p class="small muted">შეცდომის შემთხვევაში შეაბრუნეთ შესაბამისი ჩანაწერი „ჩანაწერებში“: უწყისი ისევ მონახაზი გახდება.</p>`}`;
   const reload = () => viewRun(id);
   $$('[data-emp]').forEach((inp) => { inp.onchange = async () => {
-    try { await api(`/payroll/${encodeURIComponent(id)}/line`, { method: 'PUT', body: { employee_id: inp.dataset.emp, gross: inp.value } }); reload(); } catch (er) { alert(er.message); }
+    try { await api(`/payroll/${encodeURIComponent(id)}/line`, { method: 'PUT', body: { employee_id: inp.dataset.emp, gross: inp.value } }); reload(); } catch (er) { say(er.message); }
   }; });
   $$('[data-rm]').forEach((b) => { b.onclick = async () => {
-    if (!confirm('ამოვიღო ეს თანამშრომელი ამ უწყისიდან?')) return;
-    try { await api(`/payroll/${encodeURIComponent(id)}/line`, { method: 'PUT', body: { employee_id: b.dataset.rm, remove: true } }); reload(); } catch (er) { alert(er.message); }
+    if (!(await ask('ამოვიღო ეს თანამშრომელი ამ უწყისიდან?'))) return;
+    try { await api(`/payroll/${encodeURIComponent(id)}/line`, { method: 'PUT', body: { employee_id: b.dataset.rm, remove: true } }); reload(); } catch (er) { say(er.message); }
   }; });
   const post = $('#post');
   if (post) post.onclick = async () => {
@@ -1509,13 +1542,13 @@ async function viewRun(id) {
   };
   const del = $('#del');
   if (del) del.onclick = async () => {
-    if (!confirm('წავშალო მონახაზი?')) return;
-    try { await api('/payroll/' + encodeURIComponent(id), { method: 'DELETE' }); location.hash = '#/payroll'; } catch (er) { alert(er.message); }
+    if (!(await ask('წავშალო მონახაზი?'))) return;
+    try { await api('/payroll/' + encodeURIComponent(id), { method: 'DELETE' }); location.hash = '#/payroll'; } catch (er) { say(er.message); }
   };
   $$('[data-pay]').forEach((f) => { f.onsubmit = async (e) => {
     e.preventDefault();
     const btn = f.querySelector('button'); btn.disabled = true;
-    try { await api(`/payroll/${encodeURIComponent(id)}/${f.dataset.pay}`, { method: 'POST', body: { date: f.date.value, account_id: f.account_id.value } }); toast('გატარებულია'); reload(); } catch (er) { alert(er.message); btn.disabled = false; }
+    try { await api(`/payroll/${encodeURIComponent(id)}/${f.dataset.pay}`, { method: 'POST', body: { date: f.date.value, account_id: f.account_id.value } }); toast('გატარებულია'); reload(); } catch (er) { say(er.message); btn.disabled = false; }
   }; });
 }
 
@@ -1594,8 +1627,8 @@ async function viewAccounts() {
   const lf = $('#lf');
   if (lf) lf.onsubmit = async (e) => {
     e.preventDefault();
-    if (!confirm('დარწმუნებული ხართ? დახურულ პერიოდს ვეღარ შეცვლით.')) return;
-    try { await api('/settings/locked_until', { method: 'PUT', body: { date: lf.date.value } }); toast('პერიოდი დაიხურა'); } catch (er) { alert(er.message); }
+    if (!(await ask('დარწმუნებული ხართ? დახურულ პერიოდს ვეღარ შეცვლით.'))) return;
+    try { await api('/settings/locked_until', { method: 'PUT', body: { date: lf.date.value } }); toast('პერიოდი დაიხურა'); } catch (er) { say(er.message); }
   };
 }
 

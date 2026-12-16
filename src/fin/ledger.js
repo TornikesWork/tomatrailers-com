@@ -211,8 +211,8 @@ async function listEntries({ req, env }) {
     const ids = entries.map((e) => e.id);
     const lines = (await env.DB.prepare(
       `SELECT l.*, a.code, a.name AS account_name FROM fin_lines l JOIN fin_accounts a ON a.id = l.account_id
-       WHERE l.entry_id IN (${ids.map(() => '?').join(',')}) ORDER BY l.id`
-    ).bind(...ids).all()).results;
+       WHERE l.entry_id IN (SELECT value FROM json_each(?)) ORDER BY l.id`
+    ).bind(JSON.stringify(ids)).all()).results;
     for (const e of entries) e.lines = lines.filter((l) => l.entry_id === e.id);
   }
   return json({ entries });

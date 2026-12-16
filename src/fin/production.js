@@ -3,7 +3,7 @@ import { parseAmount } from './money.js';
 import { isDate } from './rates.js';
 import { LedgerError } from './ledger.js';
 import { audit } from './audit.js';
-import { landed, load, vatFromSetting } from './purchases.js';
+import { landed, loadMany, vatFromSetting } from './purchases.js';
 
 // Production work orders. Materials stay in 1610 until the camper is sold: the sale's delivery
 // credits 1610 by the work order's material cost. Labour is shown for full-cost analysis only,
@@ -19,18 +19,19 @@ const STOCK_STATUSES = "('received','closed')";
 // Landed unit cost (GEL tetri) and stock left for every line of received purchases.
 export async function stock(db, onlyItemIds) {
   const vatFrom = await vatFromSetting(db);
-  const pur = (await db.prepare(`SELECT id FROM fin_purchases WHERE status IN ${STOCK_STATUSES} ORDER BY date DESC LIMIT 300`).all()).results;
+  const pur = (await (onlyItemIds
+    ? db.prepare(`SELECT id FROM fin_purchases WHERE status IN ${STOCK_STATUSES} AND id IN (SELECT purchase_id FROM fin_purchase_items WHERE id IN (SELECT value FROM json_each(?))) ORDER BY date DESC`).bind(JSON.stringify(onlyItemIds))
+    : db.prepare(`SELECT id FROM fin_purchases WHERE status IN ${STOCK_STATUSES} ORDER BY date DESC`)).all()).results;
   const used = new Map((await db.prepare(
     "SELECT m.purchase_item_id AS id, SUM(m.qty) AS q FROM fin_wo_materials m JOIN fin_work_orders w ON w.id = m.wo_id WHERE w.status <> 'cancelled' AND m.purchase_item_id IS NOT NULL GROUP BY m.purchase_item_id"
   ).all()).results.map((r) => [r.id, r.q]));
   const out = [];
-  for (const { id } of pur) {
-    const r = await load(db, id);
+  for (const r of await loadMany(db, pur.map((x) => x.id))) {
     const c = landed(r.p, r.items, r.costs, vatFrom);
     for (const it of c.items) {
       if (onlyItemIds && !onlyItemIds.includes(it.id)) continue;
       const u = used.get(it.id) || 0;
-      out.push({ id: it.id, purchase_id: id, purchase_number: r.p.number, date: r.p.date, name: it.name, sku: it.sku, qty: it.qty,
+      out.push({ id: it.id, purchase_id: r.p.id, purchase_number: r.p.number, date: r.p.date, name: it.name, sku: it.sku, qty: it.qty,
         used: Math.round(u * 1000) / 1000, left: Math.round((it.qty - u) * 1000) / 1000, unit_cost_gel: it.unit_landed_gel });
     }
   }

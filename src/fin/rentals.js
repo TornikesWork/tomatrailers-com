@@ -159,10 +159,12 @@ async function updateBooking({ req, env, user, params }) {
     env.DB.prepare(
       `UPDATE fin_bookings SET unit_id = ?1, customer_id = ?5, customer_name = ?6, phone = ?7, start_date = ?3, end_date = ?4,
          price_minor = ?8, deposit_minor = ?9, status = ?10, note = ?11
-       WHERE id = ?2 AND (?10 = 'cancelled' OR ${NO_OVERLAP})`
+       WHERE id = ?2 AND CASE WHEN ?10 = 'cancelled'
+         THEN (SELECT COALESCE(SUM(CASE kind WHEN 'deposit_return' THEN -amount_minor ELSE amount_minor END), 0) FROM fin_booking_payments WHERE booking_id = ?2) = 0
+         ELSE ${NO_OVERLAP} END`
     ).bind(k.unit_id, k.id, k.start_date, k.end_date, k.customer_id, k.customer_name, k.phone, k.price_minor, k.deposit_minor, k.status, k.note),
   ]);
-  if (!r[0].meta.changes) return bad('ეს ერთეული ამ დღეებში დაკავებულია', 409);
+  if (!r[0].meta.changes) return bad(k.status === 'cancelled' ? 'გადახდილი თანხა ან გირაო აქვს. ჯერ დააბრუნეთ, მერე გააუქმეთ.' : 'ეს ერთეული ამ დღეებში დაკავებულია', 409);
   await audit(env.DB, user.id, 'booking.update', 'booking', k.id, before, k).run();
   return json(await view(env.DB, k.id));
 }

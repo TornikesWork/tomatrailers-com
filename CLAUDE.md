@@ -34,8 +34,12 @@ Inbox with AI receipt reading, quick income/expense/transfer, purchases with lan
 - Real TBC/Bank of Georgia CSV formats never seen; Gemini, Telegram bot and email routing not tested live; payroll rates + deadlines need accountant confirmation.
 - The cloud sandbox cannot reach tomatrailers.com, so live UI was never checked there. Live checks must come from a local session with a logged-in browser.
 
+## Work list
+docs/BACKLOG.md is the shared work list (a scheduled night run uses it too). Read it first, update it when you finish.
+
 ## Ideas not yet done
 Live QA pass on every screen (mobile 390px + desktop), real bank CSV tests, RS.ge export formats (ask accountant), accessibility pass.
 
 ## Git
+Commit as `Claude <noreply@anthropic.com>` (through GIT_AUTHOR_* / GIT_COMMITTER_* variables); never put the owner's email in commands or scripts.
 Branch work on `claude/*` is fine; final deploy = push to `main` (git push origin <branch>:main). If two sessions work at once, `git pull` first.
