@@ -340,6 +340,7 @@ async function viewHome() {
   const total = d.money.reduce((s, m) => s + m.balance_gel, 0);
   const max = Math.max(1, ...d.months.flatMap((m) => [m.income_gel, m.expense_gel]));
   const catMax = Math.max(1, ...d.categories.map((c) => c.amount_gel));
+  const owedGel = td.owed.filter((x) => x.currency === 'GEL').reduce((t, x) => t + x.balance_minor, 0);
   const pending = d.inbox.new + d.inbox.extracted + d.inbox.failed;
   const from = d.month + '-01', to = today().slice(0, 7) === d.month ? today() : d.month + '-31';
   app.innerHTML = `<h1>მთავარი</h1>
@@ -354,6 +355,7 @@ async function viewHome() {
     ${todoHtml(td)}
     <div class="tiles">
       <div class="card tile"><div class="small muted">ფული სულ</div><div class="big">${money(total)} ₾</div></div>
+      ${owedGel ? `<div class="card tile"><div class="small muted">მოსაკრები კლიენტებისგან (₾)</div><div class="big">${money(owedGel)} ₾</div><div class="small muted">${td.owed.filter((x) => x.currency === 'GEL').length} გაყიდვა</div></div>` : ''}
       <div class="card tile"><div class="small muted">შემოსავალი · ${mLabel(cur.month)}</div><div class="big">${money(cur.income_gel)} ₾</div></div>
       <div class="card tile"><div class="small muted">ხარჯი · ${mLabel(cur.month)}</div><div class="big">${money(cur.expense_gel)} ₾</div></div>
       ${td.production && (td.production.open || td.production.unsold || td.production.stock_value_gel) ? `<a class="card tile" href="#/production" style="text-decoration:none"><div class="small muted">წარმოება · საწყობი</div><div class="big">${td.production.open} მიმდინარე</div><div class="small muted">${td.production.unsold ? td.production.unsold + ' მზა, გასაყიდი · ' : ''}მარაგი ${money(td.production.stock_value_gel)} ₾</div></a>` : ''}
