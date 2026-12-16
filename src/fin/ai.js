@@ -1,2 +1,121 @@
-// Replaced in Task 7.
-export async function extractDocument(env, docId) {}
+import { json, bad } from './http.js';
+import { parseAmount, formatMinor, CURRENCIES } from './money.js';
+import { isDate } from './rates.js';
+import { loadDocument } from './documents.js';
+import { audit } from './audit.js';
+
+export const MAX_ATTEMPTS = 5;
+const API = 'https://generativelanguage.googleapis.com/v1beta/models/';
+
+const S = (type, extra = {}) => ({ type, nullable: true, ...extra });
+const SCHEMA = {
+  type: 'OBJECT',
+  properties: {
+    vendor_name: S('STRING'), vendor_tax_id: S('STRING'), doc_number: S('STRING'),
+    doc_date: S('STRING', { description: 'YYYY-MM-DD' }),
+    currency: S('STRING', { enum: CURRENCIES }),
+    total: S('STRING', { description: 'grand total as decimal, e.g. 1234.50' }),
+    vat: S('STRING', { description: 'VAT (დღგ) amount if shown' }),
+    items: {
+      type: 'ARRAY',
+      items: { type: 'OBJECT', properties: { description: S('STRING'), quantity: S('STRING'), unit_price: S('STRING'), amount: S('STRING') } },
+    },
+    suggested_account_code: S('STRING'),
+    confidence: { type: 'NUMBER' },
+  },
+  required: ['items', 'confidence'],
+};
+
+const str = (v, n = 200) => (v == null || v === '' ? null : String(v).trim().slice(0, n) || null);
+const money = (v) => { const m = v == null ? null : parseAmount(String(v)); return m == null ? null : formatMinor(m); };
+
+export function validateExtraction(o, accountCodes = []) {
+  o = o && typeof o === 'object' ? o : {};
+  const conf = Number(o.confidence);
+  return {
+    vendor_name: str(o.vendor_name),
+    vendor_tax_id: str(o.vendor_tax_id, 40),
+    doc_number: str(o.doc_number, 80),
+    doc_date: isDate(o.doc_date) ? o.doc_date : null,
+    currency: CURRENCIES.includes(o.currency) ? o.currency : null,
+    total: money(o.total),
+    vat: money(o.vat),
+    items: (Array.isArray(o.items) ? o.items : []).slice(0, 100).map((i) => ({
+      description: str(i?.description, 300), quantity: str(i?.quantity, 30), unit_price: money(i?.unit_price), amount: money(i?.amount),
+    })),
+    suggested_account_code: accountCodes.includes(o.suggested_account_code) ? o.suggested_account_code : null,
+    confidence: Number.isFinite(conf) ? Math.min(1, Math.max(0, conf)) : 0,
+  };
+}
+
+function toBase64(bytes) {
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+
+const prompt = (accounts) => `You read Georgian business receipts and invoices (also English, Russian, Chinese) for Toma Trailers LLC.
+Extract the fields. Dates as YYYY-MM-DD. Amounts as decimal strings with a dot. Currency as ISO code (GEL if ₾ or ლარი).
+vendor_tax_id is the Georgian identification code (საიდენტიფიკაციო კოდი) if present.
+Choose suggested_account_code from this chart of accounts (code — name), or null if unsure:
+${accounts.map((a) => `${a.code} — ${a.name} (${a.type})`).join('\n')}
+confidence: 0..1, how sure you are about total and date. Use null for anything not visible.`;
+
+async function markFailed(db, id, msg) {
+  await db.prepare("UPDATE fin_documents SET status = 'failed', ai_error = ?, ai_attempts = ai_attempts + 1 WHERE id = ?").bind(String(msg).slice(0, 300), id).run();
+}
+
+export async function extractDocument(env, docId, fetchFn = fetch, { force = false } = {}) {
+  const db = env.DB;
+  const d = await db.prepare('SELECT id, r2_key, mime, status, ai_attempts FROM fin_documents WHERE id = ?').bind(docId).first();
+  if (!d || !['new', 'failed', 'extracted'].includes(d.status)) return;
+  if (d.status === 'extracted' && !force) return;
+  if (!force && d.ai_attempts >= MAX_ATTEMPTS) return;
+  if (!env.GEMINI_API_KEY) return markFailed(db, d.id, 'GEMINI_API_KEY არ არის დაყენებული');
+  try {
+    const obj = await env.DOCS.get(d.r2_key);
+    if (!obj) return markFailed(db, d.id, 'ფაილი ვერ მოიძებნა');
+    const bytes = new Uint8Array(await obj.arrayBuffer());
+    const accounts = (await db.prepare("SELECT code, name, type FROM fin_accounts WHERE active = 1 ORDER BY code").all()).results;
+    const r = await fetchFn(API + encodeURIComponent(env.GEMINI_MODEL || 'gemini-2.5-flash') + ':generateContent', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY },
+      body: JSON.stringify({
+        contents: [{ role: 'user', parts: [{ text: prompt(accounts) }, { inline_data: { mime_type: d.mime, data: toBase64(bytes) } }] }],
+        generationConfig: { responseMimeType: 'application/json', responseSchema: SCHEMA, temperature: 0 },
+      }),
+    });
+    if (!r.ok) {
+      const t = (await r.text().catch(() => '')).slice(0, 150);
+      return markFailed(db, d.id, r.status === 429 ? '429 limit — სცადეთ მოგვიანებით' : `${r.status} ${t}`);
+    }
+    const data = await r.json();
+    const text = (data?.candidates?.[0]?.content?.parts || []).map((p) => p.text || '').join('');
+    let parsed;
+    try { parsed = JSON.parse(text); } catch { return markFailed(db, d.id, 'AI-მ არასწორი პასუხი დააბრუნა'); }
+    const x = validateExtraction(parsed, accounts.map((a) => a.code));
+    await db.prepare("UPDATE fin_documents SET status = 'extracted', extracted = ?, ai_error = NULL, ai_attempts = ai_attempts + 1 WHERE id = ? AND status IN ('new','failed','extracted')")
+      .bind(JSON.stringify(x), d.id).run();
+  } catch (e) {
+    await markFailed(db, d.id, 'ქსელის შეცდომა: ' + (e?.message || e));
+  }
+}
+
+export async function retryPending(env, fetchFn = fetch) {
+  const { results } = await env.DB.prepare(
+    "SELECT id FROM fin_documents WHERE status IN ('new','failed') AND ai_attempts < ? ORDER BY created LIMIT 10"
+  ).bind(MAX_ATTEMPTS).all();
+  for (const r of results) await extractDocument(env, r.id, fetchFn);
+}
+
+async function extractRoute({ env, user, params }) {
+  const d = await loadDocument(env.DB, user, params.id);
+  if (!d) return bad('Not found', 404);
+  if (!['new', 'failed', 'extracted'].includes(d.status)) return bad('ამ სტატუსზე ამოკითხვა შეუძლებელია', 409);
+  await extractDocument(env, d.id, fetch, { force: true });
+  await audit(env.DB, user.id, 'document.extract', 'document', d.id, { status: d.status }, null).run();
+  const { r2_key, ...doc } = await loadDocument(env.DB, user, d.id);
+  return json({ document: { ...doc, extracted: doc.extracted ? JSON.parse(doc.extracted) : null } });
+}
+
+export const routes = [{ method: 'POST', path: '/documents/:id/extract', roles: ['owner', 'accountant'], handler: extractRoute }];

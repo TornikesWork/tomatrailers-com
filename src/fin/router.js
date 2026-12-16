@@ -4,8 +4,9 @@ import { routes as userRoutes } from './users.js';
 import { routes as rateRoutes } from './rates.js';
 import { routes as ledgerRoutes } from './ledger.js';
 import { routes as documentRoutes } from './documents.js';
+import { routes as aiRoutes } from './ai.js';
 
-const ROUTES = [userRoutes, rateRoutes, ledgerRoutes, documentRoutes].flat().map((r) => ({
+const ROUTES = [userRoutes, rateRoutes, ledgerRoutes, documentRoutes, aiRoutes].flat().map((r) => ({
   ...r,
   re: new RegExp('^/api/fin' + r.path.replace(/:(\w+)/g, '(?<$1>[\\w-]+)') + '$'),
 }));
