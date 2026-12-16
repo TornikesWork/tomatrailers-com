@@ -60,12 +60,12 @@ async function route() {
   }
   if (!S.me) { nav(); return name === 'setup' ? viewSetup() : viewLogin(); }
   const r = name || (isOA() ? 'home' : 'inbox');
-  const SECTION = { doc: 'inbox', quick: 'home', purchase: 'purchases', sale: 'sales', booking: 'rentals', accounts: 'more', parties: 'more', users: 'more', products: 'more', payroll: 'more', run: 'more', reports: 'more', print: 'more' };
+  const SECTION = { doc: 'inbox', quick: 'home', purchase: 'purchases', sale: 'sales', booking: 'rentals', accounts: 'more', parties: 'more', users: 'more', products: 'more', payroll: 'more', run: 'more', reports: 'more', print: 'more', recurring: 'more' };
   nav(SECTION[r] || r);
   app.onclick = null;
   const views = {
     home: viewHome, quick: () => viewQuick(arg), inbox: viewInbox, doc: () => viewDoc(arg), entries: viewEntries,
-    purchases: viewPurchases, purchase: () => viewPurchase(arg), sales: viewSales, sale: () => viewSale(arg), rentals: () => viewRentals(arg), booking: () => viewBooking(arg), products: viewProducts, parties: viewParties, more: viewMore, accounts: viewAccounts, users: viewUsers, payroll: viewPayroll, run: () => viewRun(arg), reports: viewReports, print: () => viewPrint(arg, arg2),
+    purchases: viewPurchases, purchase: () => viewPurchase(arg), sales: viewSales, sale: () => viewSale(arg), rentals: () => viewRentals(arg), booking: () => viewBooking(arg), products: viewProducts, parties: viewParties, more: viewMore, accounts: viewAccounts, users: viewUsers, payroll: viewPayroll, run: () => viewRun(arg), reports: viewReports, print: () => viewPrint(arg, arg2), recurring: viewRecurring,
   };
   const v = views[r];
   if (!v || (!isOA() && !['inbox', 'doc', 'more'].includes(r)) || (r === 'users' && S.me.role !== 'owner')) { location.hash = isOA() ? '#/' : '#/inbox'; return; }
@@ -403,6 +403,7 @@ function todoHtml(t) {
     ...t.pickups.map((b) => li('#/booking/' + esc(b.id), `🚐 გასატანია ${esc(b.start_date)}: ${esc(b.unit)} — ${esc(b.customer_name)}`)),
     ...t.payroll.map((r) => li('#/run/' + esc(r.id), `💼 ხელფასი ${esc(r.period)}: ${[!r.paid && 'გასაცემია', !r.taxes_paid && 'საშემოსავლო/საპენსიო გადასახდელია (15 რიცხვამდე)'].filter(Boolean).join(', ')}`)),
     ...t.owed.map((s) => li('#/sale/' + esc(s.id), `💰 ${esc(s.number)} ${esc(s.title)}: ${s.status === 'delivered' ? 'მიწოდებულია, ' : ''}დარჩა ${money(s.balance_minor)} ${esc(s.currency)}`)),
+    ...(t.recurring || []).map((r) => li('#/recurring', `🧾 ყოველთვიური: ${esc(r.name)} · ${money(r.amount_minor)} ₾ (${r.day} რიცხვი)`)),
     ...t.transit.map((p) => li('#/purchase/' + esc(p.id), `🚢 შესყიდვა ${esc(p.number)} (${esc(p.date)}) ჯერ არ მიგიღიათ`)),
   ];
   return items.length ? `<div class="card todo"><h2 style="margin-top:0">მისახედი</h2><ul>${items.join('')}</ul></div>` : '';
@@ -897,6 +898,7 @@ async function viewMore() {
       <a class="card tile" href="#/accounts" style="text-decoration:none"><b>ნაშთები და ანგარიშთა გეგმა</b><div class="small muted">ბალანსი ყველა ანგარიშზე</div></a>
       <a class="card tile" href="#/products" style="text-decoration:none"><b>პროდუქცია</b><div class="small muted">მოდელები, ფასები, თვითღირებულება</div></a>
       <a class="card tile" href="#/parties" style="text-decoration:none"><b>კონტრაგენტები</b><div class="small muted">მომწოდებლები და კლიენტები</div></a>
+      <a class="card tile" href="#/recurring" style="text-decoration:none"><b>ყოველთვიური ხარჯები</b><div class="small muted">ქირა, ინტერნეტი, გამოწერები</div></a>
       <a class="card tile" href="#/payroll" style="text-decoration:none"><b>ხელფასი</b><div class="small muted">თანამშრომლები, უწყისი, საშემოსავლო, საპენსიო</div></a>
       ${owner ? '<a class="card tile" href="#/users" style="text-decoration:none"><b>მომხმარებლები</b><div class="small muted">ბუღალტერი, თანამშრომლები</div></a>' : ''}
     </div>
@@ -994,6 +996,51 @@ async function viewPrint(kind, id) {
   }
   app.innerHTML = `<div class="noprint row" style="margin-bottom:12px"><a href="#/${kind === 'sale' ? 'sale' : 'booking'}/${esc(id)}">← უკან</a><button class="btn acc" id="pr">🖨 ბეჭდვა / PDF</button></div><div class="card printdoc">${body}</div>`;
   $('#pr').onclick = () => print();
+}
+
+/* ---------- recurring monthly costs ---------- */
+async function viewRecurring() {
+  const live = liveCheck();
+  const [{ items, period }, accs] = await Promise.all([api('/recurring'), accounts()]);
+  if (!live()) return;
+  const expOpts = accOpts(accs, '', (a) => a.type === 'expense');
+  const payOpts = accOpts(accs, '', (a) => isMoney(a) || a.id === 'acc-3110');
+  app.innerHTML = `<h1>ყოველთვიური ხარჯები</h1>
+    <p class="small muted">ფიქსირებული ხარჯები (ქირა, ინტერნეტი, გამოწერები, დაზღვევა). ყოველ თვეს „მთავარზე“ შეგახსენებთ და ერთი ღილაკით ჩაიწერება. თანხა შეგიძლიათ კონკრეტული თვისთვის შეცვალოთ.</p>
+    <div class="list">${items.map((r) => `<div class="card entry ${r.active ? '' : 'rev'}" style="margin-bottom:8px">
+      <div class="row" style="justify-content:space-between"><b>${esc(r.name)}</b><span>${money(r.amount_minor)} ₾</span></div>
+      <div class="small muted">ყოველი თვის ${r.day} · ${esc(r.exp_code)} ${esc(r.exp_name)} ← ${esc(r.pay_code)} ${esc(r.pay_name)} · ბოლოს: ${esc(r.last_period || '—')}</div>
+      <div class="row" style="margin-top:6px">${r.due ? `<button class="btn acc small" data-post="${esc(r.id)}" data-amt="${dec(r.amount_minor)}">გატარება (${esc(period)})</button>` : r.active ? '<span class="pos small">✓ ამ თვეს გატარებულია</span>' : ''}
+        <button class="btn ghost small" data-edit="${esc(r.id)}">შეცვლა</button></div></div>`).join('') || '<p class="muted">ჯერ არაფერია.</p>'}</div>
+    <h2>დამატება / შეცვლა</h2><form class="card" id="rf"><input type="hidden" name="id">
+      <div class="row"><div style="flex:2"><label>დასახელება</label><input name="name" required maxlength="120" placeholder="მაგ. სახელოსნოს ქირა"></div><div><label>თანხა ₾</label><input name="amount" inputmode="decimal" required></div><div><label>რიცხვი (1–28)</label><input name="day" type="number" min="1" max="28" value="1" required></div></div>
+      <div class="row"><div><label>ხარჯის სახე</label><select name="expense_account_id">${expOpts}</select></div><div><label>საიდან</label><select name="pay_account_id">${payOpts}</select></div></div>
+      <label><input type="checkbox" name="active" checked> აქტიური</label>
+      <p class="err" id="rfe"></p><button class="btn">შენახვა</button> <button type="reset" class="btn ghost">გასუფთავება</button></form>`;
+  const f = $('#rf');
+  app.onclick = async (e) => {
+    const t = e.target;
+    if (t.dataset.post) {
+      const amt = prompt('თანხა ამ თვისთვის ₾', t.dataset.amt);
+      if (amt === null) return;
+      t.disabled = true;
+      try { await api(`/recurring/${encodeURIComponent(t.dataset.post)}/post`, { method: 'POST', body: { amount: amt } }); toast('გატარებულია'); viewRecurring(); } catch (er) { alert(er.message); t.disabled = false; }
+    } else if (t.dataset.edit) {
+      const r = items.find((x) => x.id === t.dataset.edit);
+      f.id.value = r.id; f.name.value = r.name; f.amount.value = dec(r.amount_minor); f.day.value = r.day;
+      f.expense_account_id.value = r.expense_account_id; f.pay_account_id.value = r.pay_account_id; f.active.checked = !!r.active;
+      f.scrollIntoView({ behavior: 'smooth' });
+    }
+  };
+  f.onreset = () => { f.id.value = ''; };
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    const body = { name: f.name.value, amount: f.amount.value, day: Number(f.day.value), expense_account_id: f.expense_account_id.value, pay_account_id: f.pay_account_id.value, active: f.active.checked };
+    try {
+      if (f.id.value) await api('/recurring/' + encodeURIComponent(f.id.value), { method: 'PUT', body }); else await api('/recurring', { method: 'POST', body });
+      toast('შენახულია'); viewRecurring();
+    } catch (er) { $('#rfe').textContent = er.message; }
+  };
 }
 
 /* ---------- payroll ---------- */
