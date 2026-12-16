@@ -117,3 +117,19 @@ describe('company settings', () => {
     expect(s.data.settings.company_iban).toBe('GE29NB0000000101904917');
   });
 });
+
+describe('party statement', () => {
+  it('shows what a supplier is owed and what a customer owes', async () => {
+    const c = await setupOwner();
+    const sup = await call('/api/fin/parties', { method: 'POST', cookie: c, body: { kind: 'both', name: 'Partner' } });
+    const id = sup.data.party.id;
+    const p = await call('/api/fin/purchases', { method: 'POST', cookie: c, body: { number: 'PO-9', supplier_id: id, date: '2026-12-01', currency: 'USD', rate: '2.7', items: [{ name: 'ღერძი', qty: 2, unit_price: '100' }] } });
+    await call(`/api/fin/purchases/${p.data.purchase.id}/costs`, { method: 'POST', cookie: c, body: { kind: 'payment', date: '2026-12-02', amount: '50', currency: 'USD', rate: '2.7' } });
+    await call('/api/fin/sales', { method: 'POST', cookie: c, body: { number: 'S-1', date: '2026-12-01', title: 'Trailer', customer_id: id, currency: 'GEL', price: '3000', cost: '0' } });
+    const r = await call(`/api/fin/parties/${id}/statement`, { cookie: c });
+    expect(r.status).toBe(200);
+    expect(r.data.payable).toEqual({ USD: 15000 });
+    expect(r.data.receivable).toEqual({ GEL: 300000 });
+    expect(r.data.purchases[0]).toMatchObject({ number: 'PO-9', balance_minor: 15000 });
+  });
+});

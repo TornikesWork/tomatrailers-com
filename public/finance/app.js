@@ -60,12 +60,12 @@ async function route() {
   }
   if (!S.me) { nav(); return name === 'setup' ? viewSetup() : viewLogin(); }
   const r = name || (isOA() ? 'home' : 'inbox');
-  const SECTION = { doc: 'inbox', quick: 'home', purchase: 'purchases', sale: 'sales', booking: 'rentals', accounts: 'more', parties: 'more', users: 'more', products: 'more', payroll: 'more', run: 'more', reports: 'more', print: 'more', recurring: 'more', help: 'more' };
+  const SECTION = { doc: 'inbox', quick: 'home', purchase: 'purchases', sale: 'sales', booking: 'rentals', accounts: 'more', parties: 'more', users: 'more', products: 'more', payroll: 'more', run: 'more', reports: 'more', print: 'more', recurring: 'more', help: 'more', party: 'more' };
   nav(SECTION[r] || r);
   app.onclick = null;
   const views = {
     home: viewHome, quick: () => viewQuick(arg), inbox: viewInbox, doc: () => viewDoc(arg), entries: viewEntries,
-    purchases: viewPurchases, purchase: () => viewPurchase(arg), sales: viewSales, sale: () => viewSale(arg), rentals: () => viewRentals(arg), booking: () => viewBooking(arg), products: viewProducts, parties: viewParties, more: viewMore, accounts: viewAccounts, users: viewUsers, payroll: viewPayroll, run: () => viewRun(arg), reports: viewReports, print: () => viewPrint(arg, arg2), recurring: viewRecurring, help: viewHelp, search: viewSearch,
+    purchases: viewPurchases, purchase: () => viewPurchase(arg), sales: viewSales, sale: () => viewSale(arg), rentals: () => viewRentals(arg), booking: () => viewBooking(arg), products: viewProducts, parties: viewParties, more: viewMore, accounts: viewAccounts, users: viewUsers, payroll: viewPayroll, run: () => viewRun(arg), reports: viewReports, print: () => viewPrint(arg, arg2), recurring: viewRecurring, help: viewHelp, search: viewSearch, party: () => viewParty(arg),
   };
   const v = views[r];
   if (!v || (!isOA() && !['inbox', 'doc', 'more', 'help'].includes(r)) || (r === 'users' && S.me.role !== 'owner')) { location.hash = isOA() ? '#/' : '#/inbox'; return; }
@@ -480,7 +480,7 @@ async function viewParties() {
   app.innerHTML = `<h1>კონტრაგენტები</h1>
     <p class="small muted">მომწოდებლები (მაგ. ჩინელი ქარხნები, ფორვარდერი) და კლიენტები.</p>
     <div class="card scroll"><table><tr><th>სახელი</th><th>ტიპი</th><th>ს/კ</th><th>ქვეყანა</th><th>კონტაქტი</th><th></th></tr>
-    ${parties.map((p) => `<tr class="${p.active ? '' : 'rev'}"><td>${esc(p.name)}</td><td>${PKIND[p.kind]}</td><td>${esc(p.tax_id || '')}</td><td>${esc(p.country || '')}</td><td>${esc(p.contact || '')}</td>
+    ${parties.map((p) => `<tr class="${p.active ? '' : 'rev'}"><td><a href="#/party/${esc(p.id)}">${esc(p.name)}</a></td><td>${PKIND[p.kind]}</td><td>${esc(p.tax_id || '')}</td><td>${esc(p.country || '')}</td><td>${esc(p.contact || '')}</td>
       <td><button class="btn ghost small" data-edit="${esc(p.id)}">შეცვლა</button></td></tr>`).join('') || '<tr><td colspan="6" class="muted">ჯერ არავინ არის.</td></tr>'}</table></div>
     <h2>დამატება / შეცვლა</h2><form class="card" id="pf"><input type="hidden" name="id">
       <div class="row"><div style="flex:3"><label>სახელი</label><input name="name" required maxlength="200"></div>
@@ -1107,7 +1107,7 @@ async function viewSearch() {
     const html = [
       group('გაყიდვები', r.sales.map((s) => a('#/sale/' + esc(s.id), `${esc(s.number)} · ${esc(s.title)}`, `${esc(s.date)}${s.serial ? ' · ' + esc(s.serial) : ''} · ${SSTATUS[s.status] || ''}`))),
       group('ქირა', r.bookings.map((b) => a('#/booking/' + esc(b.id), `${esc(b.customer_name)} · ${esc(b.unit)}`, `${esc(b.start_date)} → ${esc(b.end_date)}${b.phone ? ' · ' + esc(b.phone) : ''}`))),
-      group('კონტრაგენტები', r.parties.map((p) => a('#/parties', esc(p.name), `${PKIND[p.kind] || ''}${p.tax_id ? ' · ' + esc(p.tax_id) : ''}`))),
+      group('კონტრაგენტები', r.parties.map((p) => a('#/party/' + esc(p.id), esc(p.name), `${PKIND[p.kind] || ''}${p.tax_id ? ' · ' + esc(p.tax_id) : ''}`))),
       group('ქვითრები', r.documents.map((d) => a('#/doc/' + esc(d.id), esc(d.filename), `${dt(d.created)} · ${esc(STATUS[d.status] || d.status)}`))),
       group('ჩანაწერები', r.entries.map((e) => `<li class="${e.status === 'reversed' ? 'rev' : ''}"><b>${esc(e.date)}</b> ${esc(e.memo)} <span class="small muted">${money(e.total || 0)} ₾</span></li>`)),
       group('თანამშრომლები', r.employees.map((x) => a('#/payroll', esc(x.name), esc(x.position || '')))),
@@ -1117,6 +1117,29 @@ async function viewSearch() {
   let t;
   inp.oninput = () => { clearTimeout(t); t = setTimeout(run, 300); };
   if (q0) run();
+}
+
+async function viewParty(id) {
+  const live = liveCheck();
+  const d = await api(`/parties/${encodeURIComponent(id)}/statement`);
+  if (!live()) return;
+  const sums = (o) => Object.entries(o).filter(([, v]) => v).map(([k, v]) => `${money(v)} ${esc(k)}`).join(' · ') || '0';
+  const { party: p } = d;
+  app.innerHTML = `<p><a href="#/parties">← კონტრაგენტები</a> · <a href="#" id="pr">🖨 ბეჭდვა</a></p>
+    <h1>${esc(p.name)}</h1><p class="small muted">${PKIND[p.kind]}${p.tax_id ? ' · ს/კ ' + esc(p.tax_id) : ''}${p.country ? ' · ' + esc(p.country) : ''}${p.contact ? ' · ' + esc(p.contact) : ''}</p>
+    <div class="tiles">
+      <div class="card tile"><div class="small muted">მან გმართებთ</div><div class="big ${Object.values(d.receivable).some((v) => v > 0) ? 'neg' : ''}">${sums(d.receivable)}</div></div>
+      <div class="card tile"><div class="small muted">თქვენ გმართთ</div><div class="big">${sums(d.payable)}</div></div>
+      ${Object.keys(d.deposits).length ? `<div class="card tile"><div class="small muted">გირაო თქვენთან</div><div class="big">${sums(d.deposits)}</div></div>` : ''}
+    </div>
+    ${d.purchases.length ? `<h2>შესყიდვები</h2><div class="card scroll"><table><tr><th>№</th><th>თარიღი</th><th>სტატუსი</th><th class="num">საქონელი</th><th class="num">გადახდილი</th><th class="num">ნაშთი</th></tr>
+      ${d.purchases.map((x) => `<tr><td><a href="#/purchase/${esc(x.id)}">${esc(x.number)}</a></td><td>${esc(x.date)}</td><td>${PSTATUS[x.status]}</td><td class="num">${money(x.goods_minor)} ${esc(x.currency)}</td><td class="num">${money(x.paid_minor)}</td><td class="num">${money(x.balance_minor)}</td></tr>`).join('')}</table></div>` : ''}
+    ${d.sales.length ? `<h2>გაყიდვები</h2><div class="card scroll"><table><tr><th>№</th><th>თარიღი</th><th>სტატუსი</th><th class="num">ფასი</th><th class="num">გადახდილი</th><th class="num">ნაშთი</th></tr>
+      ${d.sales.map((x) => `<tr><td><a href="#/sale/${esc(x.id)}">${esc(x.number)}</a> ${esc(x.title)}</td><td>${esc(x.date)}</td><td>${SSTATUS[x.status]}</td><td class="num">${money(x.price_minor)} ${esc(x.currency)}</td><td class="num">${money(x.paid_minor)}</td><td class="num">${money(x.price_minor - x.paid_minor)}</td></tr>`).join('')}</table></div>` : ''}
+    ${d.bookings.length ? `<h2>ქირა</h2><div class="card scroll"><table><tr><th>ობიექტი</th><th>თარიღები</th><th>სტატუსი</th><th class="num">ქირა ₾</th><th class="num">გადახდილი</th><th class="num">გირაო</th></tr>
+      ${d.bookings.map((x) => `<tr><td><a href="#/booking/${esc(x.id)}">${esc(x.unit)}</a></td><td>${esc(x.start_date)} → ${esc(x.end_date)}</td><td>${BSTATUS[x.status]}</td><td class="num">${money(x.price_minor)}</td><td class="num">${money(x.paid_minor)}</td><td class="num">${money(x.deposit_held)}</td></tr>`).join('')}</table></div>` : ''}
+    ${!d.purchases.length && !d.sales.length && !d.bookings.length ? '<p class="muted">ამ კონტრაგენტთან ოპერაცია ჯერ არ არის.</p>' : ''}`;
+  $('#pr').onclick = (e) => { e.preventDefault(); print(); };
 }
 
 /* ---------- payroll ---------- */

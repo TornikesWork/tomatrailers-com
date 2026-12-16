@@ -294,6 +294,41 @@ async function setVatFrom({ req, env, user }) {
   ]);
   return json({ vat_from: v });
 }
+
+// Everything with one party: purchases (what I owe), sales and rentals (what they owe), balances per currency.
+async function partyStatement({ env, params }) {
+  const db = env.DB;
+  const party = await db.prepare('SELECT * FROM fin_parties WHERE id = ?').bind(params.id).first();
+  if (!party) return bad('Not found', 404);
+  const [pur, sales, bookings] = await db.batch([
+    db.prepare("SELECT id FROM fin_purchases WHERE supplier_id = ? ORDER BY date DESC LIMIT 200").bind(party.id),
+    db.prepare(
+      `SELECT s.id, s.number, s.title, s.date, s.status, s.currency, s.price_minor,
+         COALESCE((SELECT SUM(amount_minor) FROM fin_sale_payments p WHERE p.sale_id = s.id AND p.currency = s.currency), 0) AS paid_minor
+       FROM fin_sales s WHERE s.customer_id = ? AND s.status <> 'cancelled' ORDER BY s.date DESC LIMIT 200`
+    ).bind(party.id),
+    db.prepare(
+      `SELECT b.id, b.start_date, b.end_date, b.status, b.price_minor, u.name AS unit,
+         COALESCE((SELECT SUM(CASE kind WHEN 'rent' THEN amount_minor ELSE 0 END) FROM fin_booking_payments p WHERE p.booking_id = b.id), 0) AS paid_minor,
+         COALESCE((SELECT SUM(CASE kind WHEN 'deposit' THEN amount_minor WHEN 'deposit_return' THEN -amount_minor ELSE 0 END) FROM fin_booking_payments p WHERE p.booking_id = b.id), 0) AS deposit_held
+       FROM fin_bookings b JOIN fin_rental_units u ON u.id = b.unit_id WHERE b.customer_id = ? AND b.status <> 'cancelled' ORDER BY b.start_date DESC LIMIT 200`
+    ).bind(party.id),
+  ]);
+  const vatFrom = await vatFromSetting(db);
+  const purchases = [];
+  for (const { id } of pur.results) {
+    const r = await load(db, id);
+    const c = landed(r.p, r.items, r.costs, vatFrom);
+    purchases.push({ id, number: r.p.number, date: r.p.date, status: r.p.status, currency: r.p.currency, goods_minor: c.goods_minor, paid_minor: c.paid_minor, balance_minor: c.supplier_balance_minor });
+  }
+  const add = (o, k, v) => { if (v) o[k] = (o[k] || 0) + v; };
+  const receivable = {}, payable = {}, deposits = {};
+  for (const x of sales.results) add(receivable, x.currency, x.price_minor - x.paid_minor);
+  for (const x of bookings.results) { add(receivable, 'GEL', x.price_minor - x.paid_minor); add(deposits, 'GEL', x.deposit_held); }
+  for (const x of purchases) add(payable, x.currency, x.balance_minor);
+  return json({ party, purchases, sales: sales.results, bookings: bookings.results, receivable, payable, deposits });
+}
+
 // Company details printed on invoices and rental agreements.
 export const COMPANY_KEYS = ['company_name', 'company_code', 'company_address', 'company_phone', 'company_bank', 'company_iban'];
 async function setCompany({ req, env, user }) {
@@ -318,6 +353,7 @@ export const routes = [
   { method: 'GET', path: '/parties', roles: OA, handler: listParties },
   { method: 'POST', path: '/parties', roles: OA, handler: createParty },
   { method: 'PUT', path: '/parties/:id', roles: OA, handler: updateParty },
+  { method: 'GET', path: '/parties/:id/statement', roles: OA, handler: partyStatement },
   { method: 'GET', path: '/purchases', roles: OA, handler: listPurchases },
   { method: 'POST', path: '/purchases', roles: OA, handler: (c) => createPurchase(c) },
   { method: 'GET', path: '/purchases/:id', roles: OA, handler: getPurchase },
