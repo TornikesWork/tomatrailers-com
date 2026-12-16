@@ -112,7 +112,7 @@ export function landed(p, items, costs, vatFrom) {
 
 /* ---------- purchases ---------- */
 const STATUSES = ['draft', 'ordered', 'shipped', 'received', 'closed'];
-const vatFromSetting = async (db) => (await db.prepare("SELECT value FROM fin_settings WHERE key = 'vat_from'").first())?.value || '';
+export const vatFromSetting = async (db) => (await db.prepare("SELECT value FROM fin_settings WHERE key = 'vat_from'").first())?.value || '';
 
 function parseQty(v) {
   const n = Number(String(v ?? '').replace(/\s/g, '').replace(',', '.'));
@@ -135,7 +135,7 @@ function parseItems(list) {
   });
 }
 
-async function load(db, id) {
+export async function load(db, id) {
   const p = await db.prepare(
     'SELECT p.*, s.name AS supplier_name FROM fin_purchases p LEFT JOIN fin_parties s ON s.id = p.supplier_id WHERE p.id = ?'
   ).bind(id).first();
@@ -213,6 +213,9 @@ async function updatePurchase({ req, env, user, params }) {
   if (!before) return bad('Not found', 404);
   const h = await headerFrom(env.DB, b, before);
   const items = b.items !== undefined ? parseItems(b.items) : null;
+  if (items && await env.DB.prepare('SELECT 1 FROM fin_wo_materials m JOIN fin_purchase_items i ON i.id = m.purchase_item_id WHERE i.purchase_id = ? LIMIT 1').bind(h.id).first()) {
+    return bad('ამ შესყიდვის მასალა უკვე გამოყენებულია წარმოებაში: პოზიციებს ვეღარ შეცვლით (ხარჯების დამატება შეიძლება).', 409);
+  }
   await env.DB.batch([
     env.DB.prepare('UPDATE fin_purchases SET number=?, supplier_id=?, date=?, currency=?, rate_micro=?, status=?, alloc=?, note=? WHERE id=?')
       .bind(h.number, h.supplier_id, h.date, h.currency, h.rate_micro, h.status, h.alloc, h.note, h.id),

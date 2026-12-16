@@ -4,6 +4,7 @@ import { isDate } from './rates.js';
 import { postEntry, LedgerError } from './ledger.js';
 import { resolveRate } from './purchases.js';
 import { audit } from './audit.js';
+import { materialCost } from './production.js';
 
 const OA = ['owner', 'accountant'];
 const txt = (v, n = 200) => String(v ?? '').trim().slice(0, n);
@@ -119,12 +120,29 @@ async function listSales({ req, env }) {
 export async function createSale({ req, env, user }, fetchFn = fetch) {
   const b = await readJson(req);
   if (!b) return bad('Invalid request');
+  // Selling a built camper: its cost is the work order's material cost, and the order is linked once.
+  let wo = null;
+  if (b.work_order_id) {
+    wo = await env.DB.prepare('SELECT * FROM fin_work_orders WHERE id = ?').bind(String(b.work_order_id)).first();
+    if (!wo || wo.status !== 'done') return bad('წარმოების შეკვეთა უნდა იყოს დასრულებული');
+    if (wo.sale_id) return bad('ეს შეკვეთა უკვე გაყიდულია', 409);
+    b.cost = (await materialCost(env.DB, wo.id)) / 100;
+    if (b.serial === undefined && wo.serial) b.serial = wo.serial;
+    if (b.product_id === undefined && wo.product_id) b.product_id = wo.product_id;
+  }
   const s = await fields(env.DB, b, { id: crypto.randomUUID(), currency: 'GEL', status: 'reserved', cost_gel: 0, note: '', serial: null, customer_id: null, product_id: null }, fetchFn);
+  const link = wo ? [env.DB.prepare("UPDATE fin_work_orders SET sale_id = CASE WHEN sale_id IS NULL THEN ? ELSE 'stale' END WHERE id = ?").bind(s.id, wo.id)] : [];
+  try {
   await env.DB.batch([
+    ...link,
     env.DB.prepare('INSERT INTO fin_sales (id, number, date, customer_id, product_id, title, serial, currency, price_minor, rate_micro, cost_gel, status, note, created_by, created) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
       .bind(s.id, s.number, s.date, s.customer_id, s.product_id, s.title, s.serial, s.currency, s.price_minor, s.rate_micro, s.cost_gel, s.status, s.note, user.id, Date.now()),
-    audit(env.DB, user.id, 'sale.create', 'sale', s.id, null, s),
+    audit(env.DB, user.id, 'sale.create', 'sale', s.id, null, { ...s, work_order_id: wo?.id }),
   ]);
+  } catch (e) {
+    if (/CHECK constraint/i.test(String(e?.message))) return bad('ეს შეკვეთა უკვე გაყიდულია', 409);
+    throw e;
+  }
   return json(await view(env.DB, s.id));
 }
 async function getSale({ env, params }) {
@@ -209,6 +227,7 @@ async function cancel({ env, user, params }) {
   if (paid.n) return bad('გადახდები აქვს. დაბრუნება ჩაწერეთ ხარჯად/გადარიცხვად, მერე გააუქმეთ.', 409);
   await env.DB.batch([
     env.DB.prepare("UPDATE fin_sales SET status = 'cancelled' WHERE id = ?").bind(s.id),
+    env.DB.prepare('UPDATE fin_work_orders SET sale_id = NULL WHERE sale_id = ?').bind(s.id),
     audit(env.DB, user.id, 'sale.cancel', 'sale', s.id, { status: s.status }, { status: 'cancelled' }),
   ]);
   return json(await view(env.DB, s.id));
