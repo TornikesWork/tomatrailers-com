@@ -5,6 +5,9 @@ import { financeSignIn } from './fin/google.js';
 import { handleFinance } from './fin/router.js';
 import { handleScheduled } from './fin/scheduled.js';
 import { handleEmail, telegramWebhook } from './fin/intake.js';
+import { enterpriseHost } from './ent/host.js';
+import { handleEnterprise } from './ent/router.js';
+import { entDaily } from './ent/backup.js';
 
 const LANGS = ['en', 'ka', 'hy', 'az', 'ru', 'zh'];
 const CATS = ['cargo', 'camper'];
@@ -160,6 +163,13 @@ export default {
       if (p.startsWith('/api/fin/')) return bad('Not found', 404);
     }
 
+    const EH = env.ENTERPRISE_HOST; // same scheme as finance; empty in local dev: /enterprise on the same host
+    if (EH) {
+      if (url.host === EH) return enterpriseHost(req, env, ctx, url);
+      if (p === '/enterprise' || p.startsWith('/enterprise/')) return Response.redirect(`https://${EH}/`, 301);
+      if (p.startsWith('/api/ent/')) return bad('Not found', 404);
+    }
+
     // Telegram calls this on the public host: the finance host sits behind Cloudflare Access.
     if (p === '/hooks/telegram' && method === 'POST') return telegramWebhook(req, env, ctx);
 
@@ -182,6 +192,7 @@ export default {
       if (!ok) return bad('Forbidden', 403);
     }
     if (p.startsWith('/api/fin/')) return handleFinance(req, env, ctx);
+    if (p.startsWith('/api/ent/')) return handleEnterprise(req, env, ctx);
     await init(env.DB);
     const db = env.DB;
 
@@ -275,6 +286,7 @@ export default {
     await handleEmail(message, env, ctx);
   },
   async scheduled(event, env, ctx) {
-    await handleScheduled(event, env, ctx);
+    try { await handleScheduled(event, env, ctx); }
+    finally { if (event.cron === '0 2 * * *') await entDaily(env); }
   },
 };

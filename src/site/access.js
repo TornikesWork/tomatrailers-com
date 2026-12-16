@@ -7,6 +7,7 @@ export const RESOURCES = [
   // /auth/start?auto=1: straight in if already signed in there, otherwise Google without the account chooser.
   { id: 'app', url: 'https://app.tomatrailers.com/auth/start?auto=1' },
   { id: 'finance', url: 'https://finance.tomatrailers.com/auth/start?auto=1' },
+  { id: 'enterprise', url: 'https://enterprise.tomatrailers.com/auth/start?auto=1' },
 ];
 const IDS = RESOURCES.map((r) => r.id);
 const STATUSES = ['pending', 'approved', 'blocked'];

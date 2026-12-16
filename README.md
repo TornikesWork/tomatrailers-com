@@ -86,3 +86,7 @@ Google-ით შესვლა და მფლობელის პანე
 ### ფინანსების შესვლა Google-ით
 
 ირთვება საიდუმლოთი: `npx wrangler secret put FINANCE_GOOGLE` (მნიშვნელობა `1`). მერე პაროლი და `#/setup` გამორთულია. ვინ შედის, საიტის სია წყვეტს (`/people`, „ფინანსები“), რას აკეთებს, ფინანსების როლი. საიტის მფლობელს მფლობელის ანგარიში პირველ შესვლაზე ექმნება. Google-ში საჭიროა `https://finance.tomatrailers.com/auth/callback`. პაროლზე დასაბრუნებლად: ჯერ Cloudflare Access ჩართეთ `finance.tomatrailers.com`-ზე (თორემ პაროლის ფორმა მთელ ინტერნეტს ეხსნება), მერე `npx wrangler secret delete FINANCE_GOOGLE` (გაშვება არ სჭირდება). `wrangler.jsonc`-ის `vars`-ში ნუ ჩაწერთ: საიდუმლოს დაეჯახება.
+
+## საწარმოს დაგეგმვა (`enterprise.tomatrailers.com`)
+
+სერვერი `src/ent/*` (`/api/ent/*`), ეკრანები `public/enterprise/`, ცხრილები `ent_*`, ცვლადი `ENTERPRISE_HOST`. შესვლა: Google და `enterprise` უფლება `/people`-ზე; ცვლის მხოლოდ მფლობელი. Google Cloud-ში საჭიროა `https://enterprise.tomatrailers.com/auth/callback`. სარეზერვო ასლი: R2 `ent-backups/YYYY-MM-DD.json`. ლოკალურად `ENTERPRISE_HOST=` (ცარიელი): `/enterprise/`.

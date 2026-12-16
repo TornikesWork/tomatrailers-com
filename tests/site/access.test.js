@@ -63,7 +63,7 @@ describe('sign-in', () => {
     await signIn('friend');
     const { user } = await me(owner);
     expect(user.owner).toBe(true);
-    expect(user.links.map((l) => l.id)).toEqual(['app', 'finance']);
+    expect(user.links.map((l) => l.id)).toEqual(['app', 'finance', 'enterprise']);
     expect(user.waiting).toBe(1);
   });
 

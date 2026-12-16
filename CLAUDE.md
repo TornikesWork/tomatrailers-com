@@ -43,3 +43,8 @@ Live QA pass on every screen (mobile 390px + desktop), real bank CSV tests, RS.g
 ## Git
 Commit as `Claude <noreply@anthropic.com>` (through GIT_AUTHOR_* / GIT_COMMITTER_* variables); never put the owner's email in commands or scripts.
 Branch work on `claude/*` is fine; final deploy = push to `main` (git push origin <branch>:main). If two sessions work at once, `git pull` first.
+
+## Enterprise (workshop planning)
+- `src/ent/*`, `public/enterprise/*`, tables `ent_*`, host `ENTERPRISE_HOST`. Design: docs/superpowers/specs/2026-12-16-enterprise-app-design.md.
+- Never write to `fin_*` from it. Non-GET routes are owner-only unless marked `anyone`. Unknown prices stay empty and marked, never zero or guessed.
+- For this app the owner asked for a direct yes before any push to main, remote migration or DNS change.
