@@ -5,6 +5,8 @@ a{color:inherit}
 header{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 90%,transparent);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
 .bar{display:flex;align-items:center;gap:12px;min-height:58px;flex-wrap:wrap;max-width:1200px;margin:0 auto;padding:0 16px}
 .logo{font-weight:800;font-size:18px;text-decoration:none}.logo b{color:var(--acc)}
+.site{font-size:13px;font-weight:600;text-decoration:none;white-space:nowrap;padding:7px 12px;border:1px solid var(--line);border-radius:999px}.site:hover{background:var(--soft)}
+@media (max-width:760px){.site{margin-inline-start:auto;padding:10px 14px}}
 nav{display:flex;gap:2px;flex-wrap:wrap;margin-inline-start:auto}
 nav a,nav button{text-decoration:none;padding:8px 11px;border-radius:999px;font-weight:600;font-size:14px;color:var(--mute);background:none;border:0;cursor:pointer;font-family:inherit}
 nav a.on{color:var(--ink);background:var(--soft)}
