@@ -6,7 +6,7 @@ Shared work list for every session, including the scheduled night runs. Top item
 1. Recurring costs: a month that was never posted disappears from "to do" when the next month starts. Keep reminding, and let it be posted for that month.
 2. Sales, purchases and production lists: filter by text and status; they stop at 300 rows without saying so.
 3. Accessibility: labels tied to inputs, keyboard use, focus after navigation, contrast in light and dark.
-4. Bank CSV import: cover more layouts with made-up samples (separators, encodings, separate debit/credit columns). Real bank files are still needed.
+4. Bank CSV import, low priority: the owner said on 2026-12-16 that the project is in test mode before launch and real bank files are not needed yet. Do not ask for them; made-up samples are enough.
 5. P&L: compare with the previous period.
 6. Suggested numbers (WO-, S-, PO-) come from the list length: they repeat after a long history. Use the highest number.
 7. Not yet audited line by line: ai.js, users.js, intake.js (Telegram, email), the print pages, most of public/finance/app.js.
@@ -22,7 +22,7 @@ Remember: D1 allows 50 queries per request on the free plan (a batch counts as o
 
 ## Questions for the owner
 (write in Georgian, one line each)
-- ბანკის ნამდვილი ამონაწერი (CSV) გვჭირდება, რომ იმპორტი შევამოწმოთ.
+(none now)
 
 ## Done
 - 2026-12-16 Reorder alerts, Georgian CSV headers, debts in every currency, helpful empty screens
