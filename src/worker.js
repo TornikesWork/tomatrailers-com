@@ -1,4 +1,6 @@
 import { EmailMessage } from 'cloudflare:email';
+import { handleFinance } from './fin/router.js';
+import { handleScheduled } from './fin/scheduled.js';
 
 const LANGS = ['en', 'ka', 'hy', 'az', 'ru', 'zh'];
 const CATS = ['cargo', 'camper'];
@@ -104,7 +106,7 @@ async function sendMail(env, m) {
 
 /* ---------- router ---------- */
 export default {
-  async fetch(req, env) {
+  async fetch(req, env, ctx) {
     const url = new URL(req.url);
     const p = url.pathname;
     const method = req.method;
@@ -122,6 +124,7 @@ export default {
       const origin = req.headers.get('origin');
       if (origin && new URL(origin).host !== url.host) return bad('Forbidden', 403);
     }
+    if (p.startsWith('/api/fin/')) return handleFinance(req, env, ctx);
     await init(env.DB);
     const db = env.DB;
 
@@ -210,5 +213,8 @@ export default {
       }
     }
     return bad('Not found', 404);
+  },
+  async scheduled(event, env, ctx) {
+    await handleScheduled(event, env, ctx);
   },
 };
