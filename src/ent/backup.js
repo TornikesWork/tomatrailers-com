@@ -1,3 +1,5 @@
+import { dailyRates } from './rates.js';
+
 // Daily JSON dump of every enterprise table to R2, apart from finance's. New ent_ tables are included by themselves.
 export async function backupEnterprise(env, now = new Date()) {
   const names = (await env.DB.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'ent\\_%' ESCAPE '\\' AND name <> 'ent_sessions' ORDER BY name").all())
@@ -14,7 +16,7 @@ export async function backupEnterprise(env, now = new Date()) {
 
 /** Never throws: finance shares this run. */
 export async function entDaily(env) {
-  for (const job of [() => backupEnterprise(env), () => env.DB.prepare('DELETE FROM ent_sessions WHERE expires < ?').bind(Date.now()).run()]) {
+  for (const job of [() => backupEnterprise(env), () => dailyRates(env), () => env.DB.prepare('DELETE FROM ent_sessions WHERE expires < ?').bind(Date.now()).run()]) {
     try { await job(); } catch (e) { console.error('enterprise daily job', e); }
   }
 }

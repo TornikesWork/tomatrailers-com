@@ -24,16 +24,26 @@ export function fromNbg(data) {
   });
 }
 
-async function refresh({ env, user }) {
-  const date = today();
-  let found = [];
+/** Today's official rates; [] when the bank does not answer. */
+async function official(date) {
   try {
     const r = await fetch(`${NBG_URL}?date=${date}`);
-    if (r.ok) found = fromNbg(await r.json());
-  } catch { /* the old rates stay */ }
+    return r.ok ? fromNbg(await r.json()) : [];
+  } catch { return []; }
+}
+
+async function refresh({ env, user }) {
+  const date = today(), found = await official(date);
   if (!found.length) return bad('ეროვნული ბანკიდან კურსი ვერ მოვიდა. ძველი კურსი დარჩა; შეგიძლიათ ხელით ჩაწეროთ.', 502);
   await env.DB.batch(found.flatMap(([c, micro]) => save(env.DB, user, c, micro, date, 'nbg')));
   return json({ rates: await listRates(env.DB) });
+}
+
+/** The daily run. A rate typed by hand stays until the owner presses the refresh button; a failure leaves the old rates. */
+export async function dailyRates(env) {
+  const date = today(), manual = (await listRates(env.DB)).filter((r) => r.source === 'manual').map((r) => r.currency);
+  const found = (await official(date)).filter(([c]) => !manual.includes(c));
+  if (found.length) await env.DB.batch(found.flatMap(([c, micro]) => save(env.DB, { id: 'daily' }, c, micro, date, 'nbg')));
 }
 
 async function put({ req, env, user, params }) {

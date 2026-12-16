@@ -1,8 +1,10 @@
-import { it, expect, vi, afterEach } from 'vitest';
+import { it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { env } from 'cloudflare:workers';
 import worker from '../../src/worker.js';
 import { backupEnterprise } from '../../src/ent/backup.js';
 
+const bank = (rate) => vi.spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json([{ currencies: [{ code: 'USD', quantity: 1, rate }, { code: 'UAH', quantity: 10, rate: 0.6 }] }]));
+beforeEach(() => bank(2.6));
 afterEach(() => vi.restoreAllMocks());
 const keys = async (prefix) => (await env.DOCS.list({ prefix })).objects.map((o) => o.key);
 const daily = (e = env) => worker.scheduled({ cron: '0 2 * * *' }, e, {});
@@ -38,4 +40,17 @@ it('one backup failing does not stop the other', async () => {
   await env.DOCS.delete(await keys('backups/'));
   await expect(daily(broken('backups/'))).rejects.toThrow('R2 down'); // finance errors stay visible, as today
   expect((await keys('ent-backups/')).length).toBe(1);
+});
+
+it('the daily run brings the rates, keeps one typed by hand, and survives the bank being down', async () => {
+  const rates = async () => Object.fromEntries((await env.DB.prepare('SELECT * FROM ent_rates').all()).results.map((r) => [r.currency, [r.rate_micro, r.source]]));
+  await daily();
+  expect(await rates()).toEqual({ USD: [2600000, 'nbg'], UAH: [60000, 'nbg'] });
+  await env.DB.prepare("UPDATE ent_rates SET rate_micro = 2700000, source = 'manual' WHERE currency = 'USD'").run();
+  await env.DB.prepare("UPDATE ent_rates SET rate_micro = 1 WHERE currency = 'UAH'").run();
+  await daily();
+  expect(await rates()).toEqual({ USD: [2700000, 'manual'], UAH: [60000, 'nbg'] });
+  vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('down'));
+  await daily();
+  expect(await rates()).toEqual({ USD: [2700000, 'manual'], UAH: [60000, 'nbg'] });
 });

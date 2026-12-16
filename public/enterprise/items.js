@@ -115,7 +115,7 @@ export async function viewRates(live, _, given) {
     <div class="card list">${Object.entries(CUR).filter(([c]) => c !== 'GEL').map(([c, name]) => { const r = of(c); return `<form class="item" data-c="${c}"><span class="grow"><b>${name}</b>
       <small>${r ? `${r.source === 'nbg' ? 'ეროვნული ბანკი' : 'ხელით ჩაწერილი'} · ${esc(r.date)}` : 'კურსი ჯერ არ არის'}</small></span>
       <label>1 ერთეული, ₾<input name="rate" value="${r ? plain(r.rate_micro, 1e6) : ''}" inputmode="decimal" autocomplete="off"${S.me.owner ? '' : ' disabled'}></label>${S.me.owner ? '<button class="btn ghost">შენახვა</button>' : ''}</form>`; }).join('')}</div>
-    <p class="muted">ამ კურსით ითვლება ყველა უცხოური ფასი. ფინანსების აპის კურსს ეს არ ცვლის.</p>`;
+    <p class="muted">კურსი ყოველ დილით თვითონ ახლდება. ხელით ჩაწერილს ავტომატური განახლება არ ცვლის, მხოლოდ ღილაკი. ამ კურსით ითვლება ყველა უცხოური ფასი. ფინანსების აპის კურსს ეს არ ცვლის.</p>`;
   const out = $('.err', app);
   if ($('#nbg')) $('#nbg').onclick = (e) => saving(e.target, out, async () => { const d = await api('/rates/refresh', { method: 'POST', body: {} }); toast('კურსი განახლდა'); await viewRates(live, '', d.rates); });
   app.querySelectorAll('form[data-c]').forEach((f) => { f.onsubmit = (e) => {
