@@ -60,12 +60,12 @@ async function route() {
   }
   if (!S.me) { nav(); return name === 'setup' ? viewSetup() : viewLogin(); }
   const r = name || (isOA() ? 'home' : 'inbox');
-  const SECTION = { doc: 'inbox', quick: 'home', purchase: 'purchases', sale: 'sales', booking: 'rentals', accounts: 'more', parties: 'more', users: 'more', products: 'more' };
+  const SECTION = { doc: 'inbox', quick: 'home', purchase: 'purchases', sale: 'sales', booking: 'rentals', accounts: 'more', parties: 'more', users: 'more', products: 'more', payroll: 'more', run: 'more' };
   nav(SECTION[r] || r);
   app.onclick = null;
   const views = {
     home: viewHome, quick: () => viewQuick(arg), inbox: viewInbox, doc: () => viewDoc(arg), entries: viewEntries,
-    purchases: viewPurchases, purchase: () => viewPurchase(arg), sales: viewSales, sale: () => viewSale(arg), rentals: () => viewRentals(arg), booking: () => viewBooking(arg), products: viewProducts, parties: viewParties, more: viewMore, accounts: viewAccounts, users: viewUsers,
+    purchases: viewPurchases, purchase: () => viewPurchase(arg), sales: viewSales, sale: () => viewSale(arg), rentals: () => viewRentals(arg), booking: () => viewBooking(arg), products: viewProducts, parties: viewParties, more: viewMore, accounts: viewAccounts, users: viewUsers, payroll: viewPayroll, run: () => viewRun(arg),
   };
   const v = views[r];
   if (!v || (!isOA() && !['inbox', 'doc', 'more'].includes(r)) || (r === 'users' && S.me.role !== 'owner')) { location.hash = isOA() ? '#/' : '#/inbox'; return; }
@@ -883,6 +883,7 @@ async function viewMore() {
       <a class="card tile" href="#/accounts" style="text-decoration:none"><b>ნაშთები და ანგარიშთა გეგმა</b><div class="small muted">ბალანსი ყველა ანგარიშზე</div></a>
       <a class="card tile" href="#/products" style="text-decoration:none"><b>პროდუქცია</b><div class="small muted">მოდელები, ფასები, თვითღირებულება</div></a>
       <a class="card tile" href="#/parties" style="text-decoration:none"><b>კონტრაგენტები</b><div class="small muted">მომწოდებლები და კლიენტები</div></a>
+      <a class="card tile" href="#/payroll" style="text-decoration:none"><b>ხელფასი</b><div class="small muted">თანამშრომლები, უწყისი, საშემოსავლო, საპენსიო</div></a>
       ${owner ? '<a class="card tile" href="#/users" style="text-decoration:none"><b>მომხმარებლები</b><div class="small muted">ბუღალტერი, თანამშრომლები</div></a>' : ''}
     </div>
     <h2>დღგ</h2><form class="card" id="vf">
@@ -899,6 +900,108 @@ async function viewMore() {
   };
 }
 
+/* ---------- payroll ---------- */
+const RULE = { income_tax: 'საშემოსავლო გადასახადი', pension_employee: 'საპენსიო — დასაქმებული', pension_employer: 'საპენსიო — დამსაქმებელი', pension_deductible: 'საპენსიო აკლდება საშემოსავლოს ბაზას' };
+const ruleVal = (r) => (r.key === 'pension_deductible' ? (r.value_bp ? 'კი' : 'არა') : r.value_bp / 100 + '%');
+async function viewPayroll() {
+  const live = liveCheck();
+  const [{ employees }, { runs }, { rules }] = await Promise.all([api('/employees'), api('/payroll'), api('/payroll/rules')]);
+  if (!live()) return;
+  const owner = S.me.role === 'owner';
+  const prev = shiftMonth(today().slice(0, 7), -1);
+  app.innerHTML = `<h1>ხელფასი</h1>
+    <h2>უწყისები (თვეების მიხედვით)</h2>
+    <form class="card row" id="nr"><div><label>თვე</label><input type="month" name="period" value="${prev}" required></div><button class="btn acc">+ ახალი უწყისი</button><p class="err" id="nre"></p></form>
+    <div class="list">${runs.map((r) => `<a class="card entry" href="#/run/${esc(r.id)}" style="display:block;text-decoration:none;margin-bottom:8px">
+      <div class="row" style="justify-content:space-between"><b>${esc(r.period)}</b><span class="badge">${r.status === 'posted' ? 'დარიცხული' : 'მონახაზი'}</span></div>
+      <div class="small muted">${r.people} თანამშრომელი · დარიცხული ${money(r.gross)} ₾ · ხელზე ${money(r.net)} ₾${r.status === 'posted' ? ` · ${r.paid_entry_id ? '<span class="pos">გაცემულია</span>' : '<span class="neg">გასაცემია</span>'} · ${r.tax_entry_id ? '<span class="pos">გადასახადი გადახდილია</span>' : '<span class="neg">გადასახადი გადასახდელია</span>'}` : ''}</div></a>`).join('') || '<p class="muted">უწყისი ჯერ არ არის.</p>'}</div>
+    <h2>თანამშრომლები</h2>
+    <div class="card scroll"><table><tr><th>სახელი</th><th>თანამდებობა</th><th class="num">ხელფასი ₾ (დარიცხული)</th><th>საპენსიო</th><th></th></tr>
+    ${employees.map((e) => `<tr class="${e.active ? '' : 'rev'}"><td>${esc(e.name)}</td><td>${esc(e.position)}</td><td class="num">${money(e.base_salary_minor)}</td><td>${e.pension ? 'კი' : 'არა'}</td><td><button class="btn ghost small" data-edit="${esc(e.id)}">შეცვლა</button></td></tr>`).join('') || '<tr><td colspan="5" class="muted">ჯერ არავინ.</td></tr>'}</table></div>
+    <form class="card" id="ef"><input type="hidden" name="id">
+      <div class="row"><div style="flex:2"><label>სახელი, გვარი</label><input name="name" required maxlength="120"></div><div style="flex:2"><label>თანამდებობა</label><input name="position" maxlength="120"></div></div>
+      <div class="row"><div><label>პირადი ნომერი</label><input name="personal_id" inputmode="numeric" maxlength="11" pattern="\\d{11}"></div><div><label>ხელფასი ₾ (დარიცხული, გადასახადამდე)</label><input name="salary" inputmode="decimal" required></div><div><label>დაწყების თარიღი</label><input type="date" name="start_date"></div></div>
+      <label><input type="checkbox" name="pension" checked> დაგროვებითი პენსიის მონაწილე</label> <label><input type="checkbox" name="active" checked> აქტიური</label>
+      <p class="err" id="ee"></p><button class="btn">შენახვა</button> <button type="reset" class="btn ghost">გასუფთავება</button></form>
+    <h2>საგადასახადო წესები</h2>
+    <p class="small muted">განაკვეთები თარიღით ინახება: კანონი თუ შეიცვლება, დაამატეთ ახალი ჩანაწერი ახალი თარიღით, ძველი თვეები ძველი განაკვეთით დარჩება. საწყისი მნიშვნელობები აღებულია საჯარო წყაროებიდან. გადაამოწმეთ rs.ge-ზე, pensions.ge-ზე ან ბუღალტერთან.</p>
+    <div class="card scroll"><table><tr><th>წესი</th><th>მოქმედებს</th><th class="num">მნიშვნელობა</th><th>წყარო</th></tr>
+    ${rules.map((r) => `<tr><td>${RULE[r.key] || esc(r.key)}</td><td>${esc(r.effective_from)}</td><td class="num">${ruleVal(r)}</td><td class="small">${esc(r.source)}${r.verified_at ? ' · <span class="pos">დადასტურებული</span>' : ''}</td></tr>`).join('')}</table></div>
+    ${owner ? `<form class="card" id="rf"><div class="row"><div><label>წესი</label><select name="key">${Object.entries(RULE).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></div>
+      <div><label>მოქმედებს თარიღიდან</label><input type="date" name="effective_from" required></div><div><label>მნიშვნელობა (% ან 1/0)</label><input name="value" inputmode="decimal" required></div></div>
+      <label>წყარო (კანონის მუხლი / ბმული)</label><input name="source" required maxlength="500"><p class="err" id="rfe"></p><button class="btn">დამატება</button></form>` : ''}`;
+  $('#nr').onsubmit = async (e) => {
+    e.preventDefault();
+    try { const r = await api('/payroll', { method: 'POST', body: { period: e.target.period.value } }); location.hash = '#/run/' + r.run.id; } catch (er) { $('#nre').textContent = er.message; }
+  };
+  const f = $('#ef');
+  $('table').onclick = (e) => {
+    const x = employees.find((y) => y.id === e.target.dataset.edit);
+    if (!x) return;
+    f.id.value = x.id; f.name.value = x.name; f.position.value = x.position || ''; f.personal_id.value = x.personal_id || ''; f.salary.value = dec(x.base_salary_minor);
+    f.start_date.value = x.start_date || ''; f.pension.checked = !!x.pension; f.active.checked = !!x.active;
+    f.scrollIntoView({ behavior: 'smooth' });
+  };
+  f.onreset = () => { f.id.value = ''; };
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    const body = { name: f.name.value, position: f.position.value, personal_id: f.personal_id.value, salary: f.salary.value, start_date: f.start_date.value, pension: f.pension.checked, active: f.active.checked };
+    try {
+      if (f.id.value) await api('/employees/' + encodeURIComponent(f.id.value), { method: 'PUT', body }); else await api('/employees', { method: 'POST', body });
+      toast('შენახულია'); viewPayroll();
+    } catch (er) { $('#ee').textContent = er.message; }
+  };
+  const rf = $('#rf');
+  if (rf) rf.onsubmit = async (e) => {
+    e.preventDefault();
+    const v = rf.value.value.replace(',', '.');
+    try { await api('/payroll/rules', { method: 'POST', body: { key: rf.key.value, effective_from: rf.effective_from.value, value: Number(v), source: rf.source.value } }); toast('შენახულია'); viewPayroll(); } catch (er) { $('#rfe').textContent = er.message; }
+  };
+}
+
+async function viewRun(id) {
+  const live = liveCheck();
+  const [v, opts] = await Promise.all([api('/payroll/' + encodeURIComponent(id)), moneyAccountsOpts()]);
+  if (!live()) return;
+  const { run, lines, totals: t, rules } = v;
+  const draft = run.status === 'draft';
+  const payForm = (key, title, sum, done) => done ? `<p class="pos">✓ ${title}: ${money(sum)} ₾</p>` : `<form class="card row" data-pay="${key}"><b style="flex-basis:100%">${title}: ${money(sum)} ₾</b>
+    <div><label>თარიღი</label><input type="date" name="date" value="${today()}"></div><div><label>საიდან</label><select name="account_id">${opts}</select></div><button class="btn acc">გადახდა</button></form>`;
+  app.innerHTML = `<p><a href="#/payroll">← ხელფასი</a></p><h1>უწყისი ${esc(run.period)}</h1>
+    <p class="small muted">${draft ? 'მონახაზი: თანხები შეგიძლიათ შეცვალოთ (პრემია, არასრული თვე).' : 'დარიცხულია ' + esc(run.date) + '.'} საშემოსავლო ${rules.income_tax / 100}%, საპენსიო ${rules.pension_employee / 100}% + ${rules.pension_employer / 100}%.</p>
+    <div class="card scroll"><table><tr><th>თანამშრომელი</th><th class="num">დარიცხული</th><th class="num">საპენსიო 2%</th><th class="num">საშემოსავლო</th><th class="num">ხელზე</th><th class="num">დამსაქმ. საპენსიო</th>${draft ? '<th></th>' : ''}</tr>
+    ${lines.map((l) => `<tr><td>${esc(l.name)}</td><td class="num">${draft ? `<input class="num" style="width:110px" data-emp="${esc(l.employee_id)}" value="${dec(l.gross_minor)}" inputmode="decimal">` : money(l.gross_minor)}</td>
+      <td class="num">${money(l.pension_ee)}</td><td class="num">${money(l.income_tax)}</td><td class="num"><b>${money(l.net_minor)}</b></td><td class="num">${money(l.pension_er)}</td>${draft ? `<td><button class="btn ghost small" data-rm="${esc(l.employee_id)}">✕</button></td>` : ''}</tr>`).join('')}
+    <tr><th>ჯამი</th><th class="num">${money(t.gross)}</th><th class="num">${money(t.pension_ee)}</th><th class="num">${money(t.income_tax)}</th><th class="num">${money(t.net)}</th><th class="num">${money(t.pension_er)}</th>${draft ? '<th></th>' : ''}</tr></table></div>
+    <div class="tiles"><div class="card tile"><div class="small muted">კომპანიის ხარჯი</div><b>${money(t.cost)} ₾</b></div><div class="card tile"><div class="small muted">თანამშრომლებს ხელზე</div><b>${money(t.net)} ₾</b></div><div class="card tile"><div class="small muted">ბიუჯეტს + საპენსიოს</div><b>${money(t.taxes_due)} ₾</b></div></div>
+    ${draft ? `<p class="err" id="re"></p><button class="btn acc" id="post">დარიცხვა (ჩანაწერის გატარება)</button> ${run.paid_entry_id || run.tax_entry_id ? '' : '<button class="btn ghost" id="del">წაშლა</button>'}`
+      : `${payForm('pay', 'ხელფასის გაცემა', t.net, run.paid_entry_id)}${payForm('pay-taxes', 'საშემოსავლო + საპენსიო გადახდა', t.taxes_due, run.tax_entry_id)}
+         <p class="small muted">საშემოსავლო და საპენსიო გადაიხდება შემდეგი თვის 15 რიცხვამდე და დეკლარირდება rs.ge-ზე (ყოველთვიური საშემოსავლო დეკლარაცია). ვადები გადაამოწმეთ ბუღალტერთან.</p>
+         <p class="small muted">შეცდომის შემთხვევაში შეაბრუნეთ შესაბამისი ჩანაწერი „ჩანაწერებში“: უწყისი ისევ მონახაზი გახდება.</p>`}`;
+  const reload = () => viewRun(id);
+  $$('[data-emp]').forEach((inp) => { inp.onchange = async () => {
+    try { await api(`/payroll/${encodeURIComponent(id)}/line`, { method: 'PUT', body: { employee_id: inp.dataset.emp, gross: inp.value } }); reload(); } catch (er) { alert(er.message); }
+  }; });
+  $$('[data-rm]').forEach((b) => { b.onclick = async () => {
+    if (!confirm('ამოვიღო ეს თანამშრომელი ამ უწყისიდან?')) return;
+    try { await api(`/payroll/${encodeURIComponent(id)}/line`, { method: 'PUT', body: { employee_id: b.dataset.rm, remove: true } }); reload(); } catch (er) { alert(er.message); }
+  }; });
+  const post = $('#post');
+  if (post) post.onclick = async () => {
+    post.disabled = true;
+    try { await api(`/payroll/${encodeURIComponent(id)}/post`, { method: 'POST' }); toast('დარიცხულია'); reload(); } catch (er) { $('#re').textContent = er.message; post.disabled = false; }
+  };
+  const del = $('#del');
+  if (del) del.onclick = async () => {
+    if (!confirm('წავშალო მონახაზი?')) return;
+    try { await api('/payroll/' + encodeURIComponent(id), { method: 'DELETE' }); location.hash = '#/payroll'; } catch (er) { alert(er.message); }
+  };
+  $$('[data-pay]').forEach((f) => { f.onsubmit = async (e) => {
+    e.preventDefault();
+    const btn = f.querySelector('button'); btn.disabled = true;
+    try { await api(`/payroll/${encodeURIComponent(id)}/${f.dataset.pay}`, { method: 'POST', body: { date: f.date.value, account_id: f.account_id.value } }); toast('გატარებულია'); reload(); } catch (er) { alert(er.message); btn.disabled = false; }
+  }; });
+}
 
 async function intakeHtml(owner) {
   const [st, ik] = await Promise.all([api('/telegram/status'), owner ? api('/intake') : null]);
