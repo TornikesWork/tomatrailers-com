@@ -6,7 +6,7 @@ const R = { USD: 2_500_000 };
 
 it('adds transport, customs on goods + transport, then VAT on all of it', () => {
   // 2 × 100 USD × 2.5 = 500 ₾; + 50 = 550; 5% = 27.50; 18% of 577.50 = 103.95
-  expect(landed(item(), R)).toEqual({ goods: 50000, freight: 5000, customs: 2750, vat: 10395, total: 68145, unit: 34073, missing: [] });
+  expect(landed(item(), R)).toEqual({ goods: 50000, freight: 5000, customs: 2750, vat: 10395, total: 68145, unit: 34073, missing: [], assumed: [] });
 });
 it('a local price is final: no customs or VAT on top, and none is missing', () => {
   expect(landed(item({ source: 'local', currency: 'GEL', freight_gel: null, customs_bp: null, vat_bp: null }), {})).toMatchObject({ total: 20000, unit: 10000, missing: [] });

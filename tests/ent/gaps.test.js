@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { env, E, fakeGoogle, google, reader, hit } from './helpers.js';
 import { planOne } from '../../src/ent/plan.js';
+import { landed, withImport } from '../../src/ent/cost.js';
 
 let owner;
 beforeEach(async () => { await fakeGoogle(); owner = (await google('owner')).cookie; });
@@ -89,5 +90,34 @@ describe('profit of a month', () => {
     expect(d.plan['75'].profit).toBeNull(); // cargo has no price
     await send('PUT', '/settings', { ...settings, sale_teardrop: '' });
     expect((await get('/plan')).settings.sale_teardrop).toBeNull();
+  });
+});
+
+describe('general import percents', () => {
+  it('fill only what a line does not have itself', () => {
+    const r = withImport({ USD: 2_000_000 }, { imp_freight_bp: 2000, imp_customs_bp: 500, imp_vat_bp: 1800 });
+    const l = { qty: 1, price_minor: 10000, currency: 'USD', source: 'china', freight_gel: null, customs_bp: null, vat_bp: null };
+    // goods 20000, freight 4000, customs 5% of 24000 = 1200, VAT 18% of 25200 = 4536
+    expect(landed(l, r)).toMatchObject({ goods: 20000, freight: 4000, customs: 1200, vat: 4536, total: 29736, missing: [], assumed: ['freight', 'customs', 'vat'] });
+    expect(landed({ ...l, freight_gel: 1000, customs_bp: 0, vat_bp: 0 }, r)).toMatchObject({ total: 21000, missing: [], assumed: [] });
+    expect(landed({ ...l, source: 'local' }, r)).toMatchObject({ total: 20000, assumed: [] });
+    expect(landed({ ...l, price_minor: null }, r)).toMatchObject({ total: 0, missing: ['price'] });
+    expect(landed(l, withImport({ USD: 2_000_000 }, { imp_vat_bp: 1800 })).missing).toEqual(['freight', 'customs']);
+  });
+  it('saved once, they reach the plan, the shopping list and the list of gaps; empty by default', async () => {
+    await send('PUT', '/rates/USD', { rate: '2,6' });
+    const l = (await get('/gaps')).price.find((x) => x.table === 'items' && x.source === 'china');
+    await send('PUT', `/items/${l.id}/price`, { version: l.version, price: '10' });
+    const item = async () => (await get('/items')).items.find((x) => x.id === l.id).cost;
+    const before = (await get('/plan')).plan['100'];
+    expect((await item()).missing).toContain('vat');
+    expect((await get('/gaps')).owner.find((o) => o.kind === 'import').count).toBeGreaterThan(0);
+    expect((await send('PUT', '/settings', { ...settings, imp_freight: '25', imp_customs: '0', imp_vat: '18' })).status).toBe(200);
+    expect((await item()).missing).toEqual([]);
+    const after = (await get('/plan')).plan['100'];
+    expect(after.incomplete).toBeLessThan(before.incomplete);
+    expect(after.need).toBeGreaterThan(before.need);
+    expect((await get('/gaps')).owner.some((o) => o.kind === 'import')).toBe(false);
+    expect((await send('PUT', '/settings', { ...settings, imp_vat: '101' })).status).toBe(400);
   });
 });

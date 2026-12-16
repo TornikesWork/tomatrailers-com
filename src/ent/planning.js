@@ -1,6 +1,6 @@
 // Material lists, other costs and scenarios: reading everything at once, and the writes.
 import { json, bad } from '../fin/http.js';
-import { landed } from './cost.js';
+import { landed, withImport } from './cost.js';
 import { planAll, lineFor } from './plan.js';
 import { gaps } from './gaps.js';
 import { rateMap, today } from './rates.js';
@@ -13,7 +13,7 @@ async function load(db) {
   const q = ['SELECT * FROM ent_settings', 'SELECT * FROM ent_products ORDER BY sort', 'SELECT * FROM ent_bom ORDER BY sort, name', 'SELECT * FROM ent_costs ORDER BY sort, name',
     'SELECT * FROM ent_scenarios ORDER BY tier', 'SELECT * FROM ent_items WHERE archived = 0', 'SELECT * FROM ent_rates', 'SELECT * FROM ent_floor'];
   const [set, products, bom, costs, scenarios, items, rateRows, floor] = (await db.batch(q.map((s) => db.prepare(s)))).map((r) => r.results);
-  const rates = rateMap(rateRows), settings = Object.fromEntries(set.map((r) => [r.key, r.value === '' ? null : Number(r.value)]));
+  const settings = Object.fromEntries(set.map((r) => [r.key, r.value === '' ? null : Number(r.value)])), rates = withImport(rateMap(rateRows), settings);
   return { settings, rates, bom, costs, floor: { ...floor[0], zones: JSON.parse(floor[0].zones) }, products: products.map((p) => ({ ...p, variants: JSON.parse(p.variants) })),
     scenarios: scenarios.map((s) => ({ ...s, units: JSON.parse(s.units) })), items: items.map((i) => ({ ...i, spots: JSON.parse(i.spots), cost: landed(i, rates) })) };
 }
@@ -93,6 +93,7 @@ async function saveSettings({ req, env, user }) {
   const b = await body(req);
   const next = { rent_minor: must(money(b.rent, 'ქირა'), 'ქირა'), deposit_months: must(number(b.deposit_months, 'დეპოზიტი', 24, 1), 'დეპოზიტი'),
     reserve_bp: must(percent(b.reserve, 'რეზერვი'), 'რეზერვი'), waste_bp: must(percent(b.waste, 'დანაკარგი'), 'დანაკარგი'), load_pct: number(b.load, 'ერთდროულობა', 100, 0) };
+  for (const [k, what] of [['freight', 'ტრანსპორტი'], ['customs', 'ბაჟი'], ['vat', 'დღგ']]) if (b['imp_' + k] !== undefined) next[`imp_${k}_bp`] = percent(b['imp_' + k], what);
   for (const id of await productIds(env.DB)) if (b['sale_' + id] !== undefined) next['sale_' + id] = money(b['sale_' + id], 'გასაყიდი ფასი');
   await env.DB.batch(Object.entries(next).flatMap(([k, v]) => [
     env.DB.prepare('INSERT INTO ent_settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value WHERE value <> excluded.value').bind(k, v === null ? '' : String(v)),

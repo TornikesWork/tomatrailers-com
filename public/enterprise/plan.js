@@ -47,6 +47,8 @@ export async function viewPlan(live) {
     <form class="card" id="set"><h2>საერთო დაშვებები</h2><fieldset${S.me.owner ? '' : ' disabled'}><div class="filters">${input('rent', 'ქირა თვეში, ₾', plain(set.rent_minor, 100), num)}${input('deposit_months', 'დეპოზიტი, თვე (გადასამოწმებელი)', plain(set.deposit_months), num)}
       ${input('reserve', 'რეზერვი, %', plain(set.reserve_bp, 100), num)}${input('waste', 'დანაკარგი, %', plain(set.waste_bp, 100), num)}${input('load', 'ერთდროულობა, %', plain(set.load_pct), num)}
       ${d.products.map((p) => input('sale_' + esc(p.id), `${esc(p.name)}: გასაყიდი ფასი დღგ-ს გარეშე, ₾`, plain(set['sale_' + p.id], 100), num)).join('')}</div>
+      <h2>იმპორტი, თუ ხაზს თავისი არ უწერია</h2><div class="grid three">${input('imp_freight', 'ტრანსპორტი, საქონლის %', plain(set.imp_freight_bp, 100), num)}${input('imp_customs', 'ბაჟი, %', plain(set.imp_customs_bp, 100), num)}${input('imp_vat', 'დღგ, %', plain(set.imp_vat_bp, 100), num)}</div>
+      <p class="small muted">ცარიელი ველი უცნობს ნიშნავს და ხაზები არასრული რჩება. პროცენტები გადამზიდთან და ბროკერთან ან ბუღალტერთან დააზუსტეთ; ნამდვილი თანხა მერე ხაზშივე ჩაწერეთ.</p>
       <p class="err" role="alert"></p>${S.me.owner ? '<button class="btn">შენახვა</button>' : ''}</fieldset></form>`;
   const put = (f, path, body) => { f.onsubmit = (e) => { e.preventDefault(); saving($('button', f), $('.err', f), async () => { await api(path, { method: 'PUT', body: body(Object.fromEntries(new FormData(f))) }); toast('შენახულია'); await viewPlan(live); }); }; };
   put($('#set'), '/settings', (b) => b);

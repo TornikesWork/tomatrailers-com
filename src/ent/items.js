@@ -1,6 +1,6 @@
 // The shopping list: tools, equipment, consumables.
 import { json } from '../fin/http.js';
-import { landed, summary } from './cost.js';
+import { landed, summary, withImport } from './cost.js';
 import { listRates, rateMap } from './rates.js';
 import { blank, body, fail, mm, number, oneOf, price, text, TIERS } from './form.js';
 import { archiveRoute, insert, update } from './store.js';
@@ -26,7 +26,8 @@ export function parseItem(b) {
 }
 
 async function list({ env }) {
-  const rates = await listRates(env.DB), map = rateMap(rates);
+  const rates = await listRates(env.DB), general = (await env.DB.prepare("SELECT key, value FROM ent_settings WHERE key LIKE 'imp_%' AND value <> ''").all()).results,
+    map = withImport(rateMap(rates), Object.fromEntries(general.map((r) => [r.key, Number(r.value)])));
   const items = (await env.DB.prepare('SELECT * FROM ent_items ORDER BY sort, name').all()).results.map((r) => ({ ...r, cost: landed(r, map) }));
   return json({ items, rates, summary: summary(items) });
 }

@@ -13,7 +13,7 @@ const F = { q: '', zone: '', source: '', status: '', scenario: '100', doubt: '',
 export const TIER = { 50: '50 ათასი', 75: '75 ათასი', 100: '100 ათასი' };
 export const sum = (total, incomplete) => (incomplete && !total ? 'უცნობია' : (incomplete ? 'მინიმუმ ' : '') + gel(total));
 export const doubts = (r) => [r.cost.missing.length && `<span class="tag bad">არასრული: ${r.cost.missing.map((m) => MISSING[m]).join(', ')}</span>`,
-  r.price_minor != null && r.price_status === 'unverified' && '<span class="tag warn">ფასი გადასამოწმებელი</span>', r.proposed && '<span class="tag">შემოთავაზება</span>'].filter(Boolean).join(' ');
+  r.price_minor != null && r.price_status === 'unverified' && '<span class="tag warn">ფასი გადასამოწმებელი</span>', r.cost.assumed?.length && r.cost.total > 0 && `<span class="tag warn">საერთო %: ${r.cost.assumed.map((m) => MISSING[m]).join(', ')}</span>`, r.proposed && '<span class="tag">შემოთავაზება</span>'].filter(Boolean).join(' ');
 const visible = (r) => !!r.archived === !!F.archived && r.scenario <= Number(F.scenario) && (!F.zone || r.zone === F.zone) && (!F.source || r.source === F.source)
   && (!F.status || r.status === F.status) && (!F.doubt || r.cost.missing.length || r.price_status === 'unverified')
   && (!F.q || `${r.name} ${r.spec} ${r.note}`.toLowerCase().includes(F.q.toLowerCase()));

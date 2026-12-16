@@ -11,11 +11,12 @@ const ASK = {
   qty: (o) => [o.name, o.count ? `${o.count} ხაზს რაოდენობა აკლია: ზომა და მასალა თქვენ უნდა ჩაწეროთ` : 'მასალის სია ცარიელია', '#/bom/' + o.id],
   sale: (o) => [`${o.name}: გასაყიდი ფასი`, 'უამისოდ მოგება არ ითვლება', '#/plan'],
   hours: (o) => [`${o.name}: სამუშაო საათები`, 'რამდენ საათში აეწყობა ერთი', '#/bom/' + o.id],
+  import: (o) => ['იმპორტის ხარჯი: ტრანსპორტი, ბაჟი, დღგ', `${o.count} ხაზს აკლია. სამი პროცენტი ერთხელ ჩაწერეთ სცენარებში, საერთო დაშვებებში, და ყველას შეივსებს`, '#/plan'],
   building: () => ['შენობის ზომა', '20 × 10 მ ჩვენი დაშვებაა, გაზომეთ და შეინახეთ', '#/floor'],
   gate: () => ['ჭიშკრის სიგანე', 'მისაბმელი გაეტევა თუ არა, ამაზეა დამოკიდებული', '#/floor'],
   scenario: (o) => [`${TIER[o.id]}: გამოშვება თვეში`, 'რაოდენობა შემოთავაზებაა, დაადასტურეთ ან შეცვალეთ', '#/plan'],
 };
-const FIRST = ['cost', 'sale', 'scenario', 'qty', 'gate', 'building', 'hours'];
+const FIRST = ['import', 'cost', 'sale', 'scenario', 'qty', 'gate', 'building', 'hours'];
 const href = (l) => (l.table === 'bom' ? '#/line/' : '#/item/') + l.id;
 const amount = (l) => `${plain(l.qty)} ${l.unit}`;
 const about = (l) => `<span class="grow"><a href="${esc(href(l))}"><b>${esc(l.name)}</b></a><small>${[l.spec, amount(l), SOURCE[l.source]].filter(Boolean).map(esc).join(' · ')}</small>`;

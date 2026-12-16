@@ -5,7 +5,7 @@ import { SOURCE, STATUS, PRICE, TIER, ZONE } from './items.js';
 const FIELD = { name: 'სახელი', spec: 'სპეციფიკაცია', qty: 'რაოდენობა', unit: 'ერთეული', price_minor: 'ფასი', amount_minor: 'თანხა', freight_gel: 'ტრანსპორტი', customs_bp: 'ბაჟი %', vat_bp: 'დღგ %', currency: 'ვალუტა', source: 'წყარო',
   price_status: 'ფასის სტატუსი', price_source: 'ფასის წყარო', status: 'სტატუსი', scenario: 'სცენარი', zone: 'ზონა', note: 'შენიშვნა', archived: 'არქივი', hours: 'საათები', variants: 'ვერსიები', units: 'გამოშვება', budget_minor: 'ბიუჯეტი', rent_months: 'ქირა, თვე',
   stock_months: 'მარაგი, თვე', confirmed: 'დადასტურება', spots: 'ადგილი გეგმაზე', zones: 'ზონები', l_mm: 'სიგრძე, მმ', w_mm: 'სიგანე, მმ', gate_mm: 'ჭიშკარი, მმ', kw: 'kW', phase: 'ფაზა' };
-const SETTING = { rent_minor: 'ქირა', deposit_months: 'დეპოზიტი, თვე', reserve_bp: 'რეზერვი, %', waste_bp: 'დანაკარგი, %', load_pct: 'ერთდროულობა, %', sale_teardrop: 'Teardrop: გასაყიდი ფასი', sale_cargo: 'სატვირთო: გასაყიდი ფასი' };
+const SETTING = { rent_minor: 'ქირა', deposit_months: 'დეპოზიტი, თვე', reserve_bp: 'რეზერვი, %', waste_bp: 'დანაკარგი, %', load_pct: 'ერთდროულობა, %', imp_freight_bp: 'იმპორტი: ტრანსპორტი, %', imp_customs_bp: 'იმპორტი: ბაჟი, %', imp_vat_bp: 'იმპორტი: დღგ, %', sale_teardrop: 'Teardrop: გასაყიდი ფასი', sale_cargo: 'სატვირთო: გასაყიდი ფასი' };
 const WHAT = { item: 'შესყიდვები', bom: 'BOM', cost: 'ხარჯები', product: 'პროდუქტი', scenario: 'სცენარი', setting: 'საერთო დაშვება', rate: 'კურსი', floor: 'შენობის გეგმა' };
 const PAGE = { item: 'item', bom: 'line', cost: 'cost' };
 const DID = { create: 'დაამატა', archive: 'არქივი', move: 'გადაადგილა', price: 'ფასი' };

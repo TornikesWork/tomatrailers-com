@@ -20,6 +20,8 @@ export function gaps({ settings, products, bom, items, costs, scenarios, floor }
     if (settings['sale_' + p.id] == null) owner.push({ kind: 'sale', id: p.id, name: p.name, tiers });
     if (!p.hours) owner.push({ kind: 'hours', id: p.id, name: p.name, tiers });
   }
+  const imports = lines.filter((l) => l.source !== 'local' && l.missing.some((m) => ['freight', 'customs', 'vat'].includes(m)));
+  if (imports.length) owner.push({ kind: 'import', count: imports.length, tiers: every.filter((t) => imports.some((l) => l.tiers.includes(t))) });
   if (floor.version === 1) owner.push({ kind: 'building', tiers: every }); // never saved by the owner: still our assumption
   if (floor.gate_mm === null) owner.push({ kind: 'gate', tiers: every });
   for (const s of scenarios) if (!s.confirmed) owner.push({ kind: 'scenario', id: s.tier, tiers: [s.tier] });
