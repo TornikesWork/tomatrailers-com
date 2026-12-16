@@ -1,0 +1,72 @@
+// Renders pages of public/finance/app.js with a stand-in for the browser and made-up server answers.
+// Run: node --test tests/ui/render.mjs   (not part of vitest: its runtime has no node:vm). It checks the HTML text, not the look.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import vm from 'node:vm';
+import { readFileSync } from 'node:fs';
+
+const code = readFileSync(new URL('../../public/finance/app.js', import.meta.url), 'utf8');
+
+// An element that accepts everything, except that what is written to it can be read back.
+function stub(own = {}) {
+  return new Proxy(function () {}, {
+    get: (_, k) => (k in own ? own[k] : k === Symbol.iterator ? [][Symbol.iterator].bind([]) : k === Symbol.toPrimitive ? () => '' : k === 'then' ? undefined : stub()),
+    set: (_, k, v) => { own[k] = v; return true; },
+    apply: () => stub(),
+  });
+}
+
+async function render(hash, answers) {
+  const app = stub({ innerHTML: '', querySelectorAll: () => [] });
+  const missing = [];
+  const fetch = async (url) => {
+    const path = url.replace('/api/fin', '');
+    const key = Object.keys(answers).find((k) => path === k || path.startsWith(k + '?'));
+    if (!key && path !== '/me') missing.push(path);
+    const body = path === '/me' ? { user: { role: 'owner', email: 'o@example.test' } } : answers[key] || {};
+    return { ok: true, status: 200, type: 'basic', headers: { get: () => 'application/json' }, json: async () => structuredClone(body) };
+  };
+  const ctx = vm.createContext({
+    document: stub({ querySelector: (s) => (s === '#app' ? app : stub()), querySelectorAll: () => [], addEventListener() {} }),
+    window: { addEventListener() {} }, navigator: {}, location: { hash }, history: { replaceState() {} },
+    MutationObserver: class { observe() {} }, scrollTo() {}, scrollY: 0, fetch, URL, URLSearchParams, FormData, setTimeout, clearTimeout, setInterval() {}, clearInterval() {}, console,
+  });
+  vm.runInContext(code, ctx);
+  for (let i = 0; i < 50; i++) await new Promise((r) => setImmediate(r));
+  assert.deepEqual(missing, [], 'pages asked for something this test does not answer');
+  assert.ok(!app.innerHTML.includes('class="err">Cannot') && !/undefined|NaN|\[object/.test(app.innerHTML), app.innerHTML.slice(0, 300));
+  return app.innerHTML;
+}
+const ACC = { '/accounts': { accounts: [{ id: 'acc-1110', code: '1110', name: 'სალარო', type: 'asset', active: 1 }] } };
+const party = (id, name, active = 1) => ({ id, name, kind: 'customer', active });
+const options = (html, name) => [...html.match(new RegExp(`<select name="${name}"[^>]*>(.*?)</select>`, 's'))[1].matchAll(/<option value="([^"]*)" ?(selected)?[^>]*>([^<]*)/g)].map((m) => [m[1], m[3], !!m[2]]);
+const sale = (over = {}, calc = {}) => ({
+  sale: { id: 's1', number: 'S-1', title: 'Teardrop', date: '2026-12-01', status: 'reserved', currency: 'GEL', rate_micro: 1e6, price_minor: 100000, cost_gel: 0, note: '', serial: null, customer_id: null, customer_name: null, product_id: null, revenue_entry_id: null, ...over },
+  payments: [], calc: { price_gel: 100000, net_gel: 100000, vat_gel: 0, paid_gel: 0, paid_minor: 0, balance_minor: 100000, profit_gel: 100000, ...calc },
+});
+const booking = (over = {}, calc = {}) => ({
+  booking: { id: 'b1', unit_id: 'u1', unit_name: 'T1', start_date: '2026-12-01', end_date: '2026-12-03', status: 'booked', customer_id: null, party_name: null, customer_name: 'ნინო', phone: '', note: '', price_minor: 20000, deposit_minor: 0, ...over },
+  payments: [], calc: { days: 2, rent_paid: 0, rent_due: 20000, deposit_held: 0, ...calc },
+});
+const UNITS = { '/rental-units': { units: [{ id: 'u1', name: 'T1', daily_rate_minor: 10000, deposit_minor: 0, active: 1 }] } };
+const saleWorld = (d, parties = []) => ({ ...ACC, '/parties': { parties }, '/products': { products: [] }, '/sales/s1': d });
+
+test('cancelled sale and booking show no debt', async () => {
+  assert.match(await render('#/sale/s1', saleWorld(sale())), /class="small neg">დარჩა/);
+  assert.doesNotMatch(await render('#/sale/s1', saleWorld(sale({ status: 'cancelled' }, { balance_minor: 0 }))), /დარჩა/);
+  const world = (d) => ({ ...ACC, ...UNITS, '/parties': { parties: [] }, '/bookings/b1': d });
+  assert.match(await render('#/booking/b1', world(booking())), /class="small neg">დარჩა/);
+  assert.doesNotMatch(await render('#/booking/b1', world(booking({ status: 'cancelled' }, { rent_due: 0 }))), /დარჩა/);
+});
+
+test('a customer who is no longer in the customer list stays on the sale, booking and purchase', async () => {
+  const list = [party('a', 'აქტიური'), party('z', 'გათიშული', 0)];
+  const want = [['', '—', false], ['x', 'ძველი', true], ['a', 'აქტიური', false]];
+  assert.deepEqual(options(await render('#/sale/s1', saleWorld(sale({ customer_id: 'x', customer_name: 'ძველი' }), list)), 'customer_id'), want);
+  assert.deepEqual(options(await render('#/booking/b1', { ...ACC, ...UNITS, '/parties': { parties: list }, '/bookings/b1': booking({ customer_id: 'x', party_name: 'ძველი' }) }), 'customer_id'), want);
+  const purchase = { purchase: { id: 'p1', number: 'PO-1', date: '2026-12-01', currency: 'USD', rate_micro: 2.7e6, status: 'ordered', alloc: 'value', note: '', supplier_id: 'x', supplier_name: 'ძველი' }, costs: [], vat_from: '',
+    calc: { alloc_used: 'value', goods_minor: 0, goods_gel: 0, paid_gel: 0, paid_minor: 0, extra_gel: 0, by_kind: { freight: 0, customs: 0, vat: 0, other: 0 }, vat_recoverable_gel: 0, landed_gel: 0, supplier_balance_minor: 0, items: [] } };
+  assert.deepEqual(options(await render('#/purchase/p1', { ...ACC, '/parties': { parties: list }, '/purchases/p1': purchase }), 'supplier_id'), want);
+  // Switched off but chosen here: still shown as chosen, once.
+  assert.deepEqual(options(await render('#/sale/s1', saleWorld(sale({ customer_id: 'z', customer_name: 'გათიშული' }), list)), 'customer_id'), [['', '—', false], ['a', 'აქტიური', false], ['z', 'გათიშული', true]]);
+});
