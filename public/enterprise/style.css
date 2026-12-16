@@ -35,3 +35,8 @@ fieldset{border:0;margin:0;padding:0}
 .kv{display:grid;grid-template-columns:auto 1fr;gap:6px 12px}.kv dt{color:var(--mute)}.kv dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
 #toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);padding:10px 16px;border-radius:999px;background:var(--ink);color:var(--bg);font-weight:600;opacity:0;pointer-events:none;transition:opacity .2s}#toast.show{opacity:1}
 @media (max-width:760px){.two,.tiles{grid-template-columns:1fr}.tiles{gap:8px}.tiles .card{padding:10px 14px}.filters{grid-template-columns:1fr 1fr}.bar{flex-wrap:wrap;gap:0 12px;padding-block:8px}nav{width:100%;margin:0}}
+.plan{align-items:start}.plan h2:first-child{margin-top:0}.unit{margin:8px 0}.unit b,.plan small b{font-weight:700}
+summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:600}.off{opacity:.55}.tabs{margin-bottom:12px}
+input[type=radio]{display:inline-block;width:20px;min-height:20px;margin:0}
+@media (max-width:760px){nav{flex-wrap:wrap}nav a,nav button{padding:10px 9px;font-size:13px}}
+.opts{display:flex;flex-wrap:wrap;gap:0 16px}.opts .tick{margin:0}

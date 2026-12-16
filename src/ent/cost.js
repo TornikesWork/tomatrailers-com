@@ -7,9 +7,10 @@ const share = (amount, bp) => Math.round((amount * bp) / 10000);
 export function landed(item, rates) {
   const missing = [];
   const rate = item.currency === 'GEL' ? 1_000_000 : rates[item.currency];
+  if (item.qty == null) missing.push('qty');
   if (item.price_minor == null) missing.push('price');
   if (!rate) missing.push('rate');
-  const goods = item.price_minor == null || !rate ? 0 : toGelMinor(Math.round(item.qty * item.price_minor), rate);
+  const goods = item.qty == null || item.price_minor == null || !rate ? 0 : toGelMinor(Math.round(item.qty * item.price_minor), rate);
   const freight = item.freight_gel ?? 0;
   let customs = 0, vat = 0;
   if (item.source !== 'local') {
@@ -18,7 +19,7 @@ export function landed(item, rates) {
     vat = share(goods + freight + customs, item.vat_bp ?? 0);
   }
   const total = goods + freight + customs + vat;
-  return { goods, freight, customs, vat, total, unit: Math.round(total / item.qty), missing };
+  return { goods, freight, customs, vat, total, unit: item.qty ? Math.round(total / item.qty) : 0, missing };
 }
 
 /** What each scenario buys: 75 includes 50, 100 includes all. `rows` carry `cost` from landed(). */

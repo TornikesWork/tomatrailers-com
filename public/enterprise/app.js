@@ -1,6 +1,7 @@
 /* Toma Enterprise — Georgian UI, hash routing, no build step. */
 import { $, app, S, api, esc, showError } from './ui.js';
 import { viewItems, viewItem, viewRates } from './items.js';
+import { viewPlan, viewBom, viewLine, viewCosts, viewCost } from './plan.js';
 
 const WHY = {
   pending: 'თქვენი მოთხოვნა მფლობელს გადაეცა. შესვლა მისი დადასტურების შემდეგ შეგეძლებათ.',
@@ -8,7 +9,9 @@ const WHY = {
   failed: 'შესვლა ვერ მოხერხდა. სცადეთ თავიდან.',
   off: 'Google-ით შესვლა ჯერ არ არის ჩართული.',
 };
-const PAGES = { items: 'შესყიდვები', rates: 'კურსი' };
+const PAGES = { plan: 'სცენარები', items: 'შესყიდვები', bom: 'BOM', costs: 'ხარჯები', rates: 'კურსი' };
+// address → [screen, menu item]
+const VIEWS = { plan: [viewPlan, 'plan'], items: [viewItems, 'items'], item: [viewItem, 'items'], bom: [viewBom, 'bom'], line: [viewLine, 'bom'], costs: [viewCosts, 'costs'], cost: [viewCost, 'costs'], rates: [viewRates, 'rates'] };
 
 function nav(page) {
   $('#nav').innerHTML = S.me ? Object.entries(PAGES).map(([k, t]) => `<a href="#/${k}"${k === page ? ' class="on" aria-current="page"' : ''}>${t}</a>`).join('') + `<button id="logout" title="${esc(S.me.email)}">გასვლა</button>` : '';
@@ -32,11 +35,10 @@ async function route() {
       try { S.me = (await api('/me')).user; } catch (e) { if (e.status !== 401) throw e; }
       if (!live()) return;
     }
-    nav(name === 'rates' ? 'rates' : 'items');
+    const [view, page] = (Object.hasOwn(VIEWS, name) && VIEWS[name]) || VIEWS.plan;
+    nav(page);
     if (!S.me) return viewLogin(name === 'login' ? arg : '');
-    if (name === 'item' && arg) await viewItem(live, arg);
-    else if (name === 'rates') await viewRates(live);
-    else await viewItems(live);
+    await view(live, arg);
     if (live()) scrollTo(0, 0);
   } catch (e) { if (live()) showError(e); }
 }
