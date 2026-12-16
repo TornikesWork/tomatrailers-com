@@ -388,7 +388,7 @@ async function viewHome() {
         <p class="small muted">CSV ფაილი Excel-ში იხსნება. ჟურნალი: ყველა ოპერაცია. ბრუნვითი უწყისი: ნაშთი და ბრუნვა ანგარიშებით.</p>
         <form id="exp" class="row"><div><label>დან</label><input type="date" name="from" value="${from}" required></div>
           <div><label>მდე</label><input type="date" name="to" value="${to}" required></div></form>
-        <div class="row" style="margin-top:10px"><button class="btn ghost" data-x="journal">⬇ ჟურნალი</button><button class="btn ghost" data-x="trial-balance">⬇ ბრუნვითი უწყისი</button></div>
+        <div class="row" style="margin-top:10px"><button class="btn ghost" data-x="journal">⬇ ჟურნალი</button><button class="btn ghost" data-x="trial-balance">⬇ ბრუნვითი უწყისი</button><button class="btn ghost" data-x="sales">⬇ გაყიდვები</button></div>
       </div>
     </div>`;
   $$('[data-x]').forEach((b) => (b.onclick = () => {

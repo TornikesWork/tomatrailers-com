@@ -122,3 +122,12 @@ describe('vat report', () => {
     expect((await call('/api/fin/reports/vat?from=2026-12-31&to=2026-12-01', { cookie: c })).status).toBe(400);
   });
 });
+
+describe('sales csv', () => {
+  it('exports sales for the period, owner only', async () => {
+    const c = await setupOwner();
+    const r = await call('/api/fin/export/sales.csv?from=2026-01-01&to=2026-12-31', { cookie: c });
+    expect(r.status).toBe(200);
+    expect((await call('/api/fin/export/sales.csv?from=2026-12-31&to=2026-01-01', { cookie: c })).status).toBe(400);
+  });
+});

@@ -175,6 +175,20 @@ async function statements({ req, env }) {
   });
 }
 
+async function salesCsv({ req, env }) {
+  const r = range(req);
+  if (!r) return bad('მიუთითეთ სწორი პერიოდი (from ≤ to)');
+  const { results } = await env.DB.prepare(
+    `SELECT s.number, s.date, s.title, s.serial, s.currency, s.price_minor, s.cost_gel, s.status, p.name AS customer, p.tax_id,
+       COALESCE((SELECT SUM(x.amount_minor) FROM fin_sale_payments x WHERE x.sale_id = s.id AND x.currency = s.currency), 0) AS paid_minor
+     FROM fin_sales s LEFT JOIN fin_parties p ON p.id = s.customer_id
+     WHERE s.date >= ? AND s.date <= ? ORDER BY s.date, s.number`
+  ).bind(r.from, r.to).all();
+  return csv(`sales_${r.from}_${r.to}.csv`,
+    ['number', 'date', 'customer', 'tax_id', 'item', 'serial', 'status', 'currency', 'price', 'paid', 'balance', 'cost_gel'],
+    results.map((x) => [x.number, x.date, x.customer, x.tax_id, x.title, x.serial, x.status, x.currency, formatMinor(x.price_minor), formatMinor(x.paid_minor), formatMinor(x.price_minor - x.paid_minor), formatMinor(x.cost_gel)]));
+}
+
 // VAT position for a period: output VAT (3410) minus input VAT (1810), from the ledger.
 async function vatReport({ req, env }) {
   const r = range(req);
@@ -190,6 +204,7 @@ async function vatReport({ req, env }) {
 
 const OA = ['owner', 'accountant'];
 export const routes = [
+  { method: 'GET', path: '/export/sales.csv', roles: OA, handler: salesCsv },
   { method: 'GET', path: '/reports/vat', roles: OA, handler: vatReport },
   { method: 'GET', path: '/reports/summary', roles: OA, handler: summary },
   { method: 'GET', path: '/reports/todo', roles: OA, handler: todo },
