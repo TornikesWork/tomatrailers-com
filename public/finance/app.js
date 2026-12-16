@@ -41,7 +41,7 @@ async function accounts(force) {
 
 /* ---------- nav & router ---------- */
 function nav(route) {
-  const items = isOA() ? [['home', 'მთავარი'], ['inbox', 'შემოსულები'], ['sales', 'გაყიდვები'], ['rentals', 'ქირა'], ['purchases', 'შესყიდვები'], ['entries', 'ჩანაწერები'], ['more', 'მეტი']] : [['inbox', 'შემოსულები'], ['more', 'მეტი']];
+  const items = isOA() ? [['home', 'მთავარი'], ['inbox', 'შემოსულები'], ['sales', 'გაყიდვები'], ['rentals', 'ქირა'], ['purchases', 'შესყიდვები'], ['entries', 'ჩანაწერები'], ['more', 'მეტი'], ['search', '🔍']] : [['inbox', 'შემოსულები'], ['more', 'მეტი']];
   $('#nav').innerHTML = S.me
     ? items.map(([k, t]) => `<a href="#/${k}" class="${route === k ? 'on' : ''}">${t}</a>`).join('') + `<button id="logout" title="${esc(S.me.email)}">გასვლა</button>`
     : '';
@@ -65,7 +65,7 @@ async function route() {
   app.onclick = null;
   const views = {
     home: viewHome, quick: () => viewQuick(arg), inbox: viewInbox, doc: () => viewDoc(arg), entries: viewEntries,
-    purchases: viewPurchases, purchase: () => viewPurchase(arg), sales: viewSales, sale: () => viewSale(arg), rentals: () => viewRentals(arg), booking: () => viewBooking(arg), products: viewProducts, parties: viewParties, more: viewMore, accounts: viewAccounts, users: viewUsers, payroll: viewPayroll, run: () => viewRun(arg), reports: viewReports, print: () => viewPrint(arg, arg2), recurring: viewRecurring, help: viewHelp,
+    purchases: viewPurchases, purchase: () => viewPurchase(arg), sales: viewSales, sale: () => viewSale(arg), rentals: () => viewRentals(arg), booking: () => viewBooking(arg), products: viewProducts, parties: viewParties, more: viewMore, accounts: viewAccounts, users: viewUsers, payroll: viewPayroll, run: () => viewRun(arg), reports: viewReports, print: () => viewPrint(arg, arg2), recurring: viewRecurring, help: viewHelp, search: viewSearch,
   };
   const v = views[r];
   if (!v || (!isOA() && !['inbox', 'doc', 'more', 'help'].includes(r)) || (r === 'users' && S.me.role !== 'owner')) { location.hash = isOA() ? '#/' : '#/inbox'; return; }
@@ -1087,6 +1087,36 @@ function viewHelp() {
       'ჩანაწერი არასოდეს იშლება: შეცდომისას „შებრუნება“ კეთდება და ყველა ცვლილება ჟურნალში იწერება.',
       'პაროლს, ტოკენს ან API გასაღებს ჩატში ნუ გაუზიარებთ. მხოლოდ Cloudflare-ის Secrets-ში ჩაწერეთ.',
     ])}</details>`;
+}
+
+/* ---------- search ---------- */
+async function viewSearch() {
+  const q0 = new URLSearchParams(location.hash.split('?')[1] || '').get('q') || '';
+  app.innerHTML = `<h1>ძიება</h1><input id="sq" type="search" placeholder="ნომერი, VIN, კლიენტი, ტელეფონი, ქვითარი, აღწერა…" value="${esc(q0)}" autofocus><div id="sr" style="margin-top:14px"></div>`;
+  const inp = $('#sq'), out = $('#sr');
+  const group = (title, rows) => rows.length ? `<h2>${title}</h2><div class="card"><ul class="plain">${rows.join('')}</ul></div>` : '';
+  const run = async () => {
+    const q = inp.value.trim();
+    history.replaceState(null, '', '#/search' + (q ? '?q=' + encodeURIComponent(q) : ''));
+    if (q.length < 2) { out.innerHTML = ''; return; }
+    const my = (run.seq = (run.seq || 0) + 1);
+    let r;
+    try { r = await api('/search?q=' + encodeURIComponent(q)); } catch (e) { out.innerHTML = `<p class="err">${esc(e.message)}</p>`; return; }
+    if (my !== run.seq) return;
+    const a = (href, t, sub) => `<li><a href="${href}">${t}</a>${sub ? `<div class="small muted">${sub}</div>` : ''}</li>`;
+    const html = [
+      group('გაყიდვები', r.sales.map((s) => a('#/sale/' + esc(s.id), `${esc(s.number)} · ${esc(s.title)}`, `${esc(s.date)}${s.serial ? ' · ' + esc(s.serial) : ''} · ${SSTATUS[s.status] || ''}`))),
+      group('ქირა', r.bookings.map((b) => a('#/booking/' + esc(b.id), `${esc(b.customer_name)} · ${esc(b.unit)}`, `${esc(b.start_date)} → ${esc(b.end_date)}${b.phone ? ' · ' + esc(b.phone) : ''}`))),
+      group('კონტრაგენტები', r.parties.map((p) => a('#/parties', esc(p.name), `${PKIND[p.kind] || ''}${p.tax_id ? ' · ' + esc(p.tax_id) : ''}`))),
+      group('ქვითრები', r.documents.map((d) => a('#/doc/' + esc(d.id), esc(d.filename), `${dt(d.created)} · ${esc(STATUS[d.status] || d.status)}`))),
+      group('ჩანაწერები', r.entries.map((e) => `<li class="${e.status === 'reversed' ? 'rev' : ''}"><b>${esc(e.date)}</b> ${esc(e.memo)} <span class="small muted">${money(e.total || 0)} ₾</span></li>`)),
+      group('თანამშრომლები', r.employees.map((x) => a('#/payroll', esc(x.name), esc(x.position || '')))),
+    ].join('');
+    out.innerHTML = html || '<p class="muted">ვერაფერი მოიძებნა.</p>';
+  };
+  let t;
+  inp.oninput = () => { clearTimeout(t); t = setTimeout(run, 300); };
+  if (q0) run();
 }
 
 /* ---------- payroll ---------- */
