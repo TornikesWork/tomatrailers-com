@@ -1,4 +1,4 @@
-import { it, expect } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import { env } from 'cloudflare:test';
 import { backupToR2 } from '../../src/fin/backup.js';
 import { handleScheduled } from '../../src/fin/scheduled.js';
@@ -26,4 +26,18 @@ it('daily cron backs up, 15-minute cron does not', async () => {
   expect((await env.DOCS.list({ prefix: 'backups/' })).objects.length).toBe(0);
   await handleScheduled({ cron: '0 2 * * *' }, env, {});
   expect((await env.DOCS.list({ prefix: 'backups/' })).objects.length).toBe(1);
+});
+
+describe('daily cleanup', () => {
+  it('drops expired sessions and old login attempts only', async () => {
+    const { cleanup } = await import('../../src/fin/scheduled.js');
+    const now = Date.now();
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO fin_sessions (token_hash, user_id, expires) VALUES ('old','u',?),('live','u',?)").bind(now - 1, now + 1000),
+      env.DB.prepare("INSERT INTO fin_login_attempts (ip, at) VALUES ('1.1.1.1',?),('2.2.2.2',?)").bind(now - 25 * 3600e3, now - 60e3),
+    ]);
+    await cleanup(env, now);
+    expect((await env.DB.prepare('SELECT token_hash FROM fin_sessions').all()).results.map((r) => r.token_hash)).toEqual(['live']);
+    expect((await env.DB.prepare('SELECT ip FROM fin_login_attempts').all()).results.map((r) => r.ip)).toEqual(['2.2.2.2']);
+  });
 });

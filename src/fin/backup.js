@@ -18,8 +18,12 @@ export async function backupToR2(env, now = new Date()) {
 }
 
 async function latest({ env }) {
-  const list = await env.DOCS.list({ prefix: 'backups/' });
-  const last = list.objects.sort((a, b) => (a.key < b.key ? 1 : -1))[0];
+  let last = null, cursor;
+  do { // R2 lists at most 1000 keys per page; daily backups pass that in about three years
+    const page = await env.DOCS.list({ prefix: 'backups/', cursor });
+    for (const o of page.objects) if (!last || o.key > last.key) last = o;
+    cursor = page.truncated ? page.cursor : undefined;
+  } while (cursor);
   return last ? json({ key: last.key, created: last.uploaded }) : bad('სარეზერვო ასლი ჯერ არ არის', 404);
 }
 

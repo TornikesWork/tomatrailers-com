@@ -1,0 +1,118 @@
+import { json, bad } from './http.js';
+import { formatMinor } from './money.js';
+import { isDate } from './rates.js';
+
+const isMonth = (m) => /^\d{4}-(0[1-9]|1[0-2])$/.test(m || '');
+// Tbilisi is UTC+4 all year.
+const thisMonth = () => new Date(Date.now() + 4 * 3600e3).toISOString().slice(0, 7);
+function monthsBack(month, n) {
+  let [y, m] = month.split('-').map(Number);
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    out.unshift(`${y}-${String(m).padStart(2, '0')}`);
+    if (--m === 0) { m = 12; y--; }
+  }
+  return out;
+}
+
+// Cash, bank and card accounts: assets coded 1100–1299.
+const MONEY = "a.type = 'asset' AND a.code >= '1100' AND a.code < '1300'";
+
+async function summary({ req, env }) {
+  const u = new URL(req.url).searchParams;
+  const month = u.get('month') || thisMonth();
+  if (!isMonth(month)) return bad('არასწორი თვე');
+  const n = Math.min(Math.max(parseInt(u.get('months') || '6', 10) || 6, 1), 24);
+  const list = monthsBack(month, n);
+  const db = env.DB;
+  const [money, pl, cats, inbox] = await db.batch([
+    db.prepare(
+      `SELECT a.code, a.name, a.active, COALESCE(SUM(l.debit_gel - l.credit_gel), 0) AS balance_gel
+       FROM fin_accounts a LEFT JOIN fin_lines l ON l.account_id = a.id
+       WHERE ${MONEY} GROUP BY a.id ORDER BY a.code`
+    ),
+    db.prepare(
+      `SELECT substr(e.date, 1, 7) AS month,
+         SUM(CASE WHEN a.type = 'income' THEN l.credit_gel - l.debit_gel ELSE 0 END) AS income_gel,
+         SUM(CASE WHEN a.type = 'expense' THEN l.debit_gel - l.credit_gel ELSE 0 END) AS expense_gel
+       FROM fin_lines l JOIN fin_entries e ON e.id = l.entry_id JOIN fin_accounts a ON a.id = l.account_id
+       WHERE e.date >= ? AND e.date <= ? GROUP BY month`
+    ).bind(list[0] + '-01', month + '-31'),
+    db.prepare(
+      `SELECT a.code, a.name, SUM(l.debit_gel - l.credit_gel) AS amount_gel
+       FROM fin_lines l JOIN fin_entries e ON e.id = l.entry_id JOIN fin_accounts a ON a.id = l.account_id
+       WHERE a.type = 'expense' AND substr(e.date, 1, 7) = ? GROUP BY a.id HAVING amount_gel != 0 ORDER BY amount_gel DESC`
+    ).bind(month),
+    db.prepare("SELECT status, COUNT(*) AS n FROM fin_documents WHERE status IN ('new','extracted','failed') GROUP BY status"),
+  ]);
+  const byMonth = Object.fromEntries(pl.results.map((r) => [r.month, r]));
+  const counts = Object.fromEntries(inbox.results.map((r) => [r.status, r.n]));
+  return json({
+    month,
+    money: money.results.filter((r) => r.active || r.balance_gel).map(({ code, name, balance_gel }) => ({ code, name, balance_gel })),
+    months: list.map((m) => ({ month: m, income_gel: byMonth[m]?.income_gel || 0, expense_gel: byMonth[m]?.expense_gel || 0 })),
+    categories: cats.results,
+    inbox: { new: counts.new || 0, extracted: counts.extracted || 0, failed: counts.failed || 0 },
+  });
+}
+
+/* ---------- CSV ---------- */
+function cell(v) {
+  let s = v == null ? '' : String(v);
+  if (/^[=+\-@\t\r]/.test(s) && !/^-?\d+(\.\d+)?$/.test(s)) s = "'" + s; // keep Excel from running formulas
+  return /[",\r\n']/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+}
+const csv = (name, header, rows) =>
+  new Response('﻿' + [header, ...rows].map((r) => r.map(cell).join(',')).join('\r\n') + '\r\n', {
+    headers: {
+      'content-type': 'text/csv; charset=utf-8',
+      'content-disposition': `attachment; filename="${name}"`,
+      'cache-control': 'no-store',
+    },
+  });
+
+function range(req) {
+  const u = new URL(req.url).searchParams;
+  const from = u.get('from'), to = u.get('to');
+  if (!isDate(from) || !isDate(to) || from > to) return null;
+  return { from, to };
+}
+const rate = (micro) => (micro / 1e6).toFixed(6);
+
+async function journal({ req, env }) {
+  const r = range(req);
+  if (!r) return bad('მიუთითეთ სწორი პერიოდი (from ≤ to)');
+  const { results } = await env.DB.prepare(
+    `SELECT e.date, e.id, e.memo, e.status, a.code, a.name, l.currency, l.amount_minor, l.rate_micro, l.debit_gel, l.credit_gel
+     FROM fin_lines l JOIN fin_entries e ON e.id = l.entry_id JOIN fin_accounts a ON a.id = l.account_id
+     WHERE e.date >= ? AND e.date <= ? ORDER BY e.date, e.created, l.id`
+  ).bind(r.from, r.to).all();
+  return csv(`journal_${r.from}_${r.to}.csv`,
+    ['date', 'entry', 'memo', 'status', 'account_code', 'account_name', 'currency', 'amount', 'rate', 'debit_gel', 'credit_gel'],
+    results.map((x) => [x.date, x.id, x.memo, x.status, x.code, x.name, x.currency, formatMinor(x.amount_minor), rate(x.rate_micro), formatMinor(x.debit_gel), formatMinor(x.credit_gel)]));
+}
+
+async function trialBalance({ req, env }) {
+  const r = range(req);
+  if (!r) return bad('მიუთითეთ სწორი პერიოდი (from ≤ to)');
+  const { results } = await env.DB.prepare(
+    `SELECT a.code, a.name, a.type,
+       COALESCE(SUM(CASE WHEN e.date < ?1 THEN l.debit_gel - l.credit_gel END), 0) AS opening,
+       COALESCE(SUM(CASE WHEN e.date >= ?1 AND e.date <= ?2 THEN l.debit_gel END), 0) AS debit,
+       COALESCE(SUM(CASE WHEN e.date >= ?1 AND e.date <= ?2 THEN l.credit_gel END), 0) AS credit
+     FROM fin_accounts a
+     LEFT JOIN fin_lines l ON l.account_id = a.id
+     LEFT JOIN fin_entries e ON e.id = l.entry_id AND e.date <= ?2
+     GROUP BY a.id ORDER BY a.code`
+  ).bind(r.from, r.to).all();
+  return csv(`trial-balance_${r.from}_${r.to}.csv`,
+    ['account_code', 'account_name', 'type', 'opening_gel', 'debit_gel', 'credit_gel', 'closing_gel'],
+    results.map((x) => [x.code, x.name, x.type, formatMinor(x.opening), formatMinor(x.debit), formatMinor(x.credit), formatMinor(x.opening + x.debit - x.credit)]));
+}
+
+const OA = ['owner', 'accountant'];
+export const routes = [
+  { method: 'GET', path: '/reports/summary', roles: OA, handler: summary },
+  { method: 'GET', path: '/export/journal.csv', roles: OA, handler: journal },
+  { method: 'GET', path: '/export/trial-balance.csv', roles: OA, handler: trialBalance },
+];

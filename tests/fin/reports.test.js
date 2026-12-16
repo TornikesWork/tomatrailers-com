@@ -1,0 +1,78 @@
+import { describe, it, expect } from 'vitest';
+import { env } from 'cloudflare:test';
+import { call, setupOwner, createUser } from './helpers.js';
+
+const post = (cookie, date, memo, lines) => call('/api/fin/entries', { method: 'POST', cookie, body: { date, memo, lines } });
+const L = (account_id, side, amount) => ({ account_id, side, amount, currency: 'GEL' });
+
+async function seed() {
+  const c = await setupOwner();
+  // capital into bank, a sale paid in cash, two expenses, one reversed expense
+  expect((await post(c, '2026-11-05', 'კაპიტალი', [L('acc-1210', 'debit', '1000'), L('acc-5110', 'credit', '1000')])).status).toBe(200);
+  expect((await post(c, '2026-12-02', 'კემპერი', [L('acc-1110', 'debit', '500'), L('acc-6110', 'credit', '500')])).status).toBe(200);
+  expect((await post(c, '2026-12-03', 'ღერძი', [L('acc-7110', 'debit', '120.50'), L('acc-1210', 'credit', '120.50')])).status).toBe(200);
+  expect((await post(c, '2026-11-20', 'TikTok', [L('acc-7510', 'debit', '30'), L('acc-1230', 'credit', '30')])).status).toBe(200);
+  return c;
+}
+
+describe('summary report', () => {
+  it('returns money balances, monthly P&L and category spend', async () => {
+    const c = await seed();
+    const r = await call('/api/fin/reports/summary?month=2026-12&months=3', { cookie: c });
+    expect(r.status).toBe(200);
+    const money = Object.fromEntries(r.data.money.map((m) => [m.code, m.balance_gel]));
+    expect(money).toEqual({ '1110': 50000, '1210': 87950, '1220': 0, '1230': -3000 });
+    expect(r.data.months).toEqual([
+      { month: '2026-10', income_gel: 0, expense_gel: 0 },
+      { month: '2026-11', income_gel: 0, expense_gel: 3000 },
+      { month: '2026-12', income_gel: 50000, expense_gel: 12050 },
+    ]);
+    expect(r.data.categories).toEqual([{ code: '7110', name: 'მასალები', amount_gel: 12050 }]);
+    expect(r.data.inbox).toEqual({ new: 0, extracted: 0, failed: 0 });
+  });
+  it('rejects a bad month and hides from staff', async () => {
+    const c = await setupOwner();
+    expect((await call('/api/fin/reports/summary?month=2026-13', { cookie: c })).status).toBe(400);
+    const { cookie } = await createUser(c, { email: 's@toma.ge', name: 'S', password: 'staff-pass-123', role: 'staff' });
+    expect((await call('/api/fin/reports/summary', { cookie })).status).toBe(403);
+  });
+});
+
+describe('csv export', () => {
+  it('journal lists every line in the period with BOM', async () => {
+    const c = await seed();
+    // a reversal is dated today, so use an open-ended range
+    const x = await post(c, '2026-12-04', 'შეცდომა', [L('acc-7910', 'debit', '99'), L('acc-1110', 'credit', '99')]);
+    expect((await call(`/api/fin/entries/${x.data.id}/reverse`, { method: 'POST', cookie: c, body: { memo: 'x' } })).status).toBe(200);
+    const r = await call('/api/fin/export/journal.csv?from=2026-12-01&to=2099-12-31', { cookie: c });
+    expect(r.status).toBe(200);
+    expect(r.res.headers.get('content-type')).toContain('text/csv');
+    expect(r.res.headers.get('content-disposition')).toContain('journal_2026-12-01_2099-12-31.csv');
+    const bytes = new Uint8Array(await r.res.arrayBuffer());
+    expect([...bytes.slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf]); // BOM so Excel reads Georgian as UTF-8
+    const text = new TextDecoder().decode(bytes); // the decoder drops the BOM
+    const rows = text.trim().split('\r\n');
+    expect(rows[0]).toBe('date,entry,memo,status,account_code,account_name,currency,amount,rate,debit_gel,credit_gel');
+    expect(rows.length).toBe(1 + 2 * 4); // sale, expense, reversed entry, reversal
+    expect(rows.filter((x) => x.includes(',reversed,')).length).toBe(2);
+    expect(rows.some((x) => x.startsWith('2026-12-03,') && x.includes(',7110,') && x.endsWith(',120.50,0.00'))).toBe(true);
+  });
+  it('quotes cells with commas, quotes and formula starts', async () => {
+    const c = await setupOwner();
+    await post(c, '2026-12-05', '=HYPERLINK("x"), test', [L('acc-7910', 'debit', '1'), L('acc-1110', 'credit', '1')]);
+    const text = await (await call('/api/fin/export/journal.csv?from=2026-12-01&to=2026-12-31', { cookie: c })).res.text();
+    expect(text).toContain(`"'=HYPERLINK(""x""), test"`);
+  });
+  it('trial balance gives opening, turnover and closing per account', async () => {
+    const c = await seed();
+    const text = await (await call('/api/fin/export/trial-balance.csv?from=2026-12-01&to=2026-12-31', { cookie: c })).res.text();
+    const rows = text.trim().split('\r\n');
+    expect(rows[0]).toBe('account_code,account_name,type,opening_gel,debit_gel,credit_gel,closing_gel');
+    expect(rows).toContain('1210,საბანკო ანგარიში GEL,asset,1000.00,0.00,120.50,879.50');
+    expect(rows).toContain('7510,მარკეტინგი,expense,30.00,0.00,0.00,30.00');
+  });
+  it('needs a valid range', async () => {
+    const c = await setupOwner();
+    expect((await call('/api/fin/export/journal.csv?from=2026-12-31&to=2026-12-01', { cookie: c })).status).toBe(400);
+  });
+});
