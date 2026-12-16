@@ -1,8 +1,9 @@
 // Material lists, other costs and scenarios: reading everything at once, and the writes.
-import { json } from '../fin/http.js';
+import { json, bad } from '../fin/http.js';
 import { landed } from './cost.js';
 import { planAll, lineFor } from './plan.js';
-import { rateMap } from './rates.js';
+import { gaps } from './gaps.js';
+import { rateMap, today } from './rates.js';
 import { blank, body, fail, mm, money, must, number, oneOf, percent, price, priceStatus, text, TIERS } from './form.js';
 import { archiveRoute, insert, update } from './store.js';
 import { logIfChanged } from './log.js';
@@ -20,13 +21,30 @@ async function load(db) {
 async function show({ env }) {
   const d = await load(env.DB);
   const { settings, products, costs, scenarios } = d;
-  return json({ settings, products, costs, scenarios, bom: d.bom.map((l) => ({ ...l, cost: lineFor(l, 1, settings.waste_bp, d.rates) })), plan: planAll(d) });
+  return json({ settings, products, costs, scenarios, bom: withCost(d), plan: planAll(d) });
 }
 
 async function showFloor({ env }) {
   const d = await load(env.DB);
   return json({ floor: d.floor, products: d.products, items: d.items, plan: planAll(d) });
 }
+
+const withCost = (d) => d.bom.map((l) => ({ ...l, cost: lineFor(l, 1, d.settings.waste_bp, d.rates) }));
+async function showGaps({ env }) {
+  const d = await load(env.DB);
+  return json(gaps({ ...d, bom: withCost(d) }));
+}
+
+/** Only the price of a line: a new one, which is not confirmed yet, or a yes to the one that is there. */
+const priceRoute = (path, table, entity) => ({ method: 'PUT', path: path + '/:id/price', handler: async (c) => {
+  const b = await body(c.req);
+  if (b.confirm) {
+    const r = await c.env.DB.prepare(`SELECT price_minor FROM ${table} WHERE id = ?`).bind(c.params.id).first();
+    if (!r) return bad('ვერ მოიძებნა', 404);
+    return update(c, table, entity, b.version, { price_status: priceStatus('verified', r.price_minor) }, { action: 'price' });
+  }
+  return update(c, table, entity, b.version, { price_minor: must(money(b.price, 'ფასი'), 'ფასი'), price_status: 'unverified', price_source: text(b.price_source, 2000), price_date: today() }, { action: 'price' });
+} });
 
 const productIds = async (db) => (await db.prepare('SELECT id FROM ent_products').all()).results.map((r) => r.id);
 
@@ -75,6 +93,7 @@ async function saveSettings({ req, env, user }) {
   const b = await body(req);
   const next = { rent_minor: must(money(b.rent, 'ქირა'), 'ქირა'), deposit_months: must(number(b.deposit_months, 'დეპოზიტი', 24, 1), 'დეპოზიტი'),
     reserve_bp: must(percent(b.reserve, 'რეზერვი'), 'რეზერვი'), waste_bp: must(percent(b.waste, 'დანაკარგი'), 'დანაკარგი'), load_pct: number(b.load, 'ერთდროულობა', 100, 0) };
+  for (const id of await productIds(env.DB)) if (b['sale_' + id] !== undefined) next['sale_' + id] = money(b['sale_' + id], 'გასაყიდი ფასი');
   await env.DB.batch(Object.entries(next).flatMap(([k, v]) => [
     env.DB.prepare('INSERT INTO ent_settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value WHERE value <> excluded.value').bind(k, v === null ? '' : String(v)),
     logIfChanged(env.DB, user, 'setting.update', 'setting', k, null, { value: v }),
@@ -109,6 +128,8 @@ export const routes = [
   { method: 'PUT', path: '/floor', handler: saveFloor },
   { method: 'PUT', path: '/items/:id/spots', handler: saveSpots },
   { method: 'GET', path: '/plan', handler: show },
+  { method: 'GET', path: '/gaps', handler: showGaps },
+  priceRoute('/bom', 'ent_bom', 'bom'), priceRoute('/items', 'ent_items', 'item'),
   ...editor('/bom', 'ent_bom', 'bom', bomRow), ...editor('/costs', 'ent_costs', 'cost', costRow),
   { method: 'PUT', path: '/products/:id', handler: saveProduct },
   { method: 'PUT', path: '/scenarios/:tier', handler: saveScenario },

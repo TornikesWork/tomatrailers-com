@@ -4,7 +4,7 @@ import { NBG_URL, parseRateMicro } from '../fin/rates.js';
 import { logIfChanged } from './log.js';
 
 export const FOREIGN = ['USD', 'EUR', 'CNY', 'UAH'];
-const today = () => new Date(Date.now() + 4 * 3600e3).toISOString().slice(0, 10); // Tbilisi
+export const today = () => new Date(Date.now() + 4 * 3600e3).toISOString().slice(0, 10); // Tbilisi
 
 export const listRates = async (db) => (await db.prepare('SELECT * FROM ent_rates ORDER BY currency').all()).results;
 export const rateMap = (rows) => Object.fromEntries(rows.map((r) => [r.currency, r.rate_micro]));

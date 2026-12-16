@@ -2,6 +2,7 @@
 import { $, app, S, api, esc, showError } from './ui.js';
 import { viewItems, viewItem, viewRates } from './items.js';
 import { viewFloor } from './workshop.js';
+import { viewGaps } from './gaps.js';
 import { viewPlan, viewBom, viewLine, viewCosts, viewCost } from './plan.js';
 
 const WHY = {
@@ -10,9 +11,9 @@ const WHY = {
   failed: 'შესვლა ვერ მოხერხდა. სცადეთ თავიდან.',
   off: 'Google-ით შესვლა ჯერ არ არის ჩართული.',
 };
-const PAGES = { floor: 'საწარმო', items: 'შესყიდვები', bom: 'BOM', plan: 'სცენარები', costs: 'ხარჯები', rates: 'კურსი' };
+const PAGES = { floor: 'საწარმო', gaps: 'რა აკლია', items: 'შესყიდვები', bom: 'BOM', plan: 'სცენარები', costs: 'ხარჯები', rates: 'კურსი' };
 // address → [screen, menu item]
-const VIEWS = { floor: [viewFloor, 'floor'], plan: [viewPlan, 'plan'], items: [viewItems, 'items'], item: [viewItem, 'items'], bom: [viewBom, 'bom'], line: [viewLine, 'bom'], costs: [viewCosts, 'costs'], cost: [viewCost, 'costs'], rates: [viewRates, 'rates'] };
+const VIEWS = { floor: [viewFloor, 'floor'], gaps: [viewGaps, 'gaps'], plan: [viewPlan, 'plan'], items: [viewItems, 'items'], item: [viewItem, 'items'], bom: [viewBom, 'bom'], line: [viewLine, 'bom'], costs: [viewCosts, 'costs'], cost: [viewCost, 'costs'], rates: [viewRates, 'rates'] };
 
 function nav(page) {
   $('#nav').innerHTML = S.me ? Object.entries(PAGES).map(([k, t]) => `<a href="#/${k}"${k === page ? ' class="on" aria-current="page"' : ''}>${t}</a>`).join('') + `<button id="logout" title="${esc(S.me.email)}">გასვლა</button>` : '';

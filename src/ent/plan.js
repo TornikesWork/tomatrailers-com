@@ -55,14 +55,25 @@ export function planOne(s, { settings, products, bom, items, costs, rates }) {
       incomplete: m.incomplete + extra.incomplete + perMonth.incomplete, gaps: { material: m.incomplete, extra: extra.incomplete, overhead: perMonth.incomplete } };
   });
   const count = made.reduce((t, x) => t + x.units, 0);
+  const profit = earn(units, overhead, settings);
   const parts = [tools, once, monthly, stock];
   return {
     tier: s.tier, budget: s.budget_minor, rent, deposit, tools, once, monthly, stock, reserve, need, left: s.budget_minor - need,
     incomplete: parts.reduce((t, x) => t + x.incomplete, 0), unverified: parts.reduce((t, x) => t + x.unverified, 0),
-    by_hours: byHours, units, rent_per_unit: count ? Math.round(settings.rent_minor / count) : null, power: power(items.filter(mine), settings.load_pct),
+    by_hours: byHours, units, profit, rent_per_unit: count ? Math.round(settings.rent_minor / count) : null, power: power(items.filter(mine), settings.load_pct),
   };
 }
 export const planAll = (data) => Object.fromEntries(TIERS.map((t) => [t, planOne(data.scenarios.find((s) => s.tier === t), data)]));
+
+/** A month of selling everything that is made, at the owner's prices without VAT. null: a price is not set yet. */
+function earn(units, overhead, settings) {
+  const price = (u) => settings['sale_' + u.product];
+  if (!units.length || units.some((u) => price(u) == null)) return null;
+  const margins = units.map((u) => ({ product: u.product, sale: price(u), margin: price(u) - u.material - u.extra }));
+  const month = units.reduce((t, u, i) => t + Math.round(u.units * margins[i].margin), 0), count = units.reduce((t, u) => t + u.units, 0);
+  // How many a month, in the same mix, pay for the month itself.
+  return { margins, month: month - overhead, breakeven: month > 0 ? Math.ceil((overhead * count) / month - 1e-9) : null, incomplete: units.reduce((t, u) => t + u.gaps.material + u.gaps.extra, 0) + units[0].gaps.overhead };
+}
 
 const POWERED = ['weld', 'cut', 'electric'];
 /** Installed kW. The working load only with the owner's own coefficient. */

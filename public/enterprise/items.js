@@ -6,7 +6,7 @@ export const ZONE = { metal: 'რკინა და ჭრა', weld: 'შე�
 export const SOURCE = { local: 'ადგილობრივი', china: 'ჩინეთი', ukraine: 'უკრაინა', other: 'სხვა' };
 export const STATUS = { planned: 'დასაგეგმი', ordered: 'შეკვეთილი', transit: 'გზაში', received: 'მიღებული' };
 export const PRICE = { unverified: 'გადასამოწმებელი', verified: 'დადასტურებული' };
-const MISSING = { qty: 'რაოდენობა', price: 'ფასი', rate: 'კურსი', freight: 'ტრანსპორტი', customs: 'ბაჟი', vat: 'დღგ' };
+export const MISSING = { qty: 'რაოდენობა', price: 'ფასი', rate: 'კურსი', freight: 'ტრანსპორტი', customs: 'ბაჟი', vat: 'დღგ' };
 const CUR = { GEL: '₾ ლარი', USD: '$ დოლარი', EUR: '€ ევრო', CNY: '¥ იუანი', UAH: '₴ გრივნა' };
 const F = { q: '', zone: '', source: '', status: '', scenario: '100', doubt: '', archived: '' };
 

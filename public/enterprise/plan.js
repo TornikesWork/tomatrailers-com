@@ -7,6 +7,17 @@ const tick = (name, label, on) => `<label class="tick"><input type="checkbox" na
 const load = () => api('/plan');
 const nameOf = (d, id) => d.products.find((p) => p.id === id)?.name || id;
 
+/** What a month brings when everything made is sold. Missing costs make it a maximum. */
+function profit(d, p) {
+  if (!p.units.length) return '';
+  const r = p.profit, most = r?.incomplete ? 'არაუმეტეს ' : '';
+  if (!r) return '<h2>მოგება თვეში</h2><p class="muted">გასაყიდი ფასი არ წერია. ჩაწერეთ ქვემოთ, საერთო დაშვებებში.</p>';
+  const sign = (v) => (v < 0 ? '−' : '') + gel(Math.abs(v));
+  return `<h2>მოგება თვეში</h2><b class="big${r.month < 0 ? ' err' : ''}">${most}${sign(r.month)}</b><small>თუ ყველა გაიყიდა. გადასახადების გარეშე.</small>${r.incomplete ? `<p class="tag bad">ჯერ არ ენდოთ: ${r.incomplete} ხარჯი უცნობია, ნამდვილი მოგება ნაკლები იქნება</p>` : ''}
+    ${r.margins.map((m) => `<small>${esc(nameOf(d, m.product))}: ფასი ${gel(m.sale)}, მასალის შემდეგ რჩება ${most}${sign(m.margin)}</small>`).join('')}
+    <p class="${r.breakeven === null ? 'err' : ''}">${r.breakeven === null ? 'ამ ფასით მასალის ხარჯიც არ იფარება.' : `თვის ხარჯის დასაფარად ${r.incomplete ? 'მინიმუმ ' : ''}<b>${r.breakeven}</b> ცალი უნდა გაიყიდოს თვეში.`}</p>`;
+}
+
 function scenario(d, s) {
   const p = d.plan[s.tier], row = (name, v, t) => `<dt>${name}</dt><dd>${t ? sum(v, t.incomplete) : gel(v)}</dd>`;
   // The known costs are a minimum, so what is left is a maximum.
@@ -20,6 +31,7 @@ function scenario(d, s) {
     <h2>გამოშვება თვეში</h2>${p.units.length ? p.units.map((u) => `<p class="unit"><b>${esc(nameOf(d, u.product))} × ${plain(u.units)}</b><small>ერთის სრული ხარჯი: <b>${sum(u.total, u.incomplete)}</b><br>
       მასალა: ${sum(u.material, u.gaps.material)} · CNC და სხვა: ${sum(u.extra, u.gaps.extra)} · ქირა და თვის ხარჯები: ${sum(u.overhead, u.gaps.overhead)}</small></p>`).join('') : '<p class="muted">გამოშვება ნულია.</p>'}
     ${p.rent_per_unit === null ? '' : `<small>აქედან ქირა ერთეულზე: ${gel(p.rent_per_unit)}</small>`}
+    ${profit(d, p)}
     <small>დადგმული სიმძლავრე: ${plain(p.power.kw)} kW${p.power.unknown ? `, ${p.power.unknown} აპარატის kW უცნობია` : ''}${p.power.load === null ? '' : `; ერთდროულად ${plain(p.power.load)} kW`}</small>
     ${S.me.owner ? `<details><summary>შეცვლა და დადასტურება</summary><form data-tier="${s.tier}">${input('budget', 'ბიუჯეტი, ₾', plain(s.budget_minor, 100), num)}<div class="grid">${input('rent_months', 'ქირა, თვე', plain(s.rent_months), num)}${input('stock_months', 'მასალის მარაგი, თვე', plain(s.stock_months), num)}
       ${d.products.map((x) => input('u_' + esc(x.id), esc(x.name) + ', თვეში', plain(s.units[x.id] ?? 0), num)).join('')}</div>${tick('confirmed', 'ამ გამოშვებას ვადასტურებ', s.confirmed)}<p class="err" role="alert"></p><button class="btn">შენახვა</button></form></details>` : ''}</div>`;
@@ -33,7 +45,8 @@ export async function viewPlan(live) {
     ${byHours ? '<p class="muted">თვის ხარჯები პროდუქტებზე თანაბრად იყოფა, რადგან სამუშაო საათები არ წერია. საათები BOM-ის ეკრანზე იწერება.</p>' : ''}
     <p class="muted">kW მხოლოდ ჯამია. კაბელს, ავტომატს და მიერთების სიმძლავრეს ელექტრიკოსი ითვლის.</p>
     <form class="card" id="set"><h2>საერთო დაშვებები</h2><fieldset${S.me.owner ? '' : ' disabled'}><div class="filters">${input('rent', 'ქირა თვეში, ₾', plain(set.rent_minor, 100), num)}${input('deposit_months', 'დეპოზიტი, თვე (გადასამოწმებელი)', plain(set.deposit_months), num)}
-      ${input('reserve', 'რეზერვი, %', plain(set.reserve_bp, 100), num)}${input('waste', 'დანაკარგი, %', plain(set.waste_bp, 100), num)}${input('load', 'ერთდროულობა, %', plain(set.load_pct), num)}</div>
+      ${input('reserve', 'რეზერვი, %', plain(set.reserve_bp, 100), num)}${input('waste', 'დანაკარგი, %', plain(set.waste_bp, 100), num)}${input('load', 'ერთდროულობა, %', plain(set.load_pct), num)}
+      ${d.products.map((p) => input('sale_' + esc(p.id), `${esc(p.name)}: გასაყიდი ფასი დღგ-ს გარეშე, ₾`, plain(set['sale_' + p.id], 100), num)).join('')}</div>
       <p class="err" role="alert"></p>${S.me.owner ? '<button class="btn">შენახვა</button>' : ''}</fieldset></form>`;
   const put = (f, path, body) => { f.onsubmit = (e) => { e.preventDefault(); saving($('button', f), $('.err', f), async () => { await api(path, { method: 'PUT', body: body(Object.fromEntries(new FormData(f))) }); toast('შენახულია'); await viewPlan(live); }); }; };
   put($('#set'), '/settings', (b) => b);
@@ -45,10 +58,10 @@ export async function viewPlan(live) {
 
 const B = { product: '', doubt: false, archived: false };
 const isOption = (v) => v.startsWith('ოფც');
-export async function viewBom(live) {
+export async function viewBom(live, id) {
   const d = await load();
   if (!live()) return;
-  const p = d.products.find((x) => x.id === B.product) || d.products[0];
+  const p = d.products.find((x) => x.id === (id || B.product)) || d.products[0];
   B.product = p.id;
   const all = d.bom.filter((l) => l.product === p.id), variants = [...new Set(all.map((l) => l.variant).filter(Boolean))];
   const on = (l) => !l.archived && (!l.variant || p.variants.includes(l.variant));
