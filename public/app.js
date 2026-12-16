@@ -2,12 +2,12 @@
 {
 const PHONE='+995 599 36 15 80', TEL='+995599361580', MAIL='info@tomatrailers.com';
 const T={
-en:{home:'Home',cargo:'Cargo trailers',campers:'Teardrop campers',about:'About us',partners:'Partners',contact:'Contact',sub:'Cargo trailers and teardrop campers',view:'View models',write:'Contact us',more:'Learn more',ptxt:'Text will be added',pimg:'Photo will be added',empty:'Models will be added soon.',details:'Ask about this model',phone:'Phone',email:'Email',name:'Name',msg:'Message',send:'Send',formnote:'',sent:'Thank you! Your message has been sent.',fail:'Sorry, the message could not be sent. Please call or email us.',rights:'All rights reserved',proto:'Prototype · not live yet',ourProducts:'Our products',partnersSub:'Dealers, partners and investors',contactSub:'Phone, messengers and email',follow:'Follow us',soon:'Link coming soon',admin:'Admin'},
-ka:{home:'მთავარი',cargo:'სატვირთო მისაბმელები',campers:'ტეარდროპ კემპერები',about:'ჩვენ შესახებ',partners:'პარტნიორები',contact:'კონტაქტი',sub:'სატვირთო მისაბმელები და ტეარდროპ კემპერები',view:'მოდელების ნახვა',write:'დაგვიკავშირდით',more:'დაწვრილებით',ptxt:'ტექსტი დაემატება',pimg:'ფოტო დაემატება',empty:'მოდელები მალე დაემატება.',details:'იკითხეთ ამ მოდელზე',phone:'ტელეფონი',email:'ელფოსტა',name:'სახელი',msg:'შეტყობინება',send:'გაგზავნა',formnote:'',sent:'გმადლობთ! შეტყობინება გაიგზავნა.',fail:'შეტყობინება ვერ გაიგზავნა. დაგვირეკეთ ან მოგვწერეთ ელფოსტაზე.',rights:'ყველა უფლება დაცულია',proto:'პროტოტიპი · ჯერ არ არის გაშვებული',ourProducts:'ჩვენი პროდუქცია',partnersSub:'დილერები, პარტნიორები და ინვესტორები',contactSub:'ტელეფონი, მესენჯერები და ელფოსტა',follow:'გამოგვყევით',soon:'ბმული მალე დაემატება',admin:'მართვა'},
-hy:{home:'Գլխավոր',cargo:'Բեռնային կցասայլեր',campers:'Teardrop քեմփերներ',about:'Մեր մասին',partners:'Գործընկերներ',contact:'Կապ',sub:'Բեռնային կցասայլեր և teardrop քեմփերներ',view:'Դիտել մոդելները',write:'Կապվեք մեզ հետ',more:'Ավելին',ptxt:'Տեքստը կավելացվի',pimg:'Լուսանկարը կավելացվի',empty:'Մոդելները շուտով կավելացվեն։',details:'Հարցնել այս մոդելի մասին',phone:'Հեռախոս',email:'Էլ. փոստ',name:'Անուն',msg:'Հաղորդագրություն',send:'Ուղարկել',formnote:'',sent:'Շնորհակալություն։ Հաղորդագրությունն ուղարկված է։',fail:'Հաղորդագրությունը չհաջողվեց ուղարկել։ Զանգահարեք կամ գրեք էլ. փոստով։',rights:'Բոլոր իրավունքները պաշտպանված են',proto:'Նախատիպ · դեռ գործարկված չէ',ourProducts:'Մեր արտադրանքը',partnersSub:'Դիլերներ, գործընկերներ և ներդրողներ',contactSub:'Հեռախոս, մեսենջերներ և էլ. փոստ',follow:'Հետևեք մեզ',soon:'Հղումը շուտով կավելացվի',admin:'Կառավարում'},
-az:{home:'Ana səhifə',cargo:'Yük qoşquları',campers:'Teardrop kemperlər',about:'Haqqımızda',partners:'Tərəfdaşlar',contact:'Əlaqə',sub:'Yük qoşquları və teardrop kemperlər',view:'Modellərə bax',write:'Bizimlə əlaqə',more:'Ətraflı',ptxt:'Mətn əlavə olunacaq',pimg:'Foto əlavə olunacaq',empty:'Modellər tezliklə əlavə olunacaq.',details:'Bu model haqqında soruşun',phone:'Telefon',email:'E-poçt',name:'Ad',msg:'Mesaj',send:'Göndər',formnote:'',sent:'Təşəkkür edirik! Mesajınız göndərildi.',fail:'Mesaj göndərilə bilmədi. Zəng edin və ya e-poçtla yazın.',rights:'Bütün hüquqlar qorunur',proto:'Prototip · hələ işə salınmayıb',ourProducts:'Məhsullarımız',partnersSub:'Dilerlər, tərəfdaşlar və investorlar',contactSub:'Telefon, messencerlər və e-poçt',follow:'Bizi izləyin',soon:'Keçid tezliklə əlavə olunacaq',admin:'İdarəetmə'},
-ru:{home:'Главная',cargo:'Грузовые прицепы',campers:'Кемперы Teardrop',about:'О нас',partners:'Партнёрам',contact:'Контакты',sub:'Грузовые прицепы и кемперы teardrop',view:'Смотреть модели',write:'Связаться с нами',more:'Подробнее',ptxt:'Текст будет добавлен',pimg:'Фото будет добавлено',empty:'Модели скоро появятся.',details:'Спросить об этой модели',phone:'Телефон',email:'Эл. почта',name:'Имя',msg:'Сообщение',send:'Отправить',formnote:'',sent:'Спасибо! Сообщение отправлено.',fail:'Не удалось отправить сообщение. Позвоните или напишите на почту.',rights:'Все права защищены',proto:'Прототип · ещё не запущен',ourProducts:'Наша продукция',partnersSub:'Дилеры, партнёры и инвесторы',contactSub:'Телефон, мессенджеры и почта',follow:'Мы в соцсетях',soon:'Ссылка скоро появится',admin:'Управление'},
-zh:{home:'首页',cargo:'货运拖车',campers:'水滴型露营车',about:'关于我们',partners:'合作伙伴',contact:'联系我们',sub:'货运拖车和水滴型露营车',view:'查看车型',write:'联系我们',more:'了解更多',ptxt:'文字待添加',pimg:'照片待添加',empty:'车型即将上线。',details:'咨询此车型',phone:'电话',email:'电子邮箱',name:'姓名',msg:'留言',send:'发送',formnote:'',sent:'谢谢！您的消息已发送。',fail:'消息发送失败，请致电或发送电子邮件。',rights:'版权所有',proto:'原型 · 尚未上线',ourProducts:'我们的产品',partnersSub:'经销商、合作伙伴和投资者',contactSub:'电话、即时通讯和电子邮箱',follow:'关注我们',soon:'链接即将添加',admin:'管理'}
+en:{signin:'Sign in',signout:'Sign out',r_app:'App',r_finance:'Finance',people:'People',pending:'Waiting for approval',blocked:'No access',signfail:'Sign-in failed. Try again.',home:'Home',cargo:'Cargo trailers',campers:'Teardrop campers',about:'About us',partners:'Partners',contact:'Contact',sub:'Cargo trailers and teardrop campers',view:'View models',write:'Contact us',more:'Learn more',ptxt:'Text will be added',pimg:'Photo will be added',empty:'Models will be added soon.',details:'Ask about this model',phone:'Phone',email:'Email',name:'Name',msg:'Message',send:'Send',formnote:'',sent:'Thank you! Your message has been sent.',fail:'Sorry, the message could not be sent. Please call or email us.',rights:'All rights reserved',proto:'Prototype · not live yet',ourProducts:'Our products',partnersSub:'Dealers, partners and investors',contactSub:'Phone, messengers and email',follow:'Follow us',soon:'Link coming soon',admin:'Admin'},
+ka:{signin:'შესვლა',signout:'გასვლა',r_app:'აპი',r_finance:'ფინანსები',people:'ადამიანები',pending:'ელოდება დადასტურებას',blocked:'წვდომა არ გაქვს',signfail:'შესვლა ვერ მოხერხდა. სცადე თავიდან.',home:'მთავარი',cargo:'სატვირთო მისაბმელები',campers:'ტეარდროპ კემპერები',about:'ჩვენ შესახებ',partners:'პარტნიორები',contact:'კონტაქტი',sub:'სატვირთო მისაბმელები და ტეარდროპ კემპერები',view:'მოდელების ნახვა',write:'დაგვიკავშირდით',more:'დაწვრილებით',ptxt:'ტექსტი დაემატება',pimg:'ფოტო დაემატება',empty:'მოდელები მალე დაემატება.',details:'იკითხეთ ამ მოდელზე',phone:'ტელეფონი',email:'ელფოსტა',name:'სახელი',msg:'შეტყობინება',send:'გაგზავნა',formnote:'',sent:'გმადლობთ! შეტყობინება გაიგზავნა.',fail:'შეტყობინება ვერ გაიგზავნა. დაგვირეკეთ ან მოგვწერეთ ელფოსტაზე.',rights:'ყველა უფლება დაცულია',proto:'პროტოტიპი · ჯერ არ არის გაშვებული',ourProducts:'ჩვენი პროდუქცია',partnersSub:'დილერები, პარტნიორები და ინვესტორები',contactSub:'ტელეფონი, მესენჯერები და ელფოსტა',follow:'გამოგვყევით',soon:'ბმული მალე დაემატება',admin:'მართვა'},
+hy:{signin:'Մուտք',signout:'Ելք',r_app:'Հավելված',r_finance:'Ֆինանսներ',people:'Մարդիկ',pending:'Սպասում է հաստատման',blocked:'Մուտք չունեք',signfail:'Մուտքը չհաջողվեց։ Փորձեք նորից։',home:'Գլխավոր',cargo:'Բեռնային կցասայլեր',campers:'Teardrop քեմփերներ',about:'Մեր մասին',partners:'Գործընկերներ',contact:'Կապ',sub:'Բեռնային կցասայլեր և teardrop քեմփերներ',view:'Դիտել մոդելները',write:'Կապվեք մեզ հետ',more:'Ավելին',ptxt:'Տեքստը կավելացվի',pimg:'Լուսանկարը կավելացվի',empty:'Մոդելները շուտով կավելացվեն։',details:'Հարցնել այս մոդելի մասին',phone:'Հեռախոս',email:'Էլ. փոստ',name:'Անուն',msg:'Հաղորդագրություն',send:'Ուղարկել',formnote:'',sent:'Շնորհակալություն։ Հաղորդագրությունն ուղարկված է։',fail:'Հաղորդագրությունը չհաջողվեց ուղարկել։ Զանգահարեք կամ գրեք էլ. փոստով։',rights:'Բոլոր իրավունքները պաշտպանված են',proto:'Նախատիպ · դեռ գործարկված չէ',ourProducts:'Մեր արտադրանքը',partnersSub:'Դիլերներ, գործընկերներ և ներդրողներ',contactSub:'Հեռախոս, մեսենջերներ և էլ. փոստ',follow:'Հետևեք մեզ',soon:'Հղումը շուտով կավելացվի',admin:'Կառավարում'},
+az:{signin:'Daxil ol',signout:'Çıxış',r_app:'Tətbiq',r_finance:'Maliyyə',people:'İstifadəçilər',pending:'Təsdiq gözlənilir',blocked:'Giriş icazəniz yoxdur',signfail:'Daxil olmaq alınmadı. Yenidən cəhd edin.',home:'Ana səhifə',cargo:'Yük qoşquları',campers:'Teardrop kemperlər',about:'Haqqımızda',partners:'Tərəfdaşlar',contact:'Əlaqə',sub:'Yük qoşquları və teardrop kemperlər',view:'Modellərə bax',write:'Bizimlə əlaqə',more:'Ətraflı',ptxt:'Mətn əlavə olunacaq',pimg:'Foto əlavə olunacaq',empty:'Modellər tezliklə əlavə olunacaq.',details:'Bu model haqqında soruşun',phone:'Telefon',email:'E-poçt',name:'Ad',msg:'Mesaj',send:'Göndər',formnote:'',sent:'Təşəkkür edirik! Mesajınız göndərildi.',fail:'Mesaj göndərilə bilmədi. Zəng edin və ya e-poçtla yazın.',rights:'Bütün hüquqlar qorunur',proto:'Prototip · hələ işə salınmayıb',ourProducts:'Məhsullarımız',partnersSub:'Dilerlər, tərəfdaşlar və investorlar',contactSub:'Telefon, messencerlər və e-poçt',follow:'Bizi izləyin',soon:'Keçid tezliklə əlavə olunacaq',admin:'İdarəetmə'},
+ru:{signin:'Войти',signout:'Выйти',r_app:'Приложение',r_finance:'Финансы',people:'Люди',pending:'Ожидает подтверждения',blocked:'Нет доступа',signfail:'Не удалось войти. Попробуйте ещё раз.',home:'Главная',cargo:'Грузовые прицепы',campers:'Кемперы Teardrop',about:'О нас',partners:'Партнёрам',contact:'Контакты',sub:'Грузовые прицепы и кемперы teardrop',view:'Смотреть модели',write:'Связаться с нами',more:'Подробнее',ptxt:'Текст будет добавлен',pimg:'Фото будет добавлено',empty:'Модели скоро появятся.',details:'Спросить об этой модели',phone:'Телефон',email:'Эл. почта',name:'Имя',msg:'Сообщение',send:'Отправить',formnote:'',sent:'Спасибо! Сообщение отправлено.',fail:'Не удалось отправить сообщение. Позвоните или напишите на почту.',rights:'Все права защищены',proto:'Прототип · ещё не запущен',ourProducts:'Наша продукция',partnersSub:'Дилеры, партнёры и инвесторы',contactSub:'Телефон, мессенджеры и почта',follow:'Мы в соцсетях',soon:'Ссылка скоро появится',admin:'Управление'},
+zh:{signin:'登录',signout:'退出',r_app:'应用',r_finance:'财务',people:'用户',pending:'等待批准',blocked:'无访问权限',signfail:'登录失败，请重试。',home:'首页',cargo:'货运拖车',campers:'水滴型露营车',about:'关于我们',partners:'合作伙伴',contact:'联系我们',sub:'货运拖车和水滴型露营车',view:'查看车型',write:'联系我们',more:'了解更多',ptxt:'文字待添加',pimg:'照片待添加',empty:'车型即将上线。',details:'咨询此车型',phone:'电话',email:'电子邮箱',name:'姓名',msg:'留言',send:'发送',formnote:'',sent:'谢谢！您的消息已发送。',fail:'消息发送失败，请致电或发送电子邮件。',rights:'版权所有',proto:'原型 · 尚未上线',ourProducts:'我们的产品',partnersSub:'经销商、合作伙伴和投资者',contactSub:'电话、即时通讯和电子邮箱',follow:'关注我们',soon:'链接即将添加',admin:'管理'}
 };
 const LANGS=['en','ka','hy','az','ru','zh'];
 const LNAME={en:'English',ka:'ქართული',hy:'Հայերեն',az:'Azərbaycanca',ru:'Русский',zh:'中文'};
@@ -28,7 +28,7 @@ zh:`<rect width="30" height="20" fill="#EE1C25"/><g fill="#FFFF00">${star(5,5,3)
 };
 let fid=0;const flag=l=>{const n=++fid;return `<svg class="flag" viewBox="0 0 30 20" aria-hidden="true">${FL[l].replace(/#fu\b/g,"#fu"+n).replace(/#fk\b/g,"#fk"+n).replace(/id="fu"/,`id="fu${n}"`).replace(/id="fk"/,`id="fk${n}"`)}</svg>`};
 const PAGES=['home','cargo','campers','about','partners','contact'];
-const P={home:'/',cargo:'/cargo-trailers',campers:'/teardrop-campers',about:'/about',partners:'/partners',contact:'/contact',admin:'/admin'};
+const P={home:'/',cargo:'/cargo-trailers',campers:'/teardrop-campers',about:'/about',partners:'/partners',contact:'/contact',admin:'/admin',people:'/people'};
 const store={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}}};
 let lang=store.get('toma-lang','en'); if(!T[lang])lang='en';
 let models=[];
@@ -107,7 +107,8 @@ contact:()=>`${pagehead(t('contact'),t('contactSub'))}<section class="band"><div
  <form class="f" id="cf"><div class="row"><label>${t('name')}<input id="cfName" required></label><label>${t('email')}<input id="cfMail" type="email" required></label><label>${t('phone')}<input id="cfPhone" type="tel"></label></div>
  <label>${t('msg')}<textarea id="cfMsg" rows="5" required maxlength="5000"></textarea></label><div class="hp" aria-hidden="true"><input id="cfWeb" tabindex="-1" autocomplete="off"></div>
  <div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap"><button class="btn" type="submit">${t('send')}</button></div><div id="cfOut"></div></form></div></section>`,
-admin:()=>adminView()
+admin:()=>adminView(),
+people:()=>peopleView()
 };
 
 /* ---------- api ---------- */
@@ -158,6 +159,57 @@ function grab(){
 const redraw=()=>{const e=document.getElementById('editor');if(e)e.innerHTML=editorView()};
 function shrink(file){return new Promise(res=>{const u=URL.createObjectURL(file);const im=new Image();im.onload=()=>{const s=Math.min(1,1800/Math.max(im.width,im.height));const cv=document.createElement('canvas');cv.width=Math.round(im.width*s);cv.height=Math.round(im.height*s);cv.getContext('2d').drawImage(im,0,0,cv.width,cv.height);URL.revokeObjectURL(u);cv.toBlob(b=>res(b),'image/jpeg',.85)};im.onerror=()=>res(null);im.src=u})}
 
+/* ---------- sign-in ---------- */
+// The menu only shows what the server says; every protected page checks again on its own.
+let auth={enabled:false,user:null};
+const Q={list:null,err:''};
+async function loadMe(){try{auth=await api('/api/me')}catch(e){auth={enabled:false,user:null}}}
+function acctView(){
+  const box=document.getElementById('acct'),u=auth.user;
+  if(!auth.enabled){box.innerHTML='';return}
+  if(!u){box.innerHTML=`<a class="btn sm" href="/auth/start" target="_self">${t('signin')}</a>`;return}
+  const face=u.picture?`<img src="${esc(u.picture)}" alt="" referrerpolicy="no-referrer">`:`<i>${esc(u.name.slice(0,1).toUpperCase())}</i>`;
+  const items=u.links.map(l=>`<a href="${esc(l.url)}">${t('r_'+l.id)}</a>`).join('')
+    +(u.owner?`<a href="${P.people}">${t('people')}${u.waiting?` <b class="n">${u.waiting}</b>`:''}</a>`:'')
+    +(u.status==='approved'?'':`<p>${t(u.status)}</p>`);
+  box.innerHTML=`<button id="acctBtn" type="button" aria-haspopup="true" aria-expanded="false" aria-label="${esc(u.name)}">${face}${u.waiting?'<b class="dot"></b>':''}</button>
+  <div id="acctMenu" hidden><small>${esc(u.email)}</small>${items}<button type="button" id="signout">${t('signout')}</button></div>`;
+}
+document.getElementById('acct').addEventListener('click',async e=>{
+  e.stopPropagation();
+  const b=e.target.closest('button,a');if(!b)return;
+  const m=document.getElementById('acctMenu');
+  if(b.id==='acctBtn'){lmSet(false);m.hidden=!m.hidden;b.setAttribute('aria-expanded',!m.hidden)}
+  else if(b.id==='signout'){await api('/api/logout',{method:'POST'}).catch(()=>{});auth={...auth,user:null};Q.list=null;render()}
+  else if(b.getAttribute('href')===P.people){e.preventDefault();Q.list=null;go(P.people)}
+});
+document.addEventListener('click',()=>{const m=document.getElementById('acctMenu');if(m)m.hidden=true});
+
+/* ---------- owner panel (Georgian only) ---------- */
+const ST={pending:'ელოდება',approved:'დადასტურებული',blocked:'დაბლოკილი'};
+const RN={app:'აპი',finance:'ფინანსები'};
+async function peopleLoad(){try{Q.list=await api('/api/people');Q.err=''}catch(e){Q.list={people:[],resources:[]};Q.err=e.message}}
+function peopleView(){
+  const wrap=x=>`${pagehead('ადამიანები','ვის რაზე აქვს წვდომა')}<section class="band"><div class="wrap">${x}</div></section>`;
+  if(!auth.user||!auth.user.owner)return wrap('<div class="empty">ეს გვერდი მხოლოდ მფლობელისთვისაა.</div>');
+  if(!Q.list){peopleLoad().then(render);return wrap('იტვირთება…')}
+  if(Q.err)return wrap(`<div class="empty">${esc(Q.err)}</div>`);
+  return wrap(`<div class="ppl">${Q.list.people.map(p=>`<div class="mi" data-id="${esc(p.id)}"><b>${esc(p.name)}</b> <small>· ${esc(p.email)}</small>${p.owner?'<p>მფლობელი · ყველაფერზე აქვს წვდომა</p>':`
+    <div class="ctl"><select aria-label="სტატუსი">${Object.keys(ST).map(k=>`<option value="${k}"${p.status===k?' selected':''}>${ST[k]}</option>`).join('')}</select>
+    ${Q.list.resources.map(r=>`<label><input type="checkbox" value="${esc(r)}"${p.grants.includes(r)?' checked':''}> ${RN[r]||esc(r)}</label>`).join('')}
+    <button type="button" class="btn sm" data-save="${esc(p.id)}">შენახვა</button><span role="status"></span></div>`}</div>`).join('')}</div>`);
+}
+app.addEventListener('click',async e=>{
+  const b=e.target.closest('button[data-save]');if(!b)return;
+  const row=b.closest('[data-id]'),sel=row.querySelector('select'),grants=[...row.querySelectorAll('input:checked')].map(i=>i.value),out=row.querySelector('[role=status]');
+  // Ticking a box for somebody still waiting approves them.
+  if(sel.value==='pending'&&grants.length)sel.value='approved';
+  b.disabled=true;
+  try{await api('/api/people/'+encodeURIComponent(b.dataset.save),{method:'PUT',body:JSON.stringify({status:sel.value,grants})});out.textContent='შენახულია';await loadMe();acctView()}
+  catch(err){out.textContent='ვერ შეინახა: '+err.message}
+  b.disabled=false;
+});
+
 /* ---------- render & routing ---------- */
 const pageOf=()=>{const path=location.pathname.replace(/\/+$/,'')||'/';return Object.keys(P).find(k=>P[k]===path)||'home'};
 function render(){
@@ -169,6 +221,7 @@ function render(){
   document.getElementById('nav').innerHTML=PAGES.map(k=>`<a href="${P[k]}" class="${k===p?'on':''}">${t(k)}</a>`).join('');
   document.getElementById('fRights').textContent='© '+new Date().getFullYear()+' · '+t('rights');
   document.getElementById('fLinks').innerHTML=`${socialRow()}<a href="mailto:${MAIL}">${MAIL}</a>`;
+  acctView();
   app.innerHTML=V[p]();
 }
 const go=href=>{history.pushState(null,'',href);render();scrollTo(0,0)};
@@ -210,5 +263,7 @@ app.addEventListener('change',async e=>{
   for(const f of e.target.files){const blob=await shrink(f);if(!blob)continue;try{const d=await api('/api/admin/upload',{method:'POST',body:blob,headers:{'content-type':'image/jpeg'}});edit.img.push(d.url)}catch(err){}}
   busy=false;redraw();
 });
-loadModels().then(render);render();
+loadModels().then(render);loadMe().then(render);
+if(new URLSearchParams(location.search).get('signin')==='failed'){history.replaceState(null,'',location.pathname);alert(t('signfail'))}
+render();
 }

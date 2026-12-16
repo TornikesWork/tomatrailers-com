@@ -69,3 +69,16 @@ npm install
 npm test
 ```
 `.dev.vars`-ში ლოკალურად: `ADMIN_PASSWORD`, `FIN_SETUP_TOKEN`, `GEMINI_API_KEY` და `FINANCE_HOST=` (ცარიელი: ლოკალურად აპი `http://127.0.0.1:8787/finance/`-ზე გაიხსნება). ლოკალური ბაზა: `npx wrangler d1 migrations apply tomatrailers-com-db --local`.
+
+## შესვლა და ნებართვები
+
+Google-ით შესვლა და მფლობელის პანელი (`/people`). ერთი სია: ვის რაზე აქვს წვდომა (`src/site/access.js`). ახალი დახურული რამის დასამატებლად ჩაწერეთ ის `RESOURCES`-ში (და სახელი `public/app.js`-ში: `r_<id>` და `RN`). აპი ნებართვას service binding-ით ეკითხება (`Access.check`).
+
+ჩართვა (მფლობელი, ტერმინალში; მნიშვნელობას ბრძანება თვითონ იკითხავს):
+
+1. Google Cloud → Clients → Authorized redirect URIs: `https://tomatrailers.com/auth/callback`
+2. `npx wrangler d1 migrations apply tomatrailers-com-db --remote`
+3. `npm run deploy`
+4. `npx wrangler secret put OWNER_EMAIL`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_CLIENT_ID`
+
+სანამ სამივე საიდუმლო არ ჩაიწერება, ღილაკი „შესვლა“ არ ჩანს. კონფიდენციალურობის გვერდი: `/privacy`.

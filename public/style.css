@@ -112,3 +112,20 @@ footer .links{display:flex;gap:18px;flex-wrap:wrap;align-items:center}
 .mi small{color:var(--mute)}
 .mi p{margin:8px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}
 .hp{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
+
+#acctBtn{position:relative;width:44px;height:44px;padding:0;border:1px solid var(--line);border-radius:999px;background:var(--panel);color:var(--ink);font:inherit;font-weight:800;cursor:pointer}
+#acctBtn img,#acctBtn i{width:100%;height:100%;border-radius:999px;display:grid;place-items:center;font-style:normal}
+#acctBtn .dot{position:absolute;top:0;right:0;width:11px;height:11px;border-radius:99px;background:var(--acc)}
+#acctMenu{position:absolute;right:0;top:calc(100% + 8px);background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:6px;box-shadow:0 16px 40px #0003;min-width:230px;z-index:9;display:grid;gap:2px}
+#acctMenu[hidden]{display:none}
+#acctMenu small{padding:6px 12px;color:var(--mute);overflow-wrap:anywhere}
+#acctMenu p{margin:0;padding:6px 12px;font-size:14px;font-weight:600}
+#acctMenu a,#acctMenu button{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 12px;border:0;border-radius:10px;background:transparent;color:var(--ink);font:inherit;font-size:15px;font-weight:600;text-decoration:none;cursor:pointer;text-align:start}
+#acctMenu a:hover,#acctMenu button:hover{background:var(--ph)}
+#acctMenu .n{background:var(--acc);color:#fff;border-radius:99px;padding:0 8px;font-size:12px}
+.ppl{display:grid;gap:12px}
+.ppl .mi{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px;overflow-wrap:anywhere}
+.ppl .ctl{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-top:12px}
+.ppl .ctl select{width:auto}
+.ppl .ctl label{display:flex;gap:8px;align-items:center;min-height:44px;font-weight:600}
+.ppl .ctl input{width:20px;height:20px;min-height:0;accent-color:var(--acc)}
