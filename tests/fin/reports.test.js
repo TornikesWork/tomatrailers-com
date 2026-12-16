@@ -109,3 +109,16 @@ describe('statements', () => {
     expect(b.assets_total).toBe(b.liabilities_total + b.equity_total);
   });
 });
+
+describe('vat report', () => {
+  it('output minus input VAT within the period only', async () => {
+    const c = await setupOwner();
+    await post(c, '2026-12-02', 'sale vat', [{ account_id: 'acc-1210', side: 'debit', amount: 118, currency: 'GEL' }, { account_id: 'acc-6110', side: 'credit', amount: 100, currency: 'GEL' }, { account_id: 'acc-3410', side: 'credit', amount: 18, currency: 'GEL' }]);
+    await post(c, '2026-12-03', 'buy vat', [{ account_id: 'acc-7310', side: 'debit', amount: 50, currency: 'GEL' }, { account_id: 'acc-1810', side: 'debit', amount: 9, currency: 'GEL' }, { account_id: 'acc-1210', side: 'credit', amount: 59, currency: 'GEL' }]);
+    await post(c, '2026-11-03', 'old', [{ account_id: 'acc-1210', side: 'debit', amount: 118, currency: 'GEL' }, { account_id: 'acc-6110', side: 'credit', amount: 100, currency: 'GEL' }, { account_id: 'acc-3410', side: 'credit', amount: 18, currency: 'GEL' }]);
+    const r = await call('/api/fin/reports/vat?from=2026-12-01&to=2026-12-31', { cookie: c });
+    expect(r.status).toBe(200);
+    expect(r.data).toMatchObject({ output_vat: 1800, input_vat: 900, payable: 900 });
+    expect((await call('/api/fin/reports/vat?from=2026-12-31&to=2026-12-01', { cookie: c })).status).toBe(400);
+  });
+});

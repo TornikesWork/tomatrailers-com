@@ -939,7 +939,8 @@ async function viewReports() {
   const t = today();
   const q = new URLSearchParams(location.hash.split('?')[1] || '');
   const from = q.get('from') || t.slice(0, 4) + '-01-01', to = q.get('to') || t;
-  const d = await api('/reports/statements?' + new URLSearchParams({ from, to }));
+  const qs = new URLSearchParams({ from, to });
+  const [d, vat] = await Promise.all([api('/reports/statements?' + qs), api('/reports/vat?' + qs)]);
   if (!live()) return;
   const rows = (list) => list.map((x) => `<tr><td>${esc(x.code)} ${esc(x.name)}</td><td class="num">${money(x.amount)}</td></tr>`).join('') || '<tr><td class="muted" colspan="2">—</td></tr>';
   const tot = (label, v, cls = '') => `<tr><th>${label}</th><th class="num ${cls}">${money(v)}</th></tr>`;
@@ -964,7 +965,12 @@ async function viewReports() {
         <tr><th colspan="2">კაპიტალი</th></tr>${rows(bs.equity)}<tr><td>გაუნაწილებელი მოგება</td><td class="num">${money(bs.retained)}</td></tr>${tot('კაპიტალი სულ', bs.equity_total)}
         ${tot('ვალდებულებები + კაპიტალი', bs.liabilities_total + bs.equity_total)}</table>
         ${diff ? `<p class="err">ბალანსი არ ემთხვევა: ${money(diff)} ₾</p>` : '<p class="small pos">✓ ბალანსი ემთხვევა</p>'}</div>
-    </div>`;
+    </div>
+    <div class="card"><h2 style="margin-top:0">დღგ პერიოდში</h2><table>
+      <tr><td>გადასახდელი დღგ (გაყიდვები)</td><td class="num">${money(vat.output_vat)}</td></tr>
+      <tr><td>ჩასათვლელი დღგ (შესყიდვები)</td><td class="num">${money(vat.input_vat)}</td></tr>
+      <tr><th>${vat.payable >= 0 ? 'ბიუჯეტში გადასახდელი' : 'ჩასათვლელი სხვაობა'}</th><th class="num">${money(Math.abs(vat.payable))}</th></tr></table>
+      <p class="small muted">გამოითვლება ჩანაწერებიდან (ანგარიშები 3410 და 1810). დეკლარაცია rs.ge-ზე ბუღალტერმა გადაამოწმოს.</p></div>`;
   $('#pf').onsubmit = (e) => { e.preventDefault(); const f = e.target; if (f.from.value > f.to.value) return alert('„დან“ თარიღი „მდე“-ზე გვიან არის.'); location.hash = `#/reports?from=${f.from.value}&to=${f.to.value}`; };
   $('#pr').onclick = () => print();
 }

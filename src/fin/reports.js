@@ -175,8 +175,22 @@ async function statements({ req, env }) {
   });
 }
 
+// VAT position for a period: output VAT (3410) minus input VAT (1810), from the ledger.
+async function vatReport({ req, env }) {
+  const r = range(req);
+  if (!r) return bad('მიუთითეთ სწორი პერიოდი (from ≤ to)');
+  const row = await env.DB.prepare(
+    `SELECT COALESCE(SUM(CASE WHEN a.code = '3410' THEN l.credit_gel - l.debit_gel END), 0) AS output_vat,
+            COALESCE(SUM(CASE WHEN a.code = '1810' THEN l.debit_gel - l.credit_gel END), 0) AS input_vat
+     FROM fin_lines l JOIN fin_entries e ON e.id = l.entry_id JOIN fin_accounts a ON a.id = l.account_id
+     WHERE e.date >= ? AND e.date <= ? AND a.code IN ('3410','1810')`
+  ).bind(r.from, r.to).first();
+  return json({ ...r, output_vat: row.output_vat, input_vat: row.input_vat, payable: row.output_vat - row.input_vat });
+}
+
 const OA = ['owner', 'accountant'];
 export const routes = [
+  { method: 'GET', path: '/reports/vat', roles: OA, handler: vatReport },
   { method: 'GET', path: '/reports/summary', roles: OA, handler: summary },
   { method: 'GET', path: '/reports/todo', roles: OA, handler: todo },
   { method: 'GET', path: '/reports/statements', roles: OA, handler: statements },
