@@ -1,6 +1,7 @@
 import { EmailMessage } from 'cloudflare:email';
 import { handleFinance } from './fin/router.js';
 import { handleScheduled } from './fin/scheduled.js';
+import { handleEmail, telegramWebhook } from './fin/intake.js';
 
 const LANGS = ['en', 'ka', 'hy', 'az', 'ru', 'zh'];
 const CATS = ['cargo', 'camper'];
@@ -119,6 +120,8 @@ async function financeHost(req, env, ctx, url) {
     return handleFinance(req, env, ctx);
   }
   if (p.startsWith('/api/') || p.startsWith('/img/')) return bad('Not found', 404);
+  // Android share before the service worker is installed: just open the inbox.
+  if (p === '/share-target' && req.method === 'POST') return Response.redirect(`https://${url.host}/#/inbox`, 303);
   const assetUrl = new URL(url);
   assetUrl.pathname = p === '/' ? '/finance/' : '/finance' + p;
   const res = await env.ASSETS.fetch(new Request(assetUrl, req));
@@ -142,6 +145,9 @@ export default {
       if (p === '/finance' || p.startsWith('/finance/')) return Response.redirect(`https://${FH}/`, 301);
       if (p.startsWith('/api/fin/')) return bad('Not found', 404);
     }
+
+    // Telegram calls this on the public host: the finance host sits behind Cloudflare Access.
+    if (p === '/hooks/telegram' && method === 'POST') return telegramWebhook(req, env, ctx);
 
     if (p.startsWith('/img/')) {
       const obj = await env.IMAGES.get(p.slice(5), { type: 'stream', cacheTtl: 86400 });
@@ -245,6 +251,9 @@ export default {
       }
     }
     return bad('Not found', 404);
+  },
+  async email(message, env, ctx) {
+    await handleEmail(message, env, ctx);
   },
   async scheduled(event, env, ctx) {
     await handleScheduled(event, env, ctx);

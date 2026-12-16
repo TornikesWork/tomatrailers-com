@@ -41,7 +41,7 @@ async function accounts(force) {
 
 /* ---------- nav & router ---------- */
 function nav(route) {
-  const items = isOA() ? [['home', 'მთავარი'], ['inbox', 'შემოსულები'], ['sales', 'გაყიდვები'], ['rentals', 'ქირა'], ['purchases', 'შესყიდვები'], ['entries', 'ჩანაწერები'], ['more', 'მეტი']] : [['inbox', 'შემოსულები']];
+  const items = isOA() ? [['home', 'მთავარი'], ['inbox', 'შემოსულები'], ['sales', 'გაყიდვები'], ['rentals', 'ქირა'], ['purchases', 'შესყიდვები'], ['entries', 'ჩანაწერები'], ['more', 'მეტი']] : [['inbox', 'შემოსულები'], ['more', 'მეტი']];
   $('#nav').innerHTML = S.me
     ? items.map(([k, t]) => `<a href="#/${k}" class="${route === k ? 'on' : ''}">${t}</a>`).join('') + `<button id="logout" title="${esc(S.me.email)}">გასვლა</button>`
     : '';
@@ -68,7 +68,7 @@ async function route() {
     purchases: viewPurchases, purchase: () => viewPurchase(arg), sales: viewSales, sale: () => viewSale(arg), rentals: () => viewRentals(arg), booking: () => viewBooking(arg), products: viewProducts, parties: viewParties, more: viewMore, accounts: viewAccounts, users: viewUsers,
   };
   const v = views[r];
-  if (!v || (!isOA() && r !== 'inbox' && r !== 'doc') || (r === 'users' && S.me.role !== 'owner')) { location.hash = isOA() ? '#/' : '#/inbox'; return; }
+  if (!v || (!isOA() && !['inbox', 'doc', 'more'].includes(r)) || (r === 'users' && S.me.role !== 'owner')) { location.hash = isOA() ? '#/' : '#/inbox'; return; }
   try { await v(); } catch (e) { if (seq === route.seq) app.innerHTML = `<p class="err">${esc(e.message)}</p>`; }
 }
 window.addEventListener('hashchange', route);
@@ -162,7 +162,26 @@ async function viewInbox() {
   drop.ondrop = (e) => { e.preventDefault(); drop.classList.remove('over'); uploadFiles([...e.dataTransfer.files], $('#noai').checked); };
   $('#flt').onchange = loadList;
   await loadList();
+  await takeShared();
 }
+
+// Files shared from another Android app wait in the service worker's cache until the inbox opens.
+async function takeShared() {
+  if (!('caches' in window)) return;
+  const cache = await caches.open('toma-share');
+  const keys = await cache.keys();
+  if (!keys.length) return;
+  const files = [];
+  for (const k of keys) {
+    const r = await cache.match(k);
+    const blob = await r.blob();
+    files.push(new File([blob], decodeURIComponent(r.headers.get('x-filename') || 'shared'), { type: blob.type }));
+    await cache.delete(k);
+  }
+  toast(`გაზიარებული ფაილები: ${files.length}`);
+  uploadFiles(files, false);
+}
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 
 /* ---------- document ---------- */
 function preview(d) {
@@ -850,6 +869,12 @@ async function viewBooking(arg) {
 /* ---------- more / settings ---------- */
 async function viewMore() {
   const live = liveCheck();
+  if (!isOA()) {
+    app.innerHTML = '<h1>მეტი</h1><h2>ქვითრების მიღება</h2><div id="intake"></div>';
+    $('#intake').innerHTML = await intakeHtml(false);
+    if (live()) bindIntake(false);
+    return;
+  }
   const { settings } = await api('/settings');
   if (!live()) return;
   const owner = S.me.role === 'owner';
@@ -863,11 +888,47 @@ async function viewMore() {
     <h2>დღგ</h2><form class="card" id="vf">
       <p class="small muted">დღგ-ის გადამხდელად რეგისტრაციის თარიღი. ამ თარიღიდან იმპორტზე გადახდილი დღგ ჩასათვლელად (1810) აღირიცხება და თვითღირებულებაში აღარ შედის. ცარიელი = ჯერ არ ხართ რეგისტრირებული. ჩათვლის წესები გადაამოწმეთ rs.ge-ზე ან ბუღალტერთან.</p>
       <div class="row"><div><label>რეგისტრაციის თარიღი</label><input type="date" name="date" value="${esc(settings.vat_from || '')}" ${owner ? '' : 'disabled'}></div>
-      ${owner ? '<button class="btn">შენახვა</button>' : ''}</div></form>`;
+      ${owner ? '<button class="btn">შენახვა</button>' : ''}</div></form>
+    <h2>ქვითრების მიღება</h2><div id="intake"></div>`;
+  $('#intake').innerHTML = await intakeHtml(owner);
+  bindIntake(owner);
   const vf = $('#vf');
   if (owner) vf.onsubmit = async (e) => {
     e.preventDefault();
     try { await api('/settings/vat_from', { method: 'PUT', body: { date: vf.date.value } }); toast('შენახულია'); } catch (er) { alert(er.message); }
+  };
+}
+
+
+async function intakeHtml(owner) {
+  const [st, ik] = await Promise.all([api('/telegram/status'), owner ? api('/intake') : null]);
+  return `<div class="card">
+    <b>Telegram</b>
+    <p class="small muted">ბოტს გაუგზავნეთ ქვითრის ფოტო ან PDF და შემოსულებში ჩავარდება.</p>
+    ${!st.configured ? '<p class="small">ბოტი ჯერ არ არის დაყენებული (მფლობელმა Cloudflare-ში უნდა დაამატოს TELEGRAM_BOT_TOKEN და TELEGRAM_WEBHOOK_SECRET, მერე აქ „ბოტის გააქტიურება“).</p>' : ''}
+    ${st.linked ? '<p>✅ თქვენი Telegram დაკავშირებულია. <button class="btn ghost small" id="tgun">გათიშვა</button></p>' : `<button class="btn ghost" id="tgcode" ${st.configured ? '' : 'disabled'}>დაკავშირების კოდი</button><p id="tgout" class="small"></p>`}
+    ${owner ? `<p><button class="btn ghost small" id="tgsetup">ბოტის გააქტიურება (webhook)</button> <span id="tgs" class="small muted"></span></p>` : ''}
+  </div>
+  ${owner ? `<form class="card" id="ef" style="margin-top:10px"><b>ელფოსტა</b>
+    <p class="small muted">Cloudflare-ში Email Routing-ით მისამართი (მაგ. docs@tomatrailers.com) გადაამისამართეთ ამ Worker-ზე. მიიღება მხოლოდ ქვემოთ ჩამოთვლილი გამგზავნებისგან; მიმაგრებული ფოტო/PDF შემოსულებში ჩავარდება.</p>
+    <label>დაშვებული გამგზავნები (მძიმით)</label><input name="senders" value="${esc(ik.email_senders)}" placeholder="me@gmail.com, supplier@factory.cn">
+    <p class="err" id="ee"></p><button class="btn">შენახვა</button></form>` : ''}`;
+}
+function bindIntake(owner) {
+  const code = $('#tgcode');
+  if (code) code.onclick = async () => {
+    try { const r = await api('/telegram/code', { method: 'POST' }); $('#tgout').innerHTML = `ბოტს გაუგზავნეთ: <b style="font-size:18px">${esc(r.code)}</b> (მოქმედებს ${r.expires_in_min} წთ)`; } catch (e) { $('#tgout').textContent = e.message; }
+  };
+  const un = $('#tgun');
+  if (un) un.onclick = async () => { await api('/telegram/unlink', { method: 'POST' }); viewMore(); };
+  const su = $('#tgsetup');
+  if (su) su.onclick = async () => {
+    try { const r = await api('/telegram/setup', { method: 'POST' }); $('#tgs').textContent = '✅ ' + (r.bot ? '@' + r.bot : 'მზადაა'); } catch (e) { $('#tgs').textContent = e.message; }
+  };
+  const ef = $('#ef');
+  if (ef) ef.onsubmit = async (e) => {
+    e.preventDefault();
+    try { const r = await api('/intake/email-senders', { method: 'PUT', body: { email_senders: ef.senders.value } }); ef.senders.value = r.email_senders; toast('შენახულია'); } catch (er) { $('#ee').textContent = er.message; }
   };
 }
 
