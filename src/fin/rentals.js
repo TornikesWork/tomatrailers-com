@@ -57,7 +57,7 @@ const NO_OVERLAP = `NOT EXISTS (SELECT 1 FROM fin_bookings o WHERE o.unit_id = ?
 export function bookingCalc(b, payments) {
   const sum = (k) => payments.filter((p) => p.kind === k).reduce((s, p) => s + p.amount_minor, 0);
   const rent_paid = sum('rent'), deposit_in = sum('deposit'), deposit_out = sum('deposit_return');
-  return { days: days(b.start_date, b.end_date), rent_paid, rent_due: b.price_minor - rent_paid, deposit_held: deposit_in - deposit_out };
+  return { days: days(b.start_date, b.end_date), rent_paid, rent_due: b.status === 'cancelled' ? 0 : b.price_minor - rent_paid, deposit_held: deposit_in - deposit_out };
 }
 
 async function fields(db, b, base) {

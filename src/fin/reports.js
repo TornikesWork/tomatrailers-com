@@ -238,7 +238,7 @@ async function salesCsv({ req, env }) {
   ).bind(r.from, r.to).all();
   return csv(`sales_${r.from}_${r.to}.csv`,
     ['ნომერი', 'თარიღი', 'კლიენტი', 'საიდენტიფიკაციო კოდი', 'დასახელება', 'სერიული / VIN', 'სტატუსი', 'ვალუტა', 'ფასი', 'გადახდილი', 'დარჩა', 'თვითღირებულება ₾'],
-    results.map((x) => [x.number, x.date, x.customer, x.tax_id, x.title, x.serial, SALE_KA[x.status], x.currency, formatMinor(x.price_minor), formatMinor(x.paid_minor), formatMinor(x.price_minor - x.paid_minor), formatMinor(x.cost_gel)]));
+    results.map((x) => [x.number, x.date, x.customer, x.tax_id, x.title, x.serial, SALE_KA[x.status], x.currency, formatMinor(x.price_minor), formatMinor(x.paid_minor), formatMinor(['reserved', 'delivered'].includes(x.status) ? x.price_minor - x.paid_minor : 0), formatMinor(x.cost_gel)]));
 }
 
 // VAT position for a period: output VAT (3410) minus input VAT (1810), from the ledger.

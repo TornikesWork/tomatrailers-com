@@ -67,7 +67,7 @@ export function saleCalc(s, payments, from) {
   const paid_gel = payments.reduce((t, p) => t + toGelMinor(p.amount_minor, p.rate_micro), 0);
   const paid_minor = payments.filter((p) => p.currency === s.currency).reduce((t, p) => t + p.amount_minor, 0);
   const { net, vat } = splitVat(price_gel, s.delivered_on || s.date, from);
-  return { price_gel, net_gel: net, vat_gel: vat, paid_gel, paid_minor, balance_minor: s.price_minor - paid_minor, profit_gel: net - s.cost_gel };
+  return { price_gel, net_gel: net, vat_gel: vat, paid_gel, paid_minor, balance_minor: s.status === 'cancelled' ? 0 : s.price_minor - paid_minor, profit_gel: net - s.cost_gel };
 }
 
 const CHANGED = 'გაყიდვა ამასობაში შეიცვალა. განაახლეთ გვერდი და სცადეთ თავიდან.';

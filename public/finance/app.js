@@ -861,7 +861,7 @@ async function viewSale(id) {
     </form>
     ${c ? `<div class="tiles" style="margin-top:16px">
       <div class="card tile"><div class="small muted">ფასი</div><div class="big">${money(s.price_minor)} ${esc(s.currency)}</div>${c.vat_gel ? `<div class="small muted">დღგ-ს გარეშე ${money(c.net_gel)} ₾ · დღგ ${money(c.vat_gel)} ₾</div>` : ''}</div>
-      <div class="card tile"><div class="small muted">გადახდილი</div><div class="big">${money(c.paid_minor)} ${esc(s.currency)}</div><div class="small ${c.balance_minor > 0 ? 'neg' : 'pos'}">დარჩა ${money(c.balance_minor)} ${esc(s.currency)}</div></div>
+      <div class="card tile"><div class="small muted">გადახდილი</div><div class="big">${money(c.paid_minor)} ${esc(s.currency)}</div>${closed ? '' : `<div class="small ${c.balance_minor > 0 ? 'neg' : 'pos'}">დარჩა ${money(c.balance_minor)} ${esc(s.currency)}</div>`}</div>
       <div class="card tile"><div class="small muted">მოგება</div><div class="big ${c.profit_gel < 0 ? 'neg' : 'pos'}">${money(c.profit_gel)} ₾</div><div class="small muted">${c.net_gel ? Math.round((c.profit_gel / c.net_gel) * 100) + '% მარჟა' : ''}</div></div>
     </div>
     <h2>გადახდები</h2><div class="card scroll"><table class="cards"><tr><th>თარიღი</th><th>სად შემოვიდა</th><th class="num">თანხა</th><th>შენიშვნა</th></tr>
@@ -1019,7 +1019,7 @@ async function viewBooking(arg) {
       <label>შენიშვნა</label><input name="note" value="${esc(k.note)}" maxlength="1000">
       <p class="err" id="be">${active.length ? '' : 'ჯერ დაამატეთ ერთეული „ქირის“ გვერდზე.'}</p><button class="btn acc">შენახვა</button></form>
     ${c ? `<div class="tiles" style="margin-top:16px">
-      <div class="card tile"><div class="small muted">ქირა · ${c.days} დღე</div><div class="big">${money(k.price_minor)} ₾</div><div class="small ${c.rent_due > 0 ? 'neg' : 'pos'}">დარჩა ${money(c.rent_due)} ₾</div></div>
+      <div class="card tile"><div class="small muted">ქირა · ${c.days} დღე</div><div class="big">${money(k.price_minor)} ₾</div>${k.status === 'cancelled' ? '' : `<div class="small ${c.rent_due > 0 ? 'neg' : 'pos'}">დარჩა ${money(c.rent_due)} ₾</div>`}</div>
       <div class="card tile"><div class="small muted">გირაო ინახება</div><div class="big">${money(c.deposit_held)} ₾</div><div class="small muted">მოთხოვნილი ${money(k.deposit_minor)} ₾</div></div></div>
     <h2>გადახდები</h2><div class="card scroll"><table class="cards"><tr><th>თარიღი</th><th>ტიპი</th><th>ანგარიში</th><th class="num">₾</th></tr>
       ${d.payments.map((p) => `<tr><td>${esc(p.date)}</td><td>${{ rent: 'ქირა', deposit: 'გირაო', deposit_return: 'გირაოს დაბრუნება' }[p.kind]}</td><td>${esc(p.code)} ${esc(p.account_name)}</td><td class="num">${money(p.amount_minor)}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">ჯერ არ არის.</td></tr>'}</table></div>
