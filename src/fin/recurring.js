@@ -31,7 +31,8 @@ async function list({ env }) {
      JOIN fin_accounts e ON e.id = r.expense_account_id JOIN fin_accounts p ON p.id = r.pay_account_id ORDER BY r.active DESC, r.day`
   ).all();
   const period = day.slice(0, 7);
-  return json({ period, items: results.map((r) => ({ ...r, due: !!r.active && (r.last_period || '') < period })) });
+  const done = new Set((await env.DB.prepare('SELECT recurring_id FROM fin_recurring_posts WHERE period = ?').bind(period).all()).results.map((x) => x.recurring_id));
+  return json({ period, items: results.map((r) => ({ ...r, due: !!r.active && !done.has(r.id) })) });
 }
 async function create({ req, env, user }) {
   const b = await readJson(req);
@@ -63,18 +64,22 @@ async function post({ req, env, user, params }) {
   const db = env.DB;
   const r = await db.prepare('SELECT * FROM fin_recurring WHERE id = ?').bind(params.id).first();
   if (!r) return bad('Not found', 404);
+  if (!r.active) return bad('არააქტიურია', 409);
   const date = b.date || tbsToday();
-  const period = date.slice(0, 7);
-  if ((r.last_period || '') >= period) return bad('ამ თვის ხარჯი უკვე გატარებულია', 409);
-  const amount = b.amount !== undefined ? parseAmount(String(b.amount)) : r.amount_minor;
+  const period = String(date).slice(0, 7);
+  if (period > tbsToday().slice(0, 7)) return bad('მომავალი თვის ხარჯს წინასწარ ვერ გაატარებთ');
+  if (await db.prepare('SELECT 1 FROM fin_recurring_posts WHERE recurring_id = ? AND period = ?').bind(r.id, period).first()) return bad('ამ თვის ხარჯი უკვე გატარებულია', 409);
+  const amount = b.amount !== undefined && b.amount !== '' ? parseAmount(typeof b.amount === 'number' ? Math.round(b.amount * 100) / 100 : String(b.amount)) : r.amount_minor;
   if (!amount) return bad('თანხა უნდა იყოს 0-ზე მეტი');
   const L = (a, side) => ({ account_id: a, side, amount: amount / 100, currency: 'GEL' });
   try {
     await postEntry(env, user, { date, memo: `${r.name} · ${period}`, lines: [L(r.expense_account_id, 'debit'), L(r.pay_account_id, 'credit')] }, fetch, (entryId) => [
-      db.prepare("UPDATE fin_recurring SET last_period = CASE WHEN COALESCE(last_period, '') < ?1 THEN ?1 ELSE 'stale' END, last_entry_id = ?3 WHERE id = ?2").bind(period, r.id, entryId),
+      // The primary key on (recurring_id, period) makes a second post of the same month fail the whole batch.
+      db.prepare('INSERT INTO fin_recurring_posts (recurring_id, period, entry_id, created) VALUES (?,?,?,?)').bind(r.id, period, entryId, Date.now()),
+      db.prepare("UPDATE fin_recurring SET last_period = CASE WHEN COALESCE(last_period, '') < ?1 THEN ?1 ELSE last_period END, last_entry_id = ?3 WHERE id = ?2").bind(period, r.id, entryId),
     ]);
   } catch (e) {
-    if (/CHECK constraint/i.test(String(e?.message))) return bad('ამ თვის ხარჯი უკვე გატარებულია', 409);
+    if (/UNIQUE|PRIMARY KEY/i.test(String(e?.message))) return bad('ამ თვის ხარჯი უკვე გატარებულია', 409);
     throw e;
   }
   return list({ env });

@@ -88,6 +88,15 @@ export async function reverseEntry(env, user, entryId, memo) {
   const lock = await lockedUntil(db);
   const date = today();
   if (e.date <= lock || date <= lock) throw new LedgerError('პერიოდი დახურულია', 423);
+  // Module records that would be left inconsistent must be undone in order.
+  const run = await db.prepare('SELECT 1 FROM fin_payroll_runs WHERE entry_id = ? AND (paid_entry_id IS NOT NULL OR tax_entry_id IS NOT NULL)').bind(entryId).first();
+  if (run) throw new LedgerError('ჯერ შეაბრუნეთ ხელფასის გაცემის და გადასახადის გადახდის ჩანაწერები, მერე დარიცხვა.', 409);
+  const dep = await db.prepare(
+    `SELECT p.amount_minor, (SELECT COALESCE(SUM(CASE kind WHEN 'deposit' THEN amount_minor WHEN 'deposit_return' THEN -amount_minor ELSE 0 END), 0)
+       FROM fin_booking_payments x WHERE x.booking_id = p.booking_id) AS held
+     FROM fin_booking_payments p WHERE p.entry_id = ? AND p.kind = 'deposit'`
+  ).bind(entryId).first();
+  if (dep && dep.held - dep.amount_minor < 0) throw new LedgerError('გირაო უკვე დაბრუნებულია: ჯერ შეაბრუნეთ დაბრუნების ჩანაწერი.', 409);
   const lines = (await db.prepare('SELECT account_id, currency, amount_minor, rate_micro, debit_gel, credit_gel FROM fin_lines WHERE entry_id = ?').bind(entryId).all()).results;
   const rows = lines.map((l) => ({ ...l, debit_gel: l.credit_gel, credit_gel: l.debit_gel }));
   const id = crypto.randomUUID();
@@ -109,7 +118,8 @@ export async function reverseEntry(env, user, entryId, memo) {
     db.prepare("UPDATE fin_payroll_runs SET status = 'draft', entry_id = NULL WHERE entry_id = ?").bind(entryId),
     db.prepare('UPDATE fin_payroll_runs SET paid_entry_id = NULL WHERE paid_entry_id = ?').bind(entryId),
     db.prepare('UPDATE fin_payroll_runs SET tax_entry_id = NULL WHERE tax_entry_id = ?').bind(entryId),
-    db.prepare('UPDATE fin_recurring SET last_period = NULL, last_entry_id = NULL WHERE last_entry_id = ?').bind(entryId),
+    db.prepare('UPDATE fin_recurring SET last_period = (SELECT MAX(period) FROM fin_recurring_posts p WHERE p.recurring_id = fin_recurring.id AND p.entry_id <> ?1) WHERE id IN (SELECT recurring_id FROM fin_recurring_posts WHERE entry_id = ?1)').bind(entryId),
+    db.prepare('DELETE FROM fin_recurring_posts WHERE entry_id = ?').bind(entryId),
     db.prepare("UPDATE fin_bank_lines SET status = 'new', entry_id = NULL, category_id = NULL WHERE entry_id = ?").bind(entryId),
   ];
   try {

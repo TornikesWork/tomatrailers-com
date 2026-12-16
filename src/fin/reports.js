@@ -82,7 +82,7 @@ async function todo({ env }) {
        FROM fin_payroll_runs r WHERE r.status = 'posted' AND (r.paid_entry_id IS NULL OR r.tax_entry_id IS NULL) ORDER BY r.period`
     ),
     db.prepare("SELECT id, number, date FROM fin_purchases WHERE status IN ('ordered','shipped') ORDER BY date LIMIT 20"),
-    db.prepare("SELECT id, name, amount_minor, day FROM fin_recurring WHERE active = 1 AND COALESCE(last_period, '') < ? AND day <= ? ORDER BY day")
+    db.prepare("SELECT id, name, amount_minor, day FROM fin_recurring r WHERE active = 1 AND NOT EXISTS (SELECT 1 FROM fin_recurring_posts p WHERE p.recurring_id = r.id AND p.period = ?) AND day <= ? ORDER BY day")
       .bind(day.slice(0, 7), Number(soon.slice(0, 7) > day.slice(0, 7) ? 28 : soon.slice(8, 10))),
     db.prepare("SELECT COUNT(*) AS n FROM fin_bank_lines WHERE status = 'new'"),
   ]);

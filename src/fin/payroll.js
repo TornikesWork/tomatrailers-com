@@ -116,9 +116,15 @@ async function view(db, id) {
   totals.taxes_due = totals.income_tax + totals.pension_ee + totals.pension_er;
   return { run, lines, totals, rules: await rulesFor(db, run.period) };
 }
+// Line writes and deletes only take effect while the run is still an unpaid draft (checked inside the same statement).
+const EDITABLE = "EXISTS (SELECT 1 FROM fin_payroll_runs r WHERE r.id = ?1 AND r.status = 'draft' AND r.entry_id IS NULL AND r.paid_entry_id IS NULL AND r.tax_entry_id IS NULL)";
 const lineStmt = (db, runId, empId, c) => db.prepare(
-  'INSERT OR REPLACE INTO fin_payroll_lines (run_id, employee_id, gross_minor, pension_ee, pension_er, income_tax, net_minor) VALUES (?,?,?,?,?,?,?)'
+  `INSERT OR REPLACE INTO fin_payroll_lines (run_id, employee_id, gross_minor, pension_ee, pension_er, income_tax, net_minor) SELECT ?1,?2,?3,?4,?5,?6,?7 WHERE ${EDITABLE}`
 ).bind(runId, empId, c.gross_minor, c.pension_ee, c.pension_er, c.income_tax, c.net_minor);
+// Fails the whole batch (NOT NULL) when the run no longer exists.
+const runMustExist = (db, runId) => db.prepare(
+  "INSERT INTO fin_payroll_lines (run_id, employee_id, gross_minor, pension_ee, pension_er, income_tax, net_minor) SELECT NULL, '', 0, 0, 0, 0, 0 WHERE NOT EXISTS (SELECT 1 FROM fin_payroll_runs WHERE id = ?)"
+).bind(runId);
 
 async function listRuns({ env }) {
   return json({ runs: (await env.DB.prepare(
@@ -136,7 +142,7 @@ async function createRun({ req, env, user }) {
   const db = env.DB;
   if (await db.prepare('SELECT 1 FROM fin_payroll_runs WHERE period = ?').bind(b.period).first()) return bad('ამ თვის უწყისი უკვე არსებობს', 409);
   const r = await rulesFor(db, b.period);
-  const emps = (await db.prepare('SELECT * FROM fin_employees WHERE active = 1').all()).results;
+  const emps = (await db.prepare('SELECT * FROM fin_employees WHERE active = 1 AND (start_date IS NULL OR start_date <= ?)').bind(lastDay(b.period)).all()).results;
   if (!emps.length) return bad('ჯერ დაამატეთ თანამშრომელი');
   const id = crypto.randomUUID();
   try {
@@ -166,19 +172,22 @@ async function setLine({ req, env, user, params }) {
   const db = env.DB;
   const run = await db.prepare('SELECT * FROM fin_payroll_runs WHERE id = ?').bind(params.id).first();
   if (!run) return bad('Not found', 404);
-  if (run.status !== 'draft') return bad('დარიცხული უწყისი აღარ იცვლება. ჯერ შეაბრუნეთ დარიცხვის ჩანაწერი.', 409);
+  const locked = () => bad('დარიცხული ან გადახდილი უწყისი აღარ იცვლება. ჯერ შეაბრუნეთ შესაბამისი ჩანაწერები.', 409);
+  if (run.status !== 'draft' || run.paid_entry_id || run.tax_entry_id) return locked();
   const emp = await db.prepare('SELECT * FROM fin_employees WHERE id = ?').bind(b.employee_id).first();
   if (!emp) return bad('თანამშრომელი ვერ მოიძებნა');
+  let res;
   if (b.remove) {
-    await db.prepare('DELETE FROM fin_payroll_lines WHERE run_id = ? AND employee_id = ?').bind(run.id, emp.id).run();
+    res = await db.prepare(`DELETE FROM fin_payroll_lines WHERE run_id = ?1 AND employee_id = ?2 AND ${EDITABLE}`).bind(run.id, emp.id).run();
   } else {
     const gross = amt(b.gross);
     if (gross == null) return bad('არასწორი თანხა');
-    await db.batch([
+    [res] = await db.batch([
       lineStmt(db, run.id, emp.id, calcLine(gross, emp.pension, await rulesFor(db, run.period))),
       audit(db, user.id, 'payroll.line', 'payroll', run.id, null, { employee_id: emp.id, gross }),
     ]);
   }
+  if (!res.meta.changes) return locked();
   return json(await view(db, run.id));
 }
 async function deleteRun({ env, user, params }) {
@@ -186,8 +195,8 @@ async function deleteRun({ env, user, params }) {
   if (!run) return bad('Not found', 404);
   if (run.status !== 'draft' || run.paid_entry_id || run.tax_entry_id) return bad('გატარებულ უწყისს ვერ წაშლით', 409);
   await env.DB.batch([
-    env.DB.prepare('DELETE FROM fin_payroll_lines WHERE run_id = ?').bind(run.id),
-    env.DB.prepare("DELETE FROM fin_payroll_runs WHERE id = ? AND status = 'draft'").bind(run.id),
+    env.DB.prepare(`DELETE FROM fin_payroll_lines WHERE run_id = ?1 AND ${EDITABLE}`).bind(run.id),
+    env.DB.prepare("DELETE FROM fin_payroll_runs WHERE id = ? AND status = 'draft' AND entry_id IS NULL AND paid_entry_id IS NULL AND tax_entry_id IS NULL").bind(run.id),
     audit(env.DB, user.id, 'payroll.delete', 'payroll', run.id, { period: run.period }, null),
   ]);
   return json({ ok: true });
@@ -199,6 +208,7 @@ async function guarded(fn) {
     return await fn();
   } catch (e) {
     if (/CHECK constraint/i.test(String(e?.message))) throw new LedgerError('უკვე გატარებულია', 409);
+    if (/NOT NULL constraint/i.test(String(e?.message))) throw new LedgerError('უწყისი წაიშალა', 409);
     throw e;
   }
 }
@@ -209,14 +219,21 @@ async function postRun({ env, user, params }) {
   const v = await view(db, params.id);
   if (!v) return bad('Not found', 404);
   if (v.run.status !== 'draft' || v.run.entry_id) return bad('უკვე დარიცხულია', 409);
-  const t = v.totals;
+  if (v.run.paid_entry_id || v.run.tax_entry_id) return bad('უწყისს გადახდა აქვს მიბმული: ჯერ შეაბრუნეთ გადახდის ჩანაწერები.', 409);
+  // Recalculate every line with the rules in force now, so what is posted is what the rules say.
+  const emps = new Map((await db.prepare('SELECT id, pension FROM fin_employees').all()).results.map((e) => [e.id, e.pension]));
+  const lines = v.lines.map((l) => ({ employee_id: l.employee_id, ...calcLine(l.gross_minor, emps.get(l.employee_id), v.rules) }));
+  const sum = (k) => lines.reduce((t, l) => t + l[k], 0);
+  const t = { gross: sum('gross_minor'), net: sum('net_minor'), income_tax: sum('income_tax'), pension_ee: sum('pension_ee'), pension_er: sum('pension_er') };
   if (!t.gross) return bad('უწყისი ცარიელია');
-  const lines = [
+  const entryLines = [
     L('acc-7410', 'debit', t.gross), L('acc-7420', 'debit', t.pension_er),
     L('acc-3130', 'credit', t.net), L('acc-3140', 'credit', t.income_tax), L('acc-3150', 'credit', t.pension_ee + t.pension_er),
   ].filter((l) => l.amount > 0);
-  await guarded(() => postEntry(env, user, { date: v.run.date, memo: `ხელფასი ${v.run.period}: დარიცხვა`, lines }, fetch, (entryId) => [
-    db.prepare("UPDATE fin_payroll_runs SET status = 'posted', entry_id = CASE WHEN entry_id IS NULL THEN ? ELSE 'stale' END WHERE id = ?").bind(entryId, v.run.id),
+  await guarded(() => postEntry(env, user, { date: v.run.date, memo: `ხელფასი ${v.run.period}: დარიცხვა`, lines: entryLines }, fetch, (entryId) => [
+    runMustExist(db, v.run.id),
+    ...lines.map((l) => lineStmt(db, v.run.id, l.employee_id, l)),
+    db.prepare("UPDATE fin_payroll_runs SET status = 'posted', entry_id = CASE WHEN entry_id IS NULL AND status = 'draft' AND paid_entry_id IS NULL AND tax_entry_id IS NULL THEN ? ELSE 'stale' END WHERE id = ?").bind(entryId, v.run.id),
   ]));
   return json(await view(db, v.run.id));
 }
@@ -240,7 +257,7 @@ function payment(kind) {
       : [L('acc-3140', 'debit', t.income_tax), L('acc-3150', 'debit', t.pension_ee + t.pension_er), L(acc, 'credit', t.taxes_due)];
     const memo = `ხელფასი ${v.run.period}: ${kind === 'net' ? 'გაცემა' : 'საშემოსავლო + საპენსიო გადახდა'}`;
     await guarded(() => postEntry(env, user, { date, memo, lines: lines.filter((l) => l.amount > 0) }, fetch, (entryId) => [
-      db.prepare(`UPDATE fin_payroll_runs SET ${col} = CASE WHEN ${col} IS NULL THEN ? ELSE 'stale' END WHERE id = ?`).bind(entryId, v.run.id),
+      db.prepare(`UPDATE fin_payroll_runs SET ${col} = CASE WHEN ${col} IS NULL AND status = 'posted' AND entry_id IS NOT NULL THEN ? ELSE 'stale' END WHERE id = ?`).bind(entryId, v.run.id),
     ]));
     return json(await view(db, v.run.id));
   };

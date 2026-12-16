@@ -304,11 +304,11 @@ async function partyStatement({ env, params }) {
   const party = await db.prepare('SELECT * FROM fin_parties WHERE id = ?').bind(params.id).first();
   if (!party) return bad('Not found', 404);
   const [pur, sales, bookings] = await db.batch([
-    db.prepare("SELECT id FROM fin_purchases WHERE supplier_id = ? ORDER BY date DESC LIMIT 200").bind(party.id),
+    db.prepare("SELECT id FROM fin_purchases WHERE supplier_id = ? AND status <> 'draft' ORDER BY date DESC LIMIT 200").bind(party.id),
     db.prepare(
       `SELECT s.id, s.number, s.title, s.date, s.status, s.currency, s.price_minor,
          COALESCE((SELECT SUM(amount_minor) FROM fin_sale_payments p WHERE p.sale_id = s.id AND p.currency = s.currency), 0) AS paid_minor
-       FROM fin_sales s WHERE s.customer_id = ? AND s.status <> 'cancelled' ORDER BY s.date DESC LIMIT 200`
+       FROM fin_sales s WHERE s.customer_id = ? AND s.status IN ('reserved','delivered') ORDER BY s.date DESC LIMIT 200`
     ).bind(party.id),
     db.prepare(
       `SELECT b.id, b.start_date, b.end_date, b.status, b.price_minor, u.name AS unit,
@@ -337,10 +337,14 @@ export const COMPANY_KEYS = ['company_name', 'company_code', 'company_address', 
 async function setCompany({ req, env, user }) {
   const b = await readJson(req);
   if (!b) return bad('Invalid request');
-  const vals = COMPANY_KEYS.map((k) => [k, String(b[k] ?? '').trim().slice(0, 200)]);
-  const iban = vals.find(([k]) => k === 'company_iban')[1].replace(/\s/g, '').toUpperCase();
-  if (iban && !/^GE\d{2}[A-Z]{2}\d{16}$/.test(iban)) return bad('IBAN უნდა იყოს ფორმატით GE00XX0000000000000000');
-  vals.find(([k]) => k === 'company_iban')[1] = iban;
+  // Only the fields sent are changed.
+  const vals = COMPANY_KEYS.filter((k) => b[k] !== undefined).map((k) => [k, String(b[k] ?? '').trim().slice(0, 200)]);
+  const ib = vals.find(([k]) => k === 'company_iban');
+  if (ib) {
+    ib[1] = ib[1].replace(/\s/g, '').toUpperCase();
+    if (ib[1] && !/^GE\d{2}[A-Z]{2}\d{16}$/.test(ib[1])) return bad('IBAN უნდა იყოს ფორმატით GE00XX0000000000000000');
+  }
+  if (!vals.length) return bad('ცვლილება არ არის');
   await env.DB.batch([
     ...vals.map(([k, v]) => env.DB.prepare('INSERT INTO fin_settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').bind(k, v)),
     audit(env.DB, user.id, 'settings.company', 'settings', 'company', null, Object.fromEntries(vals)),
