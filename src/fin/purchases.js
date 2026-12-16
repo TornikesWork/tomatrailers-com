@@ -4,6 +4,7 @@ import { isDate, getRate, parseRateMicro } from './rates.js';
 import { postEntry, LedgerError } from './ledger.js';
 import { audit } from './audit.js';
 import { listQuery } from './listing.js';
+import { SALE_PAID } from './paid.js';
 
 const OA = ['owner', 'accountant'];
 const txt = (v, n = 200) => String(v ?? '').trim().slice(0, n);
@@ -333,7 +334,7 @@ async function partyStatement({ env, params }) {
     db.prepare("SELECT id FROM fin_purchases WHERE supplier_id = ? AND status <> 'draft' ORDER BY date DESC LIMIT 200").bind(party.id),
     db.prepare(
       `SELECT s.id, s.number, s.title, s.date, s.status, s.currency, s.price_minor,
-         COALESCE((SELECT SUM(amount_minor) FROM fin_sale_payments p WHERE p.sale_id = s.id AND p.currency = s.currency), 0) AS paid_minor
+         ${SALE_PAID} AS paid_minor
        FROM fin_sales s WHERE s.customer_id = ? AND s.status IN ('reserved','delivered') ORDER BY s.date DESC LIMIT 200`
     ).bind(party.id),
     db.prepare(

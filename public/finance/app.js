@@ -910,7 +910,7 @@ async function viewSale(id) {
     </div>
     ${!closed && s.status !== 'quote' && c.balance_minor > 0 ? '<p><button class="btn ghost" id="rem">💬 შეხსენების ტექსტი კლიენტს</button></p>' : ''}
     <h2>გადახდები</h2><div class="card scroll"><table class="cards"><tr><th>თარიღი</th><th>სად შემოვიდა</th><th class="num">თანხა</th><th>შენიშვნა</th></tr>
-      ${d.payments.map((p) => `<tr><td>${esc(p.date)}</td><td>${esc(p.code)} ${esc(p.account_name)}</td><td class="num">${money(p.amount_minor)} ${esc(p.currency)}</td><td>${esc(p.note)}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">ჯერ არ არის.</td></tr>'}</table></div>
+      ${d.payments.map((p) => `<tr><td>${esc(p.date)}</td><td>${esc(p.code)} ${esc(p.account_name)}</td><td class="num">${money(p.amount_minor)} ${esc(p.currency)}${p.worth_minor != null ? `<div class="small muted">= ${money(p.worth_minor)} ${esc(s.currency)}</div>` : ''}</td><td>${esc(p.note)}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">ჯერ არ არის.</td></tr>'}</table></div>
     ${closed ? '' : `<form class="card" id="payf" style="margin-top:10px"><div class="row">
       <div style="flex:1"><label>თარიღი</label><input type="date" name="date" value="${today()}" required></div>
       <div style="flex:1"><label>თანხა</label><input name="amount" inputmode="decimal" required value="${c.balance_minor > 0 ? dec(c.balance_minor) : ''}"></div>
@@ -922,7 +922,7 @@ async function viewSale(id) {
       ${!locked && !closed ? `<button class="btn acc" id="dlv">✓ მიწოდება (შემოსავლის აღიარება)</button><button class="btn danger" id="cnl">გაუქმება</button>` : ''}
       ${locked ? `<span class="small muted">მიწოდებულია ${esc(s.delivered_on || '')}. შესაცვლელად „ჩანაწერებში“ შეაბრუნეთ მიწოდების ჩანაწერი.</span>` : ''}
     </div>
-    <p class="small muted">გადახდა მიწოდებამდე აღირიცხება ავანსად (კლიენტის ანგარიშზე, 1410). მიწოდებისას ჩაიწერება შემოსავალი (6110)${c.vat_gel ? ', დღგ (3410)' : ''} და ერთეულის თვითღირებულება (7010 ← 1610).</p>` : ''}`;
+    <p class="small muted">სხვა ვალუტით გადახდა ვალს გადახდის დღის კურსით ამცირებს. გადახდა მიწოდებამდე აღირიცხება ავანსად (კლიენტის ანგარიშზე, 1410). მიწოდებისას ჩაიწერება შემოსავალი (6110)${c.vat_gel ? ', დღგ (3410)' : ''} და ერთეულის თვითღირებულება (7010 ← 1610).</p>` : ''}`;
   const sf = $('#sf');
   if (sf.product_id) sf.product_id.onchange = () => {
     const p = products.find((x) => x.id === sf.product_id.value);
@@ -954,6 +954,8 @@ async function viewSale(id) {
     copyText('შეხსენების ტექსტი', text, st.company_iban ? '' : 'ანგარიშის ნომერი ტექსტში არ არის: ჩაწერეთ „მეტი → კომპანიის რეკვიზიტებში“.');
   };
   const pf = $('#payf');
+  // The suggested amount is in the currency of the price: in another currency it would be wrong.
+  if (pf) pf.currency.onchange = () => { pf.amount.value = pf.currency.value === s.currency && c.balance_minor > 0 ? dec(c.balance_minor) : ''; };
   if (pf) pf.onsubmit = async (e) => {
     e.preventDefault();
     const btn = pf.querySelector('button'); btn.disabled = true;

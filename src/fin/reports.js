@@ -2,6 +2,7 @@ import { json, bad } from './http.js';
 import { formatMinor } from './money.js';
 import { isDate } from './rates.js';
 import { stock, stockGroups } from './production.js';
+import { SALE_PAID, PAYMENT_WORTH } from './paid.js';
 import { openPeriods, closedByCost, oldestPeriod } from './recurring.js';
 
 const isMonth = (m) => /^\d{4}-(0[1-9]|1[0-2])$/.test(m || '');
@@ -67,7 +68,7 @@ async function todo({ env }) {
   const soon = new Date(Date.parse(day) + 3 * 864e5).toISOString().slice(0, 10);
   const [owed, pickups, returns, payroll, transit, recurring, bank, wo, owedTotals, unsettled, recPosts] = await db.batch([
     db.prepare(
-      `SELECT s.id, s.number, s.title, s.currency, s.status, s.price_minor - COALESCE(SUM(CASE WHEN p.currency = s.currency THEN p.amount_minor END), 0) AS balance_minor
+      `SELECT s.id, s.number, s.title, s.currency, s.status, s.price_minor - COALESCE(SUM(${PAYMENT_WORTH}), 0) AS balance_minor
        FROM fin_sales s LEFT JOIN fin_sale_payments p ON p.sale_id = s.id
        WHERE s.status IN ('reserved','delivered') GROUP BY s.id HAVING balance_minor > 0 ORDER BY s.status DESC, s.date LIMIT 20`
     ),
@@ -92,7 +93,7 @@ async function todo({ env }) {
     // Every unpaid sale, not only the 20 listed above; currencies are never added together.
     db.prepare(
       `SELECT currency, SUM(balance) AS balance_minor, COUNT(*) AS n FROM (
-         SELECT s.currency, s.price_minor - COALESCE(SUM(CASE WHEN p.currency = s.currency THEN p.amount_minor END), 0) AS balance
+         SELECT s.currency, s.price_minor - COALESCE(SUM(${PAYMENT_WORTH}), 0) AS balance
          FROM fin_sales s LEFT JOIN fin_sale_payments p ON p.sale_id = s.id
          WHERE s.status IN ('reserved','delivered') GROUP BY s.id)
        WHERE balance > 0 GROUP BY currency ORDER BY currency = 'GEL' DESC, currency`
@@ -231,9 +232,9 @@ async function salesCsv({ req, env }) {
   const r = range(req);
   if (!r) return bad('მიუთითეთ სწორი პერიოდი (from ≤ to)');
   const { results } = await env.DB.prepare(
-    `SELECT s.number, s.date, s.title, s.serial, s.currency, s.price_minor, s.cost_gel, s.status, p.name AS customer, p.tax_id,
-       COALESCE((SELECT SUM(x.amount_minor) FROM fin_sale_payments x WHERE x.sale_id = s.id AND x.currency = s.currency), 0) AS paid_minor
-     FROM fin_sales s LEFT JOIN fin_parties p ON p.id = s.customer_id
+    `SELECT s.number, s.date, s.title, s.serial, s.currency, s.price_minor, s.cost_gel, s.status, c.name AS customer, c.tax_id,
+       ${SALE_PAID} AS paid_minor
+     FROM fin_sales s LEFT JOIN fin_parties c ON c.id = s.customer_id
      WHERE s.date >= ? AND s.date <= ? ORDER BY s.date, s.number`
   ).bind(r.from, r.to).all();
   return csv(`sales_${r.from}_${r.to}.csv`,

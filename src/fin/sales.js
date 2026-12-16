@@ -6,6 +6,7 @@ import { resolveRate } from './purchases.js';
 import { audit } from './audit.js';
 import { listQuery } from './listing.js';
 import { materialCost } from './production.js';
+import { SALE_PAID as PAID, paymentWorth, convert } from './paid.js';
 
 const OA = ['owner', 'accountant'];
 const txt = (v, n = 200) => String(v ?? '').trim().slice(0, n);
@@ -65,7 +66,7 @@ export function splitVat(grossGel, date, from) {
 export function saleCalc(s, payments, from) {
   const price_gel = toGelMinor(s.price_minor, s.rate_micro);
   const paid_gel = payments.reduce((t, p) => t + toGelMinor(p.amount_minor, p.rate_micro), 0);
-  const paid_minor = payments.filter((p) => p.currency === s.currency).reduce((t, p) => t + p.amount_minor, 0);
+  const paid_minor = payments.reduce((t, p) => t + paymentWorth(p, s), 0);
   const { net, vat } = splitVat(price_gel, s.delivered_on || s.date, from);
   return { price_gel, net_gel: net, vat_gel: vat, paid_gel, paid_minor, balance_minor: s.status === 'cancelled' ? 0 : s.price_minor - paid_minor, profit_gel: net - s.cost_gel };
 }
@@ -81,6 +82,7 @@ async function view(db, id) {
   const payments = (await db.prepare(
     'SELECT p.*, a.code, a.name AS account_name FROM fin_sale_payments p JOIN fin_accounts a ON a.id = p.account_id WHERE sale_id = ? ORDER BY date, created'
   ).bind(id).all()).results;
+  for (const p of payments) if (p.currency !== s.currency) p.worth_minor = paymentWorth(p, s);
   return { sale: s, payments, calc: saleCalc(s, payments, await vatFrom(db)) };
 }
 
@@ -111,7 +113,6 @@ async function fields(db, b, base, fetchFn) {
   return s;
 }
 
-const PAID = '(SELECT COALESCE(SUM(amount_minor), 0) FROM fin_sale_payments p WHERE p.sale_id = s.id AND p.currency = s.currency)';
 const UNPAID = `(s.status IN ('reserved','delivered') AND s.price_minor > ${PAID})`;
 async function listSales({ req, env }) {
   const f = listQuery(req, { statusCol: 's.status', statuses: STATUSES, special: { unpaid: UNPAID }, text: ['s.number', 's.title', 's.serial', 's.note', 'c.name'] });
@@ -182,6 +183,9 @@ async function addPayment({ req, env, user, params }) {
   if (!amount) return bad('თანხა უნდა იყოს 0-ზე მეტი');
   const currency = b.currency || s.currency;
   const rate = await resolveRate(env.DB, b.date, currency, b.rate);
+  // Another currency than the price: what it is worth in the currency of the price on this day (no rate found → the rate of the sale).
+  const worth = currency === s.currency ? null
+    : convert(amount, rate, await resolveRate(env.DB, b.date, s.currency).catch((e) => { if (e instanceof LedgerError) return s.rate_micro; throw e; }));
   const account_id = String(b.account_id || '');
   const id = crypto.randomUUID();
   const note = txt(b.note, 500);
@@ -192,8 +196,8 @@ async function addPayment({ req, env, user, params }) {
     lines: [line(account_id, 'debit'), line('acc-1410', 'credit')],
   }, fetch, (entryId) => [
     // NULL breaks the NOT NULL rule, so a sale cancelled meanwhile takes no payment and the entry rolls back too.
-    env.DB.prepare("INSERT INTO fin_sale_payments (id, sale_id, date, currency, amount_minor, rate_micro, account_id, entry_id, note, created) VALUES (?1,(SELECT id FROM fin_sales WHERE id = ?2 AND status <> 'cancelled'),?3,?4,?5,?6,?7,?8,?9,?10)")
-      .bind(id, s.id, b.date, currency, amount, rate, account_id, entryId, note, Date.now()),
+    env.DB.prepare("INSERT INTO fin_sale_payments (id, sale_id, date, currency, amount_minor, rate_micro, account_id, entry_id, note, created, sale_currency, sale_minor) VALUES (?1,(SELECT id FROM fin_sales WHERE id = ?2 AND status <> 'cancelled'),?3,?4,?5,?6,?7,?8,?9,?10,?11,?12)")
+      .bind(id, s.id, b.date, currency, amount, rate, account_id, entryId, note, Date.now(), worth == null ? null : s.currency, worth),
   ]).catch((e) => {
     if (/NOT NULL constraint/i.test(String(e?.message))) throw new LedgerError(CHANGED, 409);
     throw e;

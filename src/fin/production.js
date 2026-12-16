@@ -148,11 +148,11 @@ async function update({ req, env, user, params }) {
   if (!before) return bad('Not found', 404);
   if (before.status !== 'open') return bad('დასრულებულ/გაუქმებულ შეკვეთას ვეღარ შეცვლით', 409);
   const w = header(b, before);
-  await env.DB.batch([
-    env.DB.prepare('UPDATE fin_work_orders SET number=?, title=?, serial=?, product_id=?, start_date=?, labor_hours=?, labor_rate_minor=?, note=? WHERE id=?')
-      .bind(w.number, w.title, w.serial, w.product_id, w.start_date, w.labor_hours, w.labor_rate_minor, w.note, w.id),
-    audit(env.DB, user.id, 'wo.update', 'work_order', w.id, before, w),
-  ]);
+  // Only while it is still open: it may have been finished or cancelled since it was read.
+  const r = await env.DB.prepare("UPDATE fin_work_orders SET number=?, title=?, serial=?, product_id=?, start_date=?, labor_hours=?, labor_rate_minor=?, note=? WHERE id=? AND status = 'open'")
+    .bind(w.number, w.title, w.serial, w.product_id, w.start_date, w.labor_hours, w.labor_rate_minor, w.note, w.id).run();
+  if (!r.meta.changes) return bad('დასრულებულ/გაუქმებულ შეკვეთას ვეღარ შეცვლით', 409);
+  await audit(env.DB, user.id, 'wo.update', 'work_order', w.id, before, w).run();
   return json(await view(env.DB, w.id));
 }
 async function addMaterial({ req, env, user, params }) {
