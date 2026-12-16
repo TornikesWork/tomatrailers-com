@@ -60,15 +60,15 @@ async function route() {
   }
   if (!S.me) { nav(); return name === 'setup' ? viewSetup() : viewLogin(); }
   const r = name || (isOA() ? 'home' : 'inbox');
-  const SECTION = { doc: 'inbox', quick: 'home', purchase: 'purchases', sale: 'sales', booking: 'rentals', accounts: 'more', parties: 'more', users: 'more', products: 'more', payroll: 'more', run: 'more', reports: 'more', print: 'more', recurring: 'more' };
+  const SECTION = { doc: 'inbox', quick: 'home', purchase: 'purchases', sale: 'sales', booking: 'rentals', accounts: 'more', parties: 'more', users: 'more', products: 'more', payroll: 'more', run: 'more', reports: 'more', print: 'more', recurring: 'more', help: 'more' };
   nav(SECTION[r] || r);
   app.onclick = null;
   const views = {
     home: viewHome, quick: () => viewQuick(arg), inbox: viewInbox, doc: () => viewDoc(arg), entries: viewEntries,
-    purchases: viewPurchases, purchase: () => viewPurchase(arg), sales: viewSales, sale: () => viewSale(arg), rentals: () => viewRentals(arg), booking: () => viewBooking(arg), products: viewProducts, parties: viewParties, more: viewMore, accounts: viewAccounts, users: viewUsers, payroll: viewPayroll, run: () => viewRun(arg), reports: viewReports, print: () => viewPrint(arg, arg2), recurring: viewRecurring,
+    purchases: viewPurchases, purchase: () => viewPurchase(arg), sales: viewSales, sale: () => viewSale(arg), rentals: () => viewRentals(arg), booking: () => viewBooking(arg), products: viewProducts, parties: viewParties, more: viewMore, accounts: viewAccounts, users: viewUsers, payroll: viewPayroll, run: () => viewRun(arg), reports: viewReports, print: () => viewPrint(arg, arg2), recurring: viewRecurring, help: viewHelp,
   };
   const v = views[r];
-  if (!v || (!isOA() && !['inbox', 'doc', 'more'].includes(r)) || (r === 'users' && S.me.role !== 'owner')) { location.hash = isOA() ? '#/' : '#/inbox'; return; }
+  if (!v || (!isOA() && !['inbox', 'doc', 'more', 'help'].includes(r)) || (r === 'users' && S.me.role !== 'owner')) { location.hash = isOA() ? '#/' : '#/inbox'; return; }
   try { await v(); } catch (e) { if (seq === route.seq) app.innerHTML = `<p class="err">${esc(e.message)}</p>`; }
 }
 window.addEventListener('hashchange', route);
@@ -900,6 +900,7 @@ async function viewMore() {
       <a class="card tile" href="#/parties" style="text-decoration:none"><b>კონტრაგენტები</b><div class="small muted">მომწოდებლები და კლიენტები</div></a>
       <a class="card tile" href="#/recurring" style="text-decoration:none"><b>ყოველთვიური ხარჯები</b><div class="small muted">ქირა, ინტერნეტი, გამოწერები</div></a>
       <a class="card tile" href="#/payroll" style="text-decoration:none"><b>ხელფასი</b><div class="small muted">თანამშრომლები, უწყისი, საშემოსავლო, საპენსიო</div></a>
+      <a class="card tile" href="#/help" style="text-decoration:none"><b>დახმარება</b><div class="small muted">Telegram, ელფოსტა, ბუღალტერი, თვის რუტინა</div></a>
       ${owner ? '<a class="card tile" href="#/users" style="text-decoration:none"><b>მომხმარებლები</b><div class="small muted">ბუღალტერი, თანამშრომლები</div></a>' : ''}
     </div>
     <h2>დღგ</h2><form class="card" id="vf">
@@ -1041,6 +1042,51 @@ async function viewRecurring() {
       toast('შენახულია'); viewRecurring();
     } catch (er) { $('#rfe').textContent = er.message; }
   };
+}
+
+/* ---------- help ---------- */
+function viewHelp() {
+  const step = (items) => `<ol>${items.map((x) => `<li>${x}</li>`).join('')}</ol>`;
+  app.innerHTML = `<h1>დახმარება და დაყენება</h1>
+    <details class="card" open><summary><b>ყოველთვიური რუტინა</b></summary>${step([
+      'ქვითრები ატვირთეთ „შემოსულებში“ (ფოტო, PDF, Telegram, ელფოსტა). AI ამოიკითხავს, თქვენ დაადასტურებთ.',
+      '„მთავარზე“ ნახეთ „მისახედი“: ვალები, ქირის დაბრუნება, ხელფასი, ყოველთვიური ხარჯები.',
+      'თვის ბოლოს: „მეტი“ → „ხელფასი“ → ახალი უწყისი → დარიცხვა → გაცემა.',
+      'შემდეგი თვის 15 რიცხვამდე: საშემოსავლო და საპენსიო გადაიხადეთ და rs.ge-ზე დეკლარაცია ჩააბარეთ (ბუღალტერთან ერთად). აპში დააჭირეთ „საშემოსავლო + საპენსიო გადახდა“.',
+      'ბუღალტერს გაუგზავნეთ CSV („მთავარი“ → „ექსპორტი“) ან ანგარიშგება („მეტი“ → „ფინანსური ანგარიშგება“ → ბეჭდვა/PDF).',
+      'როცა თვე შემოწმებულია: „მეტი“ → „ნაშთები“ → „დახურული პერიოდი“, რომ ძველი ჩანაწერები შემთხვევით არ შეიცვალოს.',
+    ])}</details>
+    <details class="card"><summary><b>Telegram ბოტის მიერთება (ერთხელ)</b></summary>${step([
+      'Telegram-ში გახსენით <b>@BotFather</b>, გაუგზავნეთ <code>/newbot</code>, მიეცით სახელი და username, რომელიც <code>bot</code>-ით მთავრდება.',
+      'BotFather მოგცემთ ტოკენს (token). <b>არავის გაუგზავნოთ, არც ჩატში.</b>',
+      'Cloudflare → Workers & Pages → <b>tomatrailers-com</b> → Settings → Variables and Secrets → Add. ტიპი: <b>Secret</b>. სახელი: <code>TELEGRAM_BOT_TOKEN</code>, მნიშვნელობა: ტოკენი.',
+      'კიდევ ერთი Secret: <code>TELEGRAM_WEBHOOK_SECRET</code>. მნიშვნელობა: ნებისმიერი გრძელი შემთხვევითი ტექსტი (ლათინური ასოები და ციფრები, 30+ სიმბოლო).',
+      'აქ, „მეტი“ → „ქვითრების მიღება“ → <b>ბოტის გააქტიურება</b>.',
+      '„დაკავშირების კოდი“ → კოდი გაუგზავნეთ ბოტს. ამის შემდეგ ბოტისთვის გაგზავნილი ფოტო/PDF „შემოსულებში“ ჩავარდება.',
+    ])}</details>
+    <details class="card"><summary><b>ქვითრები ელფოსტით (ერთხელ)</b></summary>${step([
+      'Cloudflare → tomatrailers.com → <b>Email Routing</b> (ახალ მენიუში: Compute → Email Service → Email Routing). თუ ჩართული არ არის, ჩართეთ.',
+      'Routing rules → Create address: მისამართი, მაგ. <code>docs</code> (docs@tomatrailers.com), Action: <b>Send to a Worker</b>, Worker: <b>tomatrailers-com</b> → Save.',
+      'აქ, „მეტი“ → „ქვითრების მიღება“ → „დაშვებული გამგზავნები“: ჩაწერეთ თქვენი და მომწოდებლების ელფოსტები. სხვებისგან მოსული წერილი არ მიიღება.',
+      'გადაამოწმეთ: თქვენი ფოსტიდან გაგზავნეთ ქვითარი docs@tomatrailers.com-ზე და ნახეთ „შემოსულებში“.',
+    ])}</details>
+    <details class="card"><summary><b>ბუღალტრის ან თანამშრომლის დამატება</b></summary>${step([
+      'Cloudflare → Zero Trust → Access → Applications → <b>Toma Finance</b> → Policies → „Owner + accountant“ → Emails-ში დაამატეთ მისი ელფოსტა.',
+      'აქ, „მეტი“ → „მომხმარებლები“: შექმენით მომხმარებელი იმავე ელფოსტით და როლით: <b>ბუღალტერი</b> (ყველაფერს ხედავს, დაყენებას ვერ ცვლის) ან <b>თანამშრომელი</b> (მხოლოდ საკუთარ ქვითრებს ტვირთავს).',
+      'გაუგზავნეთ ბმული finance.tomatrailers.com და პაროლი (პაროლი სხვა არხით, მაგ. ზეპირად).',
+    ])}</details>
+    <details class="card"><summary><b>რა უნდა გადაამოწმოს ბუღალტერმა</b></summary>${step([
+      'ანგარიშთა გეგმა („მეტი“ → „ნაშთები“) დროებითია. ბუღალტერს შეუძლია ანგარიშების გადარქმევა ან დამატება.',
+      'ხელფასის განაკვეთები (20% საშემოსავლო, 2%+2% საპენსიო) საჯარო წყაროებიდანაა აღებული. „ხელფასი“ → „საგადასახადო წესები“: ბუღალტერმა დაადასტუროს ან ახალი თარიღით შეცვალოს.',
+      'დღგ: რეგისტრაციის დღიდან ჩაწერეთ თარიღი „მეტი“ → „დღგ“. ამის შემდეგ გაყიდვაზე და ქირაზე 18% დღგ ავტომატურად გამოიყოფა.',
+      'აპის ინვოისი არ არის საგადასახადო ანგარიშ-ფაქტურა. ანგარიშ-ფაქტურა rs.ge-ზე გამოიწერება.',
+    ])}</details>
+    <details class="card"><summary><b>უსაფრთხოება</b></summary>${step([
+      'შესვლა ორმაგად არის დაცული: Cloudflare Access (ელფოსტის კოდი) და აპის პაროლი.',
+      'მონაცემების სარეზერვო ასლი ყოველ ღამე ავტომატურად იქმნება.',
+      'ჩანაწერი არასოდეს იშლება: შეცდომისას „შებრუნება“ კეთდება და ყველა ცვლილება ჟურნალში იწერება.',
+      'პაროლს, ტოკენს ან API გასაღებს ჩატში ნუ გაუზიარებთ. მხოლოდ Cloudflare-ის Secrets-ში ჩაწერეთ.',
+    ])}</details>`;
 }
 
 /* ---------- payroll ---------- */

@@ -95,3 +95,7 @@ input:disabled,select:disabled{opacity:.55;cursor:not-allowed}
 .doc-head{display:flex;justify-content:space-between;gap:16px;margin-bottom:20px;flex-wrap:wrap}
 .printdoc table{width:100%}
 @media print{.printdoc{max-width:none}}
+details.card{margin-bottom:10px}
+details.card summary{cursor:pointer}
+details.card ol{margin:10px 0 0;padding-left:20px}
+details.card li{margin:6px 0}
