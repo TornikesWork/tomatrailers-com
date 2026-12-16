@@ -147,13 +147,13 @@ async function route(ev) {
   }
   if (!S.me) { nav(); return name === 'setup' ? viewSetup() : viewLogin(arg); }
   const r = name || (isOA() ? 'home' : 'inbox');
-  const SECTION = { doc: 'inbox', quick: 'home', purchase: 'purchases', sale: 'sales', booking: 'rentals', bookings: 'rentals', accounts: 'more', parties: 'more', users: 'more', products: 'more', payroll: 'more', run: 'more', reports: 'more', print: 'more', recurring: 'more', help: 'more', party: 'more', bank: 'more', wo: 'production', stock: 'production', account: 'more', trend: 'more', forecast: 'home' };
+  const SECTION = { doc: 'inbox', quick: 'home', purchase: 'purchases', sale: 'sales', booking: 'rentals', bookings: 'rentals', accounts: 'more', parties: 'more', users: 'more', products: 'more', payroll: 'more', run: 'more', reports: 'more', print: 'more', recurring: 'more', help: 'more', party: 'more', bank: 'more', wo: 'production', stock: 'production', account: 'more', trend: 'more', forecast: 'home', reminders: 'more' };
   nav(SECTION[r] || r);
   app.onclick = null;
   const views = {
     home: viewHome, quick: () => viewQuick(arg), inbox: viewInbox, doc: () => viewDoc(arg), entries: viewEntries,
     purchases: viewPurchases, purchase: () => viewPurchase(arg), sales: viewSales, sale: () => viewSale(arg), rentals: () => viewRentals(arg), booking: () => viewBooking(arg), bookings: viewBookings, products: viewProducts, parties: viewParties, more: viewMore, accounts: viewAccounts, users: viewUsers, payroll: viewPayroll, run: () => viewRun(arg), reports: viewReports, print: () => viewPrint(arg, arg2), recurring: viewRecurring, help: viewHelp, search: viewSearch, party: () => viewParty(arg), bank: () => viewBank(arg), production: viewProduction, wo: () => viewWorkOrder(arg), stock: viewStock,
-    account: () => viewAccount(arg), trend: viewTrend, forecast: viewForecast,
+    account: () => viewAccount(arg), trend: viewTrend, forecast: viewForecast, reminders: viewReminders,
   };
   const v = views[r];
   if (!v || (!isOA() && !['inbox', 'doc', 'more', 'help'].includes(r)) || (r === 'users' && S.me.role !== 'owner')) { location.hash = isOA() ? '#/' : '#/inbox'; return; }
@@ -531,6 +531,7 @@ async function viewHome() {
 function todoHtml(t) {
   const li = (href, text, cls = '') => `<li><a href="${href}" class="${cls}">${text}</a></li>`;
   const items = [
+    ...(t.reminders || []).map((r) => li('#/reminders', `⏰ ${r.due_date < t.today ? '<b class="neg">ვადა გავიდა</b> ' : ''}${esc(r.due_date)}: ${esc(r.title)}`)),
     ...t.returns.map((b) => li('#/booking/' + esc(b.id), `🔁 ${b.end_date < t.today ? '<b class="neg">დაგვიანებული</b> ' : ''}დასაბრუნებელია ${esc(b.end_date)}: ${esc(b.unit)} — ${esc(b.customer_name)}`)),
     ...t.pickups.map((b) => li('#/booking/' + esc(b.id), `🚐 გასატანია ${esc(b.start_date)}: ${esc(b.unit)} — ${esc(b.customer_name)}`)),
     ...(t.unsettled || []).map((b) => li('#/booking/' + esc(b.id), `💶 ${esc(b.unit)} — ${esc(b.customer_name)}: დაბრუნდა, ${[b.rent_due > 0 && `ქირიდან დარჩა ${money(b.rent_due)} ₾`, b.deposit_held > 0 && `დასაბრუნებელია გირაო ${money(b.deposit_held)} ₾`].filter(Boolean).join(', ')}`)),
@@ -1143,6 +1144,7 @@ async function viewMore() {
       <a class="card tile" href="#/bank" style="text-decoration:none"><b>საბანკო ამონაწერი</b><div class="small muted">CSV-ის ატვირთვა და კატეგორიზაცია</div></a>
       <a class="card tile" href="#/recurring" style="text-decoration:none"><b>ყოველთვიური ხარჯები</b><div class="small muted">ქირა, ინტერნეტი, გამოწერები</div></a>
       <a class="card tile" href="#/payroll" style="text-decoration:none"><b>ხელფასი</b><div class="small muted">თანამშრომლები, უწყისი, საშემოსავლო, საპენსიო</div></a>
+      <a class="card tile" href="#/reminders" style="text-decoration:none"><b>შეხსენებები</b><div class="small muted">დაზღვევა, ტექდათვალიერება, ზარი მომწოდებელთან</div></a>
       <a class="card tile" href="#/help" style="text-decoration:none"><b>დახმარება</b><div class="small muted">Telegram, ელფოსტა, ბუღალტერი, თვის რუტინა</div></a>
       ${owner ? '<a class="card tile" href="#/users" style="text-decoration:none"><b>მომხმარებლები</b><div class="small muted">ბუღალტერი, თანამშრომლები</div></a>' : ''}
     </div>
@@ -1358,6 +1360,47 @@ function viewHelp() {
       'ჩანაწერი არასოდეს იშლება: შეცდომისას „შებრუნება“ კეთდება და ყველა ცვლილება ჟურნალში იწერება.',
       'პაროლს, ტოკენს ან API გასაღებს ჩატში ნუ გაუზიარებთ. მხოლოდ Cloudflare-ის Secrets-ში ჩაწერეთ.',
     ])}</details>`;
+}
+
+/* ---------- reminders ---------- */
+const EVERY = { 0: 'ერთხელ', 1: 'ყოველ თვე', 3: '3 თვეში ერთხელ', 6: '6 თვეში ერთხელ', 12: 'ყოველ წელს' };
+async function viewReminders() {
+  const live = liveCheck();
+  const { reminders, done } = await api('/reminders');
+  if (!live()) return;
+  app.innerHTML = `<p><a href="#/more">← მეტი</a></p><h1>შეხსენებები</h1>
+    <p class="small muted">ვადამდე 7 დღით ადრე „მთავარზე“, „მისახედში“ გამოჩნდება.</p>
+    ${reminders.length ? `<div class="card scroll"><table class="cards" id="rl"><tr><th>რა</th><th>როდის</th><th>გამეორება</th><th></th></tr>
+      ${reminders.map((r) => `<tr><td>${esc(r.title)}</td><td class="${r.due_date < today() ? 'neg' : ''}">${esc(r.due_date)}</td><td>${EVERY[r.repeat_months]}</td>
+        <td><div class="row"><button class="btn small" data-done="${esc(r.id)}">✓ გაკეთდა</button><button class="btn ghost small" data-edit="${esc(r.id)}">შეცვლა</button>${r.repeat_months ? `<button class="btn danger small" data-stop="${esc(r.id)}">შეწყვეტა</button>` : ''}</div></td></tr>`).join('')}</table></div>` : '<p class="muted">შეხსენება ჯერ არ არის. დაამატეთ ქვემოთ.</p>'}
+    <h2 id="rt">ახალი შეხსენება</h2><form class="card" id="rf"><input type="hidden" name="id">
+      <label>რა უნდა შეგახსენოთ</label><input name="title" required maxlength="200" placeholder="მაგ. კემპერის დაზღვევის განახლება">
+      <div class="row"><div><label>თარიღი</label><input type="date" name="due_date" required value="${today()}"></div>
+        <div><label>გამეორება</label><select name="repeat_months">${Object.entries(EVERY).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></div></div>
+      <p class="err" id="rfe"></p><button class="btn acc">შენახვა</button> <button type="reset" class="btn ghost">გასუფთავება</button></form>
+    ${done.length ? `<details class="card" style="margin-top:16px"><summary><b>ბოლოს შესრულებული</b></summary><ul class="plain">${done.map((r) => `<li>✓ ${esc(r.title)} <span class="small muted">${esc(r.due_date)}</span></li>`).join('')}</ul></details>` : ''}`;
+  const f = $('#rf'), by = (id) => reminders.find((r) => r.id === id);
+  app.onclick = async (e) => {
+    const { done: ok, edit, stop } = e.target.dataset, r = by(ok || edit || stop);
+    if (!r) return;
+    if (edit) {
+      f.id.value = r.id; f.title.value = r.title; f.due_date.value = r.due_date; f.repeat_months.value = r.repeat_months;
+      $('#rt').textContent = 'შეცვლა'; f.scrollIntoView({ behavior: 'smooth' });
+      return;
+    }
+    if (stop && !(await ask('აღარ შეგახსენოთ?'))) return;
+    try {
+      const { next } = await api(`/reminders/${encodeURIComponent(r.id)}/done`, { method: 'POST', body: { due_date: r.due_date, stop: !!stop } });
+      toast(next ? 'შემდეგი: ' + next : 'შესრულებულია');
+    } catch (er) { toast(er.message); }
+    if (live()) viewReminders();
+  };
+  f.onreset = () => { f.id.value = ''; $('#rt').textContent = 'ახალი შეხსენება'; };
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    const id = f.id.value, body = { title: f.title.value, due_date: f.due_date.value, repeat_months: Number(f.repeat_months.value) };
+    try { await api('/reminders' + (id ? '/' + encodeURIComponent(id) : ''), { method: id ? 'PUT' : 'POST', body }); toast('შენახულია'); if (live()) viewReminders(); } catch (er) { $('#rfe').textContent = er.message; }
+  };
 }
 
 /* ---------- search ---------- */

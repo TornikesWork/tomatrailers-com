@@ -66,7 +66,7 @@ async function todo({ env }) {
   const db = env.DB;
   const day = todayTbs();
   const soon = new Date(Date.parse(day) + 3 * 864e5).toISOString().slice(0, 10);
-  const [owed, pickups, returns, payroll, transit, recurring, bank, wo, owedTotals, unsettled, recPosts] = await db.batch([
+  const [owed, pickups, returns, payroll, transit, recurring, bank, wo, owedTotals, unsettled, recPosts, reminders] = await db.batch([
     db.prepare(
       `SELECT s.id, s.number, s.title, s.currency, s.status, s.price_minor - COALESCE(SUM(${PAYMENT_WORTH}), 0) AS balance_minor
        FROM fin_sales s LEFT JOIN fin_sale_payments p ON p.sale_id = s.id
@@ -107,6 +107,7 @@ async function todo({ env }) {
        WHERE rent_due > 0 OR deposit_held > 0 ORDER BY end_date LIMIT 20`
     ),
     db.prepare('SELECT recurring_id, period FROM fin_recurring_posts WHERE period >= ?').bind(oldestPeriod(day.slice(0, 7))),
+    db.prepare('SELECT id, title, due_date FROM fin_reminders WHERE done_at IS NULL AND due_date <= ? ORDER BY due_date, created LIMIT 20').bind(new Date(Date.parse(day) + 7 * 864e5).toISOString().slice(0, 10)),
   ]);
   const closed = closedByCost(recPosts.results), month = day.slice(0, 7);
   const recurringDue = recurring.results.flatMap(({ created, ...r }) => openPeriods({ created }, closed.get(r.id) || new Set(), month)
@@ -115,7 +116,7 @@ async function todo({ env }) {
   const st = await stock(db);
   const stock_value_gel = st.reduce((t, i) => t + Math.round(Math.max(0, i.left) * i.unit_cost_gel), 0);
   const low_stock = (await stockGroups(db, st)).filter((g) => g.low);
-  return json({ today: day, low_stock, owed: owed.results, owed_totals: owedTotals.results, pickups: pickups.results, returns: returns.results, unsettled: unsettled.results, payroll: payroll.results, transit: transit.results, recurring: recurringDue, bank_new: bank.results[0].n, production: { open: wo.results[0].open || 0, unsold: wo.results[0].unsold || 0, stock_value_gel } });
+  return json({ today: day, reminders: reminders.results, low_stock, owed: owed.results, owed_totals: owedTotals.results, pickups: pickups.results, returns: returns.results, unsettled: unsettled.results, payroll: payroll.results, transit: transit.results, recurring: recurringDue, bank_new: bank.results[0].n, production: { open: wo.results[0].open || 0, unsold: wo.results[0].unsold || 0, stock_value_gel } });
 }
 
 /* ---------- CSV ---------- */
