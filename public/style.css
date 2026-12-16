@@ -129,3 +129,5 @@ footer .links{display:flex;gap:18px;flex-wrap:wrap;align-items:center}
 .ppl .ctl select{width:auto}
 .ppl .ctl label{display:flex;gap:8px;align-items:center;min-height:44px;font-weight:600}
 .ppl .ctl input{width:20px;height:20px;min-height:0;accent-color:var(--acc)}
+.tools{display:flex;gap:10px;align-items:center}
+@media(max-width:1100px){.tools{margin-inline-start:auto}}
