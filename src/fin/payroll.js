@@ -115,7 +115,12 @@ async function view(db, id) {
   const totals = { gross: sum('gross_minor'), pension_ee: sum('pension_ee'), pension_er: sum('pension_er'), income_tax: sum('income_tax'), net: sum('net_minor') };
   totals.cost = totals.gross + totals.pension_er;
   totals.taxes_due = totals.income_tax + totals.pension_ee + totals.pension_er;
-  return { run, lines, totals, rules: await rulesFor(db, run.period) };
+  // Active people who are not in this draft: hired after it was made, or taken out by mistake.
+  const missing = run.status !== 'draft' ? [] : (await db.prepare(
+    `SELECT id, name, base_salary_minor FROM fin_employees WHERE active = 1 AND (start_date IS NULL OR start_date <= ?1)
+       AND id NOT IN (SELECT employee_id FROM fin_payroll_lines WHERE run_id = ?2) ORDER BY name`
+  ).bind(lastDay(run.period), id).all()).results;
+  return { run, lines, totals, missing, rules: await rulesFor(db, run.period) };
 }
 // Line writes and deletes only take effect while the run is still an unpaid draft (checked inside the same statement).
 const EDITABLE = "EXISTS (SELECT 1 FROM fin_payroll_runs r WHERE r.id = ?1 AND r.status = 'draft' AND r.entry_id IS NULL AND r.paid_entry_id IS NULL AND r.tax_entry_id IS NULL)";
@@ -179,7 +184,10 @@ async function setLine({ req, env, user, params }) {
   if (!emp) return bad('თანამშრომელი ვერ მოიძებნა');
   let res;
   if (b.remove) {
-    res = await db.prepare(`DELETE FROM fin_payroll_lines WHERE run_id = ?1 AND employee_id = ?2 AND ${EDITABLE}`).bind(run.id, emp.id).run();
+    [res] = await db.batch([
+      db.prepare(`DELETE FROM fin_payroll_lines WHERE run_id = ?1 AND employee_id = ?2 AND ${EDITABLE}`).bind(run.id, emp.id),
+      audit(db, user.id, 'payroll.line_remove', 'payroll', run.id, { employee_id: emp.id }, null),
+    ]);
   } else {
     const gross = amt(b.gross);
     if (gross == null) return bad('არასწორი თანხა');

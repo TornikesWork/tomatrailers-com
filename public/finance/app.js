@@ -1631,11 +1631,18 @@ async function viewRun(id) {
          <p class="small muted">შეცდომის შემთხვევაში შეაბრუნეთ შესაბამისი ჩანაწერი „ჩანაწერებში“: უწყისი ისევ მონახაზი გახდება.</p>`}`;
   const reload = () => viewRun(id);
   $$('[data-emp]').forEach((inp) => { inp.onchange = async () => {
+    ${v.missing.length ? `<form class="card row" id="addp"><div style="flex:1 1 220px"><label>უწყისში არ არის</label><select name="employee_id">${v.missing.map((e) => `<option value="${esc(e.id)}">${esc(e.name)} · ${money(e.base_salary_minor)} ₾</option>`).join('')}</select></div><button class="btn">+ დამატება</button></form>` : ''}
     try { await api(`/payroll/${encodeURIComponent(id)}/line`, { method: 'PUT', body: { employee_id: inp.dataset.emp, gross: inp.value } }); reload(); } catch (er) { say(er.message); }
   }; });
   $$('[data-rm]').forEach((b) => { b.onclick = async () => {
     if (!(await ask('ამოვიღო ეს თანამშრომელი ამ უწყისიდან?'))) return;
     try { await api(`/payroll/${encodeURIComponent(id)}/line`, { method: 'PUT', body: { employee_id: b.dataset.rm, remove: true } }); reload(); } catch (er) { say(er.message); }
+  const addp = $('#addp');
+  if (addp) addp.onsubmit = async (e) => {
+    e.preventDefault();
+    const x = v.missing.find((m) => m.id === addp.employee_id.value);
+    try { await api(`/payroll/${encodeURIComponent(id)}/line`, { method: 'PUT', body: { employee_id: x.id, gross: dec(x.base_salary_minor) } }); toast('დაემატა'); reload(); } catch (er) { say(er.message); }
+  };
   }; });
   const post = $('#post');
   if (post) post.onclick = async () => {
