@@ -111,6 +111,11 @@ const csv = (name, header, rows) =>
     },
   });
 
+// The accountant reads these files, so headers and codes are in Georgian.
+const ENTRY_KA = { posted: 'გატარებული', reversed: 'შებრუნებული' };
+const TYPE_KA = { asset: 'აქტივი', liability: 'ვალდებულება', equity: 'კაპიტალი', income: 'შემოსავალი', expense: 'ხარჯი' };
+const SALE_KA = { quote: 'შეთავაზება', reserved: 'დაჯავშნილი', delivered: 'მიწოდებული', cancelled: 'გაუქმებული' };
+
 function range(req) {
   const u = new URL(req.url).searchParams;
   const from = u.get('from'), to = u.get('to');
@@ -128,8 +133,8 @@ async function journal({ req, env }) {
      WHERE e.date >= ? AND e.date <= ? ORDER BY e.date, e.created, l.id`
   ).bind(r.from, r.to).all();
   return csv(`journal_${r.from}_${r.to}.csv`,
-    ['date', 'entry', 'memo', 'status', 'account_code', 'account_name', 'currency', 'amount', 'rate', 'debit_gel', 'credit_gel'],
-    results.map((x) => [x.date, x.id, x.memo, x.status, x.code, x.name, x.currency, formatMinor(x.amount_minor), rate(x.rate_micro), formatMinor(x.debit_gel), formatMinor(x.credit_gel)]));
+    ['თარიღი', 'ჩანაწერის ID', 'აღწერა', 'სტატუსი', 'ანგარიშის კოდი', 'ანგარიში', 'ვალუტა', 'თანხა ვალუტაში', 'კურსი', 'დებეტი ₾', 'კრედიტი ₾'],
+    results.map((x) => [x.date, x.id, x.memo, ENTRY_KA[x.status], x.code, x.name, x.currency, formatMinor(x.amount_minor), rate(x.rate_micro), formatMinor(x.debit_gel), formatMinor(x.credit_gel)]));
 }
 
 async function trialBalance({ req, env }) {
@@ -146,8 +151,8 @@ async function trialBalance({ req, env }) {
      GROUP BY a.id ORDER BY a.code`
   ).bind(r.from, r.to).all();
   return csv(`trial-balance_${r.from}_${r.to}.csv`,
-    ['account_code', 'account_name', 'type', 'opening_gel', 'debit_gel', 'credit_gel', 'closing_gel'],
-    results.map((x) => [x.code, x.name, x.type, formatMinor(x.opening), formatMinor(x.debit), formatMinor(x.credit), formatMinor(x.opening + x.debit - x.credit)]));
+    ['ანგარიშის კოდი', 'ანგარიში', 'ტიპი', 'საწყისი ნაშთი ₾', 'დებეტი ₾', 'კრედიტი ₾', 'საბოლოო ნაშთი ₾'],
+    results.map((x) => [x.code, x.name, TYPE_KA[x.type], formatMinor(x.opening), formatMinor(x.debit), formatMinor(x.credit), formatMinor(x.opening + x.debit - x.credit)]));
 }
 
 
@@ -188,8 +193,8 @@ async function salesCsv({ req, env }) {
      WHERE s.date >= ? AND s.date <= ? ORDER BY s.date, s.number`
   ).bind(r.from, r.to).all();
   return csv(`sales_${r.from}_${r.to}.csv`,
-    ['number', 'date', 'customer', 'tax_id', 'item', 'serial', 'status', 'currency', 'price', 'paid', 'balance', 'cost_gel'],
-    results.map((x) => [x.number, x.date, x.customer, x.tax_id, x.title, x.serial, x.status, x.currency, formatMinor(x.price_minor), formatMinor(x.paid_minor), formatMinor(x.price_minor - x.paid_minor), formatMinor(x.cost_gel)]));
+    ['ნომერი', 'თარიღი', 'კლიენტი', 'საიდენტიფიკაციო კოდი', 'დასახელება', 'სერიული / VIN', 'სტატუსი', 'ვალუტა', 'ფასი', 'გადახდილი', 'დარჩა', 'თვითღირებულება ₾'],
+    results.map((x) => [x.number, x.date, x.customer, x.tax_id, x.title, x.serial, SALE_KA[x.status], x.currency, formatMinor(x.price_minor), formatMinor(x.paid_minor), formatMinor(x.price_minor - x.paid_minor), formatMinor(x.cost_gel)]));
 }
 
 // VAT position for a period: output VAT (3410) minus input VAT (1810), from the ledger.

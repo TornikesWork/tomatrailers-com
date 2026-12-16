@@ -52,9 +52,9 @@ describe('csv export', () => {
     expect([...bytes.slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf]); // BOM so Excel reads Georgian as UTF-8
     const text = new TextDecoder().decode(bytes); // the decoder drops the BOM
     const rows = text.trim().split('\r\n');
-    expect(rows[0]).toBe('date,entry,memo,status,account_code,account_name,currency,amount,rate,debit_gel,credit_gel');
+    expect(rows[0]).toBe('თარიღი,ჩანაწერის ID,აღწერა,სტატუსი,ანგარიშის კოდი,ანგარიში,ვალუტა,თანხა ვალუტაში,კურსი,დებეტი ₾,კრედიტი ₾');
     expect(rows.length).toBe(1 + 2 * 4); // sale, expense, reversed entry, reversal
-    expect(rows.filter((x) => x.includes(',reversed,')).length).toBe(2);
+    expect(rows.filter((x) => x.includes(',შებრუნებული,')).length).toBe(2);
     expect(rows.some((x) => x.startsWith('2026-12-03,') && x.includes(',7110,') && x.endsWith(',120.50,0.00'))).toBe(true);
   });
   it('quotes cells with commas, quotes and formula starts', async () => {
@@ -67,9 +67,9 @@ describe('csv export', () => {
     const c = await seed();
     const text = await (await call('/api/fin/export/trial-balance.csv?from=2026-12-01&to=2026-12-31', { cookie: c })).res.text();
     const rows = text.trim().split('\r\n');
-    expect(rows[0]).toBe('account_code,account_name,type,opening_gel,debit_gel,credit_gel,closing_gel');
-    expect(rows).toContain('1210,საბანკო ანგარიში GEL,asset,1000.00,0.00,120.50,879.50');
-    expect(rows).toContain('7510,მარკეტინგი,expense,30.00,0.00,0.00,30.00');
+    expect(rows[0]).toBe('ანგარიშის კოდი,ანგარიში,ტიპი,საწყისი ნაშთი ₾,დებეტი ₾,კრედიტი ₾,საბოლოო ნაშთი ₾');
+    expect(rows).toContain('1210,საბანკო ანგარიში GEL,აქტივი,1000.00,0.00,120.50,879.50');
+    expect(rows).toContain('7510,მარკეტინგი,ხარჯი,30.00,0.00,0.00,30.00');
   });
   it('needs a valid range', async () => {
     const c = await setupOwner();
@@ -126,8 +126,12 @@ describe('vat report', () => {
 describe('sales csv', () => {
   it('exports sales for the period, owner only', async () => {
     const c = await setupOwner();
+    await call('/api/fin/sales', { method: 'POST', cookie: c, body: { number: 'S-1', date: '2026-12-01', title: 'Trailer', currency: 'USD', rate: '2.7', price: '3000', cost: '0' } });
     const r = await call('/api/fin/export/sales.csv?from=2026-01-01&to=2026-12-31', { cookie: c });
     expect(r.status).toBe(200);
+    const rows = (await r.res.text()).trim().split('\r\n');
+    expect(rows[0]).toContain('ნომერი,თარიღი,კლიენტი,საიდენტიფიკაციო კოდი');
+    expect(rows[1]).toMatch(/^S-1,2026-12-01,,,Trailer,,(შეთავაზება|დაჯავშნილი),USD,3000\.00,0\.00,3000\.00,/);
     expect((await call('/api/fin/export/sales.csv?from=2026-12-31&to=2026-01-01', { cookie: c })).status).toBe(400);
   });
 });
