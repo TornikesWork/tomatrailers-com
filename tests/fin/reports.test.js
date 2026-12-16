@@ -93,6 +93,20 @@ describe('todo', () => {
   });
 });
 
+describe('owed totals', () => {
+  it('adds up every unpaid sale per currency, beyond the 20 listed', async () => {
+    const c = await setupOwner();
+    const sale = (n, currency, price) => call('/api/fin/sales', { method: 'POST', cookie: c, body: { number: 'S-' + n, date: '2026-12-01', title: 'T', currency, ...(currency === 'GEL' ? {} : { rate: '2.7' }), price, cost: '0' } });
+    for (let i = 0; i < 22; i++) await sale(i, 'GEL', '10');
+    const usd = (await sale('usd', 'USD', '1000')).data.sale;
+    const p = await call(`/api/fin/sales/${usd.id}/payments`, { method: 'POST', cookie: c, body: { date: '2026-12-02', amount: '400', currency: 'USD', rate: '2.7', account_id: 'acc-1220' } });
+    expect(p.status).toBe(200);
+    const t = (await call('/api/fin/reports/todo', { cookie: c })).data;
+    expect(t.owed).toHaveLength(20);
+    expect(t.owed_totals).toEqual([{ currency: 'GEL', balance_minor: 22000, n: 22 }, { currency: 'USD', balance_minor: 60000, n: 1 }]);
+  });
+});
+
 describe('statements', () => {
   it('P&L for the period, balance sheet balances', async () => {
     const c = await setupOwner();

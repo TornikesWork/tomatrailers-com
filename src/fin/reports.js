@@ -64,7 +64,7 @@ async function todo({ env }) {
   const db = env.DB;
   const day = todayTbs();
   const soon = new Date(Date.parse(day) + 3 * 864e5).toISOString().slice(0, 10);
-  const [owed, pickups, returns, payroll, transit, recurring, bank, wo] = await db.batch([
+  const [owed, pickups, returns, payroll, transit, recurring, bank, wo, owedTotals] = await db.batch([
     db.prepare(
       `SELECT s.id, s.number, s.title, s.currency, s.status, s.price_minor - COALESCE(SUM(CASE WHEN p.currency = s.currency THEN p.amount_minor END), 0) AS balance_minor
        FROM fin_sales s LEFT JOIN fin_sale_payments p ON p.sale_id = s.id
@@ -89,11 +89,19 @@ async function todo({ env }) {
       .bind(day.slice(0, 7), Number(soon.slice(0, 7) > day.slice(0, 7) ? 28 : soon.slice(8, 10))),
     db.prepare("SELECT COUNT(*) AS n FROM fin_bank_lines WHERE status = 'new'"),
     db.prepare("SELECT SUM(status = 'open') AS open, SUM(status = 'done' AND sale_id IS NULL) AS unsold FROM fin_work_orders"),
+    // Every unpaid sale, not only the 20 listed above; currencies are never added together.
+    db.prepare(
+      `SELECT currency, SUM(balance) AS balance_minor, COUNT(*) AS n FROM (
+         SELECT s.currency, s.price_minor - COALESCE(SUM(CASE WHEN p.currency = s.currency THEN p.amount_minor END), 0) AS balance
+         FROM fin_sales s LEFT JOIN fin_sale_payments p ON p.sale_id = s.id
+         WHERE s.status IN ('reserved','delivered') GROUP BY s.id)
+       WHERE balance > 0 GROUP BY currency ORDER BY currency = 'GEL' DESC, currency`
+    ),
   ]);
   const st = await stock(db);
   const stock_value_gel = st.reduce((t, i) => t + Math.round(Math.max(0, i.left) * i.unit_cost_gel), 0);
   const low_stock = (await stockGroups(db, st)).filter((g) => g.low);
-  return json({ today: day, low_stock, owed: owed.results, pickups: pickups.results, returns: returns.results, payroll: payroll.results, transit: transit.results, recurring: recurring.results, bank_new: bank.results[0].n, production: { open: wo.results[0].open || 0, unsold: wo.results[0].unsold || 0, stock_value_gel } });
+  return json({ today: day, low_stock, owed: owed.results, owed_totals: owedTotals.results, pickups: pickups.results, returns: returns.results, payroll: payroll.results, transit: transit.results, recurring: recurring.results, bank_new: bank.results[0].n, production: { open: wo.results[0].open || 0, unsold: wo.results[0].unsold || 0, stock_value_gel } });
 }
 
 /* ---------- CSV ---------- */
