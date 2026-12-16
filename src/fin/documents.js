@@ -103,10 +103,9 @@ async function rejectRoute({ req, env, user, params }) {
   const d = await loadDocument(env.DB, user, params.id);
   if (!d) return bad('Not found', 404);
   if (d.status === 'confirmed' || d.status === 'rejected') return bad('დოკუმენტი უკვე დამუშავებულია', 409);
-  await env.DB.batch([
-    env.DB.prepare("UPDATE fin_documents SET status = 'rejected' WHERE id = ?").bind(d.id),
-    audit(env.DB, user.id, 'document.reject', 'document', d.id, { status: d.status }, { status: 'rejected', reason: String(b.reason || '').slice(0, 500) }),
-  ]);
+  const r = await env.DB.prepare("UPDATE fin_documents SET status = 'rejected' WHERE id = ? AND status IN ('new','extracted','failed','skipped') AND entry_id IS NULL").bind(d.id).run();
+  if (!r.meta.changes) return bad('დოკუმენტი უკვე დამუშავებულია', 409);
+  await audit(env.DB, user.id, 'document.reject', 'document', d.id, { status: d.status }, { status: 'rejected', reason: String(b.reason || '').slice(0, 500) }).run();
   return json({ ok: true });
 }
 

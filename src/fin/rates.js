@@ -7,7 +7,11 @@ import { audit } from './audit.js';
 // { date, currencies: [{ code, quantity, rate, rateFormated }] }; rate is GEL per `quantity` units.
 // TODO verify against nbg.gov.ge before relying on it; manual rates always override.
 export const NBG_URL = 'https://nbg.gov.ge/gw/api/ct/monetarypolicy/currencies/en/json/';
-export const isDate = (d) => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d) && !isNaN(Date.parse(d + 'T00:00:00Z'));
+export const isDate = (d) => {
+  if (typeof d !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(d)) return false;
+  const t = new Date(d + 'T00:00:00Z');
+  return !isNaN(t) && t.toISOString().slice(0, 10) === d; // rejects 2026-02-30 etc.
+};
 
 // "2.7" / "2,6543" → GEL per unit × 1e6 (integer), null if invalid or <= 0.
 export function parseRateMicro(input) {

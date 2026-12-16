@@ -41,14 +41,15 @@ async function buildLines(db, date, lines, fetchFn) {
       if (!rate) throw new LedgerError(`კურსი ვერ მოიძებნა: ${currency} ${date}. ჩაწერეთ ხელით.`);
     }
     const gel = toGelMinor(amount, rate);
-    rows.push({ account_id, currency, amount_minor: amount, rate_micro: rate, debit_gel: l.side === 'debit' ? gel : 0, credit_gel: l.side === 'credit' ? gel : 0 });
+    rows.push({ side: l.side, account_id, currency, amount_minor: amount, rate_micro: rate, debit_gel: l.side === 'debit' ? gel : 0, credit_gel: l.side === 'credit' ? gel : 0 });
   }
   const diff = rows.reduce((s, r) => s + r.debit_gel - r.credit_gel, 0);
   if (diff !== 0) {
     const fx = rows.filter((r) => r.currency !== 'GEL');
     if (!fx.length || Math.abs(diff) > fx.length) throw new LedgerError('დებეტი და კრედიტი არ ემთხვევა');
     const big = fx.reduce((a, b) => (a.debit_gel + a.credit_gel >= b.debit_gel + b.credit_gel ? a : b));
-    if (big.debit_gel) big.debit_gel -= diff; else big.credit_gel += diff;
+    if (big.side === 'debit') big.debit_gel -= diff; else big.credit_gel += diff;
+    if (big.debit_gel < 0 || big.credit_gel < 0) throw new LedgerError('დებეტი და კრედიტი არ ემთხვევა');
   }
   return rows;
 }
@@ -90,13 +91,23 @@ export async function reverseEntry(env, user, entryId, memo) {
   const lines = (await db.prepare('SELECT account_id, currency, amount_minor, rate_micro, debit_gel, credit_gel FROM fin_lines WHERE entry_id = ?').bind(entryId).all()).results;
   const rows = lines.map((l) => ({ ...l, debit_gel: l.credit_gel, credit_gel: l.debit_gel }));
   const id = crypto.randomUUID();
-  await db.batch([
+  const stmts = [
     db.prepare("INSERT INTO fin_entries (id, date, memo, document_id, status, reverses_id, created_by, created) VALUES (?,?,?,?,'posted',?,?,?)")
       .bind(id, date, String(memo || 'შებრუნება').slice(0, 500), e.document_id, entryId, user.id, Date.now()),
     ...insertStmts(db, id, rows),
     db.prepare("UPDATE fin_entries SET status = 'reversed' WHERE id = ? AND status = 'posted'").bind(entryId),
     audit(db, user.id, 'entry.reverse', 'entry', entryId, { status: 'posted' }, { status: 'reversed', reversal_id: id }),
-  ]);
+    // A reversed document entry sends the document back to the inbox so it can be confirmed again.
+    ...(e.document_id ? [db.prepare(
+      "UPDATE fin_documents SET status = CASE WHEN extracted IS NOT NULL THEN 'extracted' ELSE 'skipped' END, entry_id = NULL WHERE id = ? AND entry_id = ?"
+    ).bind(e.document_id, entryId)] : []),
+  ];
+  try {
+    await db.batch(stmts);
+  } catch (err) {
+    if (/UNIQUE/i.test(String(err?.message))) throw new LedgerError('ჩანაწერი უკვე შებრუნებულია', 409);
+    throw err;
+  }
   return { id };
 }
 

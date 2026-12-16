@@ -22,8 +22,11 @@ CREATE TABLE fin_entries (
   status TEXT NOT NULL CHECK (status IN ('posted','reversed')), reverses_id TEXT,
   created_by TEXT NOT NULL, created INTEGER NOT NULL);
 CREATE INDEX fin_entries_date ON fin_entries (date);
--- One original entry per document (guards against double confirmation).
-CREATE UNIQUE INDEX fin_entries_document ON fin_entries (document_id) WHERE document_id IS NOT NULL AND reverses_id IS NULL;
+-- One live (posted, non-reversal) entry per document: guards against double confirmation,
+-- and frees the document again once its entry is reversed.
+CREATE UNIQUE INDEX fin_entries_document ON fin_entries (document_id) WHERE document_id IS NOT NULL AND reverses_id IS NULL AND status = 'posted';
+-- An entry can be reversed only once.
+CREATE UNIQUE INDEX fin_entries_reverses ON fin_entries (reverses_id) WHERE reverses_id IS NOT NULL;
 CREATE TABLE fin_lines (
   id INTEGER PRIMARY KEY AUTOINCREMENT, entry_id TEXT NOT NULL, account_id TEXT NOT NULL,
   currency TEXT NOT NULL, amount_minor INTEGER NOT NULL, rate_micro INTEGER NOT NULL,

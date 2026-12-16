@@ -67,8 +67,15 @@ async function markFailed(db, id, msg) {
 
 export async function extractDocument(env, docId, fetchFn = fetch, { force = false } = {}) {
   const db = env.DB;
-  const d = await db.prepare('SELECT id, r2_key, mime, status, ai_attempts FROM fin_documents WHERE id = ?').bind(docId).first();
+  const d = await db.prepare(
+    'SELECT d.id, d.r2_key, d.mime, d.status, d.ai_attempts, d.no_ai, u.ai_consent_at FROM fin_documents d LEFT JOIN fin_users u ON u.id = d.uploaded_by WHERE d.id = ?'
+  ).bind(docId).first();
   if (!d || !['new', 'failed', 'extracted'].includes(d.status)) return;
+  if (!d.ai_consent_at || d.no_ai) {
+    // consent revoked (or no-AI document): never send it to Gemini
+    await db.prepare("UPDATE fin_documents SET status = 'skipped' WHERE id = ? AND status IN ('new','failed')").bind(d.id).run();
+    return;
+  }
   if (d.status === 'extracted' && !force) return;
   if (!force && d.ai_attempts >= MAX_ATTEMPTS) return;
   if (!env.GEMINI_API_KEY) return markFailed(db, d.id, 'GEMINI_API_KEY არ არის დაყენებული');
