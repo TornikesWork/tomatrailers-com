@@ -1,15 +1,12 @@
 import { bad } from './http.js';
 import { requireUser, requireRole } from './auth.js';
 import { routes as userRoutes } from './users.js';
+import { routes as rateRoutes } from './rates.js';
 
-const ROUTES = [...userRoutes].map((r) => ({
+const ROUTES = [userRoutes, rateRoutes].flat().map((r) => ({
   ...r,
   re: new RegExp('^/api/fin' + r.path.replace(/:(\w+)/g, '(?<$1>[\\w-]+)') + '$'),
 }));
-
-export function addRoutes(list) {
-  for (const r of list) ROUTES.push({ ...r, re: new RegExp('^/api/fin' + r.path.replace(/:(\w+)/g, '(?<$1>[\\w-]+)') + '$') });
-}
 
 export async function handleFinance(req, env, ctx) {
   const p = new URL(req.url).pathname;
