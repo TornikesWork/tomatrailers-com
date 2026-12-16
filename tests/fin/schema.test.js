@@ -9,8 +9,8 @@ it('creates finance tables and seeds accounts', async () => {
 });
 
 it('unknown finance route is 404 JSON and site routes still work', async () => {
-  const r = await SELF.fetch('https://x/api/fin/nope');
+  const r = await SELF.fetch('https://finance.tomatrailers.com/api/fin/nope');
   expect(r.status).toBe(404);
   expect((await r.json()).error).toBeTruthy();
-  expect((await SELF.fetch('https://x/api/models')).status).toBe(200);
+  expect((await SELF.fetch('https://tomatrailers.com/api/models')).status).toBe(200);
 });

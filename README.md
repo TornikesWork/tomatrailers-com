@@ -27,12 +27,14 @@ echo "ADMIN_PASSWORD=test" > .dev.vars
 npm run dev
 ```
 
-## ფინანსები (`/finance`)
+## ფინანსები (`finance.tomatrailers.com`)
 
 შპს Toma Trailers-ის ფინანსების აპი: შესვლა როლებით (მფლობელი, ბუღალტერი, თანამშრომელი), ჩეკების და ინვოისების შემოსულები, AI-ით ამოკითხვა (Google Gemini), ორმაგი ჩანაწერის ბუღალტერია ლარში (USD/EUR/CNY ეროვნული ბანკის კურსით), ცვლილებების ჟურნალი, თვის დახურვა და ყოველდღიური სარეზერვო ასლი.
 
 - სერვერი: `src/fin/*` (`/api/fin/*` მარშრუტები), ბაზის სქემა: `migrations/0001_finance.sql`
 - ეკრანები: `public/finance/` (ქართულად, ტელეფონზე შეიძლება „მთავარ ეკრანზე დამატება“)
+- მისამართი: `https://finance.tomatrailers.com` (ცვლადი `FINANCE_HOST`). ამ ქვედომენზე მხოლოდ ფინანსების აპი იხსნება; `tomatrailers.com/finance` იქ გადამისამართდება, საჯარო საიტის API და ადმინი ქვედომენზე დახურულია. ქვედომენს `wrangler deploy` თვითონ ქმნის (custom domain).
+- დამატებითი დაცვა (რეკომენდებული): Cloudflare-ის პანელში Zero Trust → Access → Applications → `finance.tomatrailers.com`, წესი: მხოლოდ თქვენი და ბუღალტრის ელფოსტა. შესვლამდე ელფოსტაზე კოდი მოვა.
 - დიზაინი და გეგმა: `docs/superpowers/specs/`, `docs/superpowers/plans/`
 
 ### პირველი გაშვება (ერთხელ)
@@ -44,7 +46,7 @@ npm run dev
 3. **Gemini მოდელი:** `wrangler.jsonc`-ში `GEMINI_MODEL` (ახლა `gemini-2.5-flash`). გაშვებამდე შეამოწმეთ, რომ ეს მოდელი ჯერ კიდევ ხელმისაწვდომია ai.google.dev-ზე.
 4. **ბაზის ცხრილები:** `npx wrangler d1 migrations apply tomatrailers-com-db --remote`
 5. **გაშვება:** `npm run deploy`
-6. **მფლობელის ანგარიში:** გახსენით `https://tomatrailers.com/finance/#/setup`, ჩაწერეთ `FIN_SETUP_TOKEN`, სახელი, ელფოსტა და პაროლი (მინ. 10 სიმბოლო). ეს მხოლოდ ერთხელ მუშაობს.
+6. **მფლობელის ანგარიში:** გახსენით `https://finance.tomatrailers.com/#/setup`, ჩაწერეთ `FIN_SETUP_TOKEN`, სახელი, ელფოსტა და პაროლი (მინ. 10 სიმბოლო). ეს მხოლოდ ერთხელ მუშაობს.
 
 ### მნიშვნელოვანი
 
@@ -66,4 +68,4 @@ npm run dev
 npm install
 npm test
 ```
-`.dev.vars`-ში ლოკალურად: `ADMIN_PASSWORD`, `FIN_SETUP_TOKEN`, `GEMINI_API_KEY`. ლოკალური ბაზა: `npx wrangler d1 migrations apply tomatrailers-com-db --local`.
+`.dev.vars`-ში ლოკალურად: `ADMIN_PASSWORD`, `FIN_SETUP_TOKEN`, `GEMINI_API_KEY` და `FINANCE_HOST=` (ცარიელი: ლოკალურად აპი `http://127.0.0.1:8787/finance/`-ზე გაიხსნება). ლოკალური ბაზა: `npx wrangler d1 migrations apply tomatrailers-com-db --local`.

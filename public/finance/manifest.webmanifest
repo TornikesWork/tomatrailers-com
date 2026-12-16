@@ -1,11 +1,11 @@
 {
   "name": "Toma Finance",
   "short_name": "Finance",
-  "start_url": "/finance/",
-  "scope": "/finance/",
+  "start_url": "./",
+  "scope": "./",
   "display": "standalone",
   "background_color": "#121316",
   "theme_color": "#121316",
   "lang": "ka",
-  "icons": [{ "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml" }]
+  "icons": [{ "src": "favicon.svg", "sizes": "any", "type": "image/svg+xml" }]
 }

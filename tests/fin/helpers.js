@@ -8,7 +8,7 @@ export async function call(path, { method = 'GET', body, cookie, headers = {}, r
   let b;
   if (raw !== undefined) b = raw;
   else if (body !== undefined) { b = JSON.stringify(body); h['content-type'] = 'application/json'; }
-  const r = await SELF.fetch('https://x' + path, { method, body: b, headers: h });
+  const r = await SELF.fetch('https://finance.tomatrailers.com' + path, { method, body: b, headers: h });
   let data = null;
   const ct = r.headers.get('content-type') || '';
   if (ct.includes('application/json')) data = await r.json();

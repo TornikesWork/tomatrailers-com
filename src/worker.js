@@ -104,12 +104,44 @@ async function sendMail(env, m) {
   return true;
 }
 
+/* ---------- finance subdomain ---------- */
+const sameOrigin = (req, url) => {
+  const origin = req.headers.get('origin');
+  if (!origin) return true;
+  try { return new URL(origin).host === url.host; } catch { return false; }
+};
+
+// finance.tomatrailers.com: only the finance app (files under public/finance) and /api/fin/*.
+async function financeHost(req, env, ctx, url) {
+  const p = url.pathname;
+  if (p.startsWith('/api/fin/')) {
+    if (req.method !== 'GET' && req.method !== 'HEAD' && !sameOrigin(req, url)) return bad('Forbidden', 403);
+    return handleFinance(req, env, ctx);
+  }
+  if (p.startsWith('/api/') || p.startsWith('/img/')) return bad('Not found', 404);
+  const assetUrl = new URL(url);
+  assetUrl.pathname = p === '/' ? '/finance/' : '/finance' + p;
+  const res = await env.ASSETS.fetch(new Request(assetUrl, req));
+  const out = new Response(res.body, res);
+  out.headers.set('x-robots-tag', 'noindex, nofollow');
+  out.headers.set('x-frame-options', 'DENY');
+  out.headers.set('referrer-policy', 'same-origin');
+  out.headers.set('x-content-type-options', 'nosniff');
+  return out;
+}
+
 /* ---------- router ---------- */
 export default {
   async fetch(req, env, ctx) {
     const url = new URL(req.url);
     const p = url.pathname;
     const method = req.method;
+    const FH = env.FINANCE_HOST; // empty in local dev: finance then lives at /finance on the same host
+    if (FH) {
+      if (url.host === FH) return financeHost(req, env, ctx, url);
+      if (p === '/finance' || p.startsWith('/finance/')) return Response.redirect(`https://${FH}/`, 301);
+      if (p.startsWith('/api/fin/')) return bad('Not found', 404);
+    }
 
     if (p.startsWith('/img/')) {
       const obj = await env.IMAGES.get(p.slice(5), { type: 'stream', cacheTtl: 86400 });

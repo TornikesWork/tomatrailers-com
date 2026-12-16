@@ -7,17 +7,18 @@
     "directory": "./public",
     "binding": "ASSETS",
     "not_found_handling": "single-page-application",
-    "run_worker_first": ["/api/*", "/img/*"]
+    "run_worker_first": true
   },
   "d1_databases": [{ "binding": "DB", "database_name": "tomatrailers-com-db", "database_id": "e447d77b-a96f-4d25-8cc3-e79d542dd3f9", "migrations_dir": "migrations" }],
   "kv_namespaces": [{ "binding": "IMAGES", "id": "0a490f42f4cb46e1bec5158ebda65d60" }],
   "r2_buckets": [{ "binding": "DOCS", "bucket_name": "tomatrailers-fin-docs" }],
   "triggers": { "crons": ["*/15 * * * *", "0 2 * * *"] },
   "send_email": [{ "name": "MAILER" }],
-  "vars": { "CONTACT_FROM": "website@tomatrailers.com", "GEMINI_MODEL": "gemini-2.5-flash" },
+  "vars": { "CONTACT_FROM": "website@tomatrailers.com", "GEMINI_MODEL": "gemini-2.5-flash", "FINANCE_HOST": "finance.tomatrailers.com" },
   "routes": [
     { "pattern": "tomatrailers.com", "custom_domain": true },
-    { "pattern": "www.tomatrailers.com", "custom_domain": true }
+    { "pattern": "www.tomatrailers.com", "custom_domain": true },
+    { "pattern": "finance.tomatrailers.com", "custom_domain": true }
   ],
   "observability": { "enabled": true }
 }
