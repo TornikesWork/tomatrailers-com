@@ -62,8 +62,9 @@ ${accounts.map((a) => `${a.code} — ${a.name} (${a.type})`).join('\n')}
 confidence: 0..1, how sure you are about total and date. Use null for anything not visible.`;
 
 // count=false: the failure is not the document's fault (free-tier quota), so it is retried later without using up its attempts.
+// A receipt that was already read stays readable when a second reading fails.
 async function markFailed(db, id, msg, count = true) {
-  await db.prepare(`UPDATE fin_documents SET status = 'failed', ai_error = ?, ai_attempts = ai_attempts + ${count ? 1 : 0} WHERE id = ? AND status IN ('new','failed','extracted')`).bind(String(msg).slice(0, 300), id).run();
+  await db.prepare(`UPDATE fin_documents SET status = CASE WHEN extracted IS NULL THEN 'failed' ELSE 'extracted' END, ai_error = ?, ai_attempts = ai_attempts + ${count ? 1 : 0} WHERE id = ? AND status IN ('new','failed','extracted')`).bind(String(msg).slice(0, 300), id).run();
 }
 
 const models = (env) => [...new Set([env.GEMINI_MODEL || 'gemini-flash-latest',

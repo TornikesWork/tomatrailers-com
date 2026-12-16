@@ -57,14 +57,15 @@ async function list({ req, env }) {
   const status = new URL(req.url).searchParams.get('status') || 'new';
   if (!['new', 'posted', 'ignored'].includes(status)) return bad('არასწორი სტატუსი');
   const db = env.DB;
+  const { n: total } = await db.prepare('SELECT COUNT(*) AS n FROM fin_bank_lines WHERE status = ?').bind(status).first();
   const { results } = await db.prepare(
     `SELECT l.*, a.code AS acc_code, a.name AS acc_name FROM fin_bank_lines l JOIN fin_accounts a ON a.id = l.account_id
      WHERE l.status = ? ORDER BY l.date ${status === 'new' ? 'ASC' : 'DESC'} LIMIT 300`
   ).bind(status).all();
-  // Suggest the category used last time for a line with the same description start.
-  const past = (await db.prepare("SELECT substr(description, 1, 24) AS k, category_id FROM fin_bank_lines WHERE status = 'posted' AND category_id IS NOT NULL ORDER BY date").all()).results;
+  // Suggest the category used last time for a line with the same description start and the same direction (money in or out).
+  const past = (await db.prepare("SELECT (amount_minor < 0) || substr(description, 1, 24) AS k, category_id, MAX(date) FROM fin_bank_lines WHERE status = 'posted' AND category_id IS NOT NULL GROUP BY k").all()).results;
   const memory = new Map(past.map((p) => [p.k, p.category_id]));
-  return json({ lines: results.map((l) => ({ ...l, suggest: memory.get(l.description.slice(0, 24)) || null })) });
+  return json({ total, lines: results.map((l) => ({ ...l, suggest: memory.get((l.amount_minor < 0 ? '1' : '0') + l.description.slice(0, 24)) || null })) });
 }
 
 async function postLine({ req, env, user, params }) {

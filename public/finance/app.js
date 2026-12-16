@@ -603,6 +603,7 @@ async function viewParties() {
       <label><input type="checkbox" name="active" checked> აქტიური</label>
       <p class="err" id="pe"></p><button class="btn">შენახვა</button> <button type="reset" class="btn ghost">გასუფთავება</button></form>`;
   const f = $('#pf');
+  tableFilter([$('table', app)], 'სახელი, ს/კ, კონტაქტი…');
   $('table').onclick = (e) => {
     const p = parties.find((x) => x.id === e.target.dataset.edit);
     if (!p) return;
@@ -625,6 +626,16 @@ async function viewParties() {
 /* ---------- purchases ---------- */
 const PSTATUS = { draft: 'მონახაზი', ordered: 'შეკვეთილი', shipped: 'გზაშია', received: 'მიღებული', closed: 'დახურული' };
 const CKIND = { payment: 'გადახდა მომწოდებელს', freight: 'ტრანსპორტი / ფორვარდერი', customs: 'ბაჟი', vat: 'იმპორტის დღგ', other: 'სხვა ხარჯი' };
+
+// A quick text filter over tables that are already on the page; short tables do not need it.
+function tableFilter(tables, hint) {
+  const rows = tables.filter(Boolean).flatMap((t) => [...t.rows].slice(1));
+  if (rows.length < 10) return;
+  const i = document.createElement('input');
+  i.type = 'search'; i.placeholder = hint; i.setAttribute('aria-label', 'ძიება სიაში'); i.style.marginBottom = '12px';
+  i.oninput = () => { const q = i.value.trim().toLowerCase(); rows.forEach((r) => { r.hidden = !!q && !r.textContent.toLowerCase().includes(q); }); };
+  tables[0].closest('.card').before(i);
+}
 
 // Long lists: text and status filter kept in the address, 50 rows at a time.
 async function filteredList({ page, path, key, statuses, hint, card, none }) {
@@ -1090,7 +1101,7 @@ async function viewReports() {
   const q = new URLSearchParams(location.hash.split('?')[1] || '');
   const from = q.get('from') || t.slice(0, 4) + '-01-01', to = q.get('to') || t;
   const qs = new URLSearchParams({ from, to });
-  const [d, vat] = await Promise.all([api('/reports/statements?' + qs), api('/reports/vat?' + qs)]);
+  const [d, vat, { models }] = await Promise.all([api('/reports/statements?' + qs), api('/reports/vat?' + qs), api('/reports/models?' + qs)]);
   if (!live()) return;
   const rows = (list) => list.map((x) => `<tr><td>${esc(x.code)} ${esc(x.name)}</td><td class="num">${money(x.amount)}</td></tr>`).join('') || '<tr><td class="muted" colspan="2">—</td></tr>';
   const tot = (label, v, cls = '') => `<tr><th>${label}</th><th class="num ${cls}">${money(v)}</th></tr>`;
@@ -1125,6 +1136,9 @@ async function viewReports() {
         ${tot('ვალდებულებები + კაპიტალი', bs.liabilities_total + bs.equity_total)}</table>
         ${diff ? `<p class="err">ბალანსი არ ემთხვევა: ${money(diff)} ₾</p>` : '<p class="small pos">✓ ბალანსი ემთხვევა</p>'}</div>
     </div>
+    ${models.length ? `<div class="card scroll" style="margin:16px 0"><h2 style="margin-top:0">მოგება მოდელების მიხედვით</h2><table class="cards"><tr><th>მოდელი</th><th class="num">მიწოდებული</th><th class="num">შემოსავალი ₾</th><th class="num">თვითღირებულება ₾</th><th class="num">მოგება ₾</th><th class="num">საშუალოდ ერთზე ₾</th></tr>
+      ${models.map((m) => `<tr><td>${m.name ? esc(m.name) : 'მოდელის გარეშე'}</td><td class="num">${m.units}</td><td class="num">${money(m.net_gel)}</td><td class="num">${money(m.cost_gel)}</td><td class="num ${m.profit_gel < 0 ? 'neg' : 'pos'}">${money(m.profit_gel)}</td><td class="num">${money(Math.round(m.profit_gel / m.units))}</td></tr>`).join('')}</table>
+      <p class="small muted">მხოლოდ ამ პერიოდში მიწოდებული გაყიდვები, დღგ-ის გარეშე. საერთო ხარჯები (ქირა, მარკეტინგი, ხელფასი) აქ არ აკლდება.</p></div>` : ''}
     <div class="card"><h2 style="margin-top:0">დღგ პერიოდში</h2><table>
       <tr><td>გადასახდელი დღგ (გაყიდვები)</td><td class="num">${money(vat.output_vat)}</td></tr>
       <tr><td>ჩასათვლელი დღგ (შესყიდვები)</td><td class="num">${money(vat.input_vat)}</td></tr>
@@ -1350,7 +1364,7 @@ const BANK_TAB = { new: 'დასამუშავებელი', posted: '�
 async function viewBank(tab) {
   tab = BANK_TAB[tab] ? tab : 'new';
   const live = liveCheck();
-  const [{ lines }, accs] = await Promise.all([api('/bank?status=' + tab), accounts()]);
+  const [{ lines, total }, accs] = await Promise.all([api('/bank?status=' + tab), accounts()]);
   if (!live()) return;
   const moneyOpts = accOpts(accs, 'acc-1210', isMoney);
   const catOpts = (l) => `<option value="">— კატეგორია —</option>` + accs.filter((a) => a.active && a.id !== l.account_id).map((a) => `<option value="${esc(a.id)}" ${a.id === l.suggest ? 'selected' : ''}>${esc(a.code)} ${esc(a.name)}</option>`).join('');
@@ -1361,6 +1375,7 @@ async function viewBank(tab) {
         <div><label>ფაილი</label><input type="file" id="bfile" accept=".csv,text/csv,text/plain"></div></div>
       <div id="bmap"></div></details>
     <div class="row" style="margin:14px 0">${Object.entries(BANK_TAB).map(([k, v]) => `<a class="btn ${k === tab ? '' : 'ghost'} small" href="#/bank/${k}">${v}</a>`).join('')}</div>
+    ${total > lines.length ? `<p class="small muted">ნაჩვენებია ${lines.length} სტრიქონი ${total}-დან.${tab === 'new' ? ' ამათი დამუშავების შემდეგ განაახლეთ გვერდი.' : ''}</p>` : ''}
     <div class="list">${lines.map((l) => `<div class="card entry" style="margin-bottom:8px" data-id="${esc(l.id)}">
       <div class="row" style="justify-content:space-between"><b>${esc(l.date)}</b><b class="${l.amount_minor < 0 ? 'neg' : 'pos'}">${l.amount_minor < 0 ? '−' : '+'}${money(Math.abs(l.amount_minor))} ${esc(l.currency)}</b></div>
       <div class="small">${esc(l.description) || '<span class="muted">აღწერის გარეშე</span>'}</div><div class="small muted">${esc(l.acc_code)} ${esc(l.acc_name)}</div>
@@ -1517,6 +1532,7 @@ async function viewStock() {
     <p class="small muted">ჩაწერეთ მინიმალური რაოდენობა. როცა ნაშთი ამ რიცხვამდე ან ქვემოთ ჩამოვა, „მთავარზე“ შეგახსენებთ. ცარიელი = არ შემახსენო. ერთი და იმავე ნაწილის შესყიდვები კოდით ჯამდება, კოდის გარეშე კი დასახელებით.</p>
     <div class="card scroll"><table class="cards" id="mins"><tr><th>მასალა</th><th class="num">დარჩა სულ</th><th class="num">მინიმუმი</th></tr>
     ${groups.map((g) => `<tr><td>${esc(g.name)}${g.sku ? ' <span class="small muted">' + esc(g.sku) + '</span>' : ''}${g.low ? ' <span class="small neg">მთავრდება</span>' : ''}</td><td class="num">${g.left}</td><td class="num"><input data-key="${esc(g.key)}" aria-label="მინიმუმი: ${esc(g.name)}" inputmode="decimal" value="${g.min_qty ?? ''}" style="width:110px"></td></tr>`).join('')}</table></div>` : ''}`;
+  tableFilter([$('table', app), $('#mins')], 'დასახელება, კოდი ან შესყიდვა…');
   if (!groups.length) return;
   $('#mins').onchange = async (e) => {
     try { await api('/materials/min', { method: 'PUT', body: { key: e.target.dataset.key, min_qty: e.target.value } }); toast('შენახულია'); if (live()) viewStock(); } catch (er) { toast(er.message); }

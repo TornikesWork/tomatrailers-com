@@ -246,7 +246,27 @@ async function cancel({ env, user, params }) {
   return json(await view(env.DB, s.id));
 }
 
+// What each model really earned: delivered sales of the period, without VAT, in GEL (the same numbers as on the sale page).
+async function models({ req, env }) {
+  const u = new URL(req.url).searchParams, from = u.get('from'), to = u.get('to');
+  if (!isDate(from) || !isDate(to) || from > to) return bad('მიუთითეთ სწორი პერიოდი (from ≤ to)');
+  const vf = await vatFrom(env.DB);
+  const { results } = await env.DB.prepare(
+    `SELECT s.*, p.name AS product_name FROM fin_sales s LEFT JOIN fin_products p ON p.id = s.product_id
+     WHERE s.status = 'delivered' AND s.delivered_on >= ? AND s.delivered_on <= ?`
+  ).bind(from, to).all();
+  const by = new Map();
+  for (const s of results) {
+    const c = saleCalc(s, [], vf), id = s.product_id || null;
+    const m = by.get(id) || { id, name: s.product_name ?? null, units: 0, net_gel: 0, cost_gel: 0, profit_gel: 0 };
+    m.units++; m.net_gel += c.net_gel; m.cost_gel += s.cost_gel; m.profit_gel += c.profit_gel;
+    by.set(id, m);
+  }
+  return json({ models: [...by.values()].sort((a, b) => b.profit_gel - a.profit_gel) });
+}
+
 export const routes = [
+  { method: 'GET', path: '/reports/models', roles: ['owner', 'accountant'], handler: models },
   { method: 'GET', path: '/products', roles: OA, handler: listProducts },
   { method: 'POST', path: '/products', roles: OA, handler: createProduct },
   { method: 'PUT', path: '/products/:id', roles: OA, handler: updateProduct },
