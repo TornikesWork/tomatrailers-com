@@ -15,11 +15,12 @@ export const cleanEmail = (v) => String(v ?? '').trim().toLowerCase();
 const bytes = (s) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
 const part = (s) => JSON.parse(new TextDecoder().decode(bytes(s)));
 
-export async function authUrl(env, redirect, { state, verifier, nonce }) {
+/** `quiet`: the person is coming from our own menu, so Google is not asked to show its account chooser. */
+export async function authUrl(env, redirect, { state, verifier, nonce }, quiet = false) {
   const to = new URL(AUTH);
   to.search = new URLSearchParams({
     client_id: env.GOOGLE_CLIENT_ID, redirect_uri: redirect, response_type: 'code', scope: 'openid email profile',
-    state, nonce, code_challenge: await sha(verifier), code_challenge_method: 'S256', prompt: 'select_account',
+    state, nonce, code_challenge: await sha(verifier), code_challenge_method: 'S256', ...(!quiet && { prompt: 'select_account' }),
   }).toString();
   return to.toString();
 }

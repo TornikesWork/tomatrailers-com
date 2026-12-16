@@ -1,10 +1,12 @@
 // Who may open what. One list, in D1, checked on the server on every request.
 import { authUrl, exchange, random, sha, cleanEmail } from './google.js';
+import { ROLES, rolesByEmail, setRole } from '../fin/account.js';
 
 /** Add a new protected thing here; its name and link then appear in the menu and the owner panel. */
 export const RESOURCES = [
-  { id: 'app', url: 'https://app.tomatrailers.com' },
-  { id: 'finance', url: 'https://finance.tomatrailers.com' },
+  // /auth/start?auto=1: straight in if already signed in there, otherwise Google without the account chooser.
+  { id: 'app', url: 'https://app.tomatrailers.com/auth/start?auto=1' },
+  { id: 'finance', url: 'https://finance.tomatrailers.com/auth/start?auto=1' },
 ];
 const IDS = RESOURCES.map((r) => r.id);
 const STATUSES = ['pending', 'approved', 'blocked'];
@@ -127,15 +129,18 @@ async function meRoute(req, env) {
 
 async function listPeople(env) {
   const { results } = await env.DB.prepare('SELECT id, email, name, picture, status, seen FROM site_people ORDER BY created DESC').all();
-  return json({ people: await Promise.all(results.map((p) => view(env, p))), resources: IDS });
+  const roles = await rolesByEmail(env.DB);
+  return json({ people: await Promise.all(results.map(async (p) => ({ ...(await view(env, p)), financeRole: roles[cleanEmail(p.email)] || null }))), resources: IDS });
 }
 
 async function setPerson(req, env, id) {
   const b = await req.json().catch(() => null);
-  if (!b || !STATUSES.includes(b.status) || !Array.isArray(b.grants) || !b.grants.every((g) => IDS.includes(g))) return json({ error: 'bad request' }, 400);
-  const p = await env.DB.prepare('SELECT id, email FROM site_people WHERE id = ?').bind(id).first();
+  if (!b || !STATUSES.includes(b.status) || !Array.isArray(b.grants) || !b.grants.every((g) => IDS.includes(g)) || (b.financeRole !== undefined && !ROLES.includes(b.financeRole))) return json({ error: 'bad request' }, 400);
+  const p = await env.DB.prepare('SELECT id, email, name FROM site_people WHERE id = ?').bind(id).first();
   if (!p) return json({ error: 'not found' }, 404);
   if (isOwner(env, p)) return json({ error: 'the owner cannot be changed' }, 403);
+  if (b.status === 'approved' && b.grants.includes('finance')
+    && !(await setRole(env.DB, { email: cleanEmail(p.email), name: p.name }, b.financeRole, cleanEmail(env.OWNER_EMAIL)))) return json({ error: 'ფინანსებს მფლობელის გარეშე ვერ დავტოვებ' }, 409);
   await env.DB.batch([
     env.DB.prepare('UPDATE site_people SET status = ? WHERE id = ?').bind(b.status, id),
     env.DB.prepare('DELETE FROM site_grants WHERE person = ?').bind(id),

@@ -188,6 +188,7 @@ document.addEventListener('click',()=>{const m=document.getElementById('acctMenu
 /* ---------- owner panel (Georgian only) ---------- */
 const ST={pending:'ელოდება',approved:'დადასტურებული',blocked:'დაბლოკილი'};
 const RN={app:'აპი',finance:'ფინანსები'};
+const FR={staff:'თანამშრომელი',accountant:'ბუღალტერი',owner:'მფლობელი'};
 async function peopleLoad(){try{Q.list=await api('/api/people');Q.err=''}catch(e){Q.list={people:[],resources:[]};Q.err=e.message}}
 function peopleView(){
   const wrap=x=>`${pagehead('ადამიანები','ვის რაზე აქვს წვდომა')}<section class="band"><div class="wrap">${x}</div></section>`;
@@ -197,6 +198,7 @@ function peopleView(){
   return wrap(`<div class="ppl">${Q.list.people.map(p=>`<div class="mi" data-id="${esc(p.id)}"><b>${esc(p.name)}</b> <small>· ${esc(p.email)}</small>${p.owner?'<p>მფლობელი · ყველაფერზე აქვს წვდომა</p>':`
     <div class="ctl"><select aria-label="სტატუსი">${Object.keys(ST).map(k=>`<option value="${k}"${p.status===k?' selected':''}>${ST[k]}</option>`).join('')}</select>
     ${Q.list.resources.map(r=>`<label><input type="checkbox" value="${esc(r)}"${p.grants.includes(r)?' checked':''}> ${RN[r]||esc(r)}</label>`).join('')}
+    ${Q.list.resources.includes('finance')?`<label>როლი ფინანსებში <select data-role>${Object.keys(FR).map(k=>`<option value="${k}"${(p.financeRole||'staff')===k?' selected':''}>${FR[k]}</option>`).join('')}</select></label>`:''}
     <button type="button" class="btn sm" data-save="${esc(p.id)}">შენახვა</button><span role="status"></span></div>`}</div>`).join('')}</div>`);
 }
 app.addEventListener('click',async e=>{
@@ -205,7 +207,7 @@ app.addEventListener('click',async e=>{
   // Ticking a box for somebody still waiting approves them.
   if(sel.value==='pending'&&grants.length)sel.value='approved';
   b.disabled=true;
-  try{await api('/api/people/'+encodeURIComponent(b.dataset.save),{method:'PUT',body:JSON.stringify({status:sel.value,grants})});out.textContent='შენახულია';await loadMe();acctView()}
+  try{await api('/api/people/'+encodeURIComponent(b.dataset.save),{method:'PUT',body:JSON.stringify({status:sel.value,grants,financeRole:row.querySelector('[data-role]')?.value})});out.textContent='შენახულია';await loadMe();acctView()}
   catch(err){out.textContent='ვერ შეინახა: '+err.message}
   b.disabled=false;
 });

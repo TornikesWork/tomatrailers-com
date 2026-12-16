@@ -90,7 +90,7 @@ describe('permissions are checked on the server', () => {
     const owner = (await signIn('owner')).cookie, friend = (await signIn('friend')).cookie;
     const id = await idOf(owner, 'friend');
     expect((await set(owner, id, { status: 'approved', grants: ['app'] })).status).toBe(200);
-    expect((await me(friend)).user.links).toEqual([{ id: 'app', url: 'https://app.tomatrailers.com' }]);
+    expect((await me(friend)).user.links).toEqual([{ id: 'app', url: 'https://app.tomatrailers.com/auth/start?auto=1' }]);
     await set(owner, id, { status: 'blocked', grants: ['app'] });
     expect((await me(friend)).user.links).toEqual([]);
   });

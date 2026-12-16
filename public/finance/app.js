@@ -77,7 +77,7 @@ window.addEventListener('hashchange', route);
 const WHY = {
   pending: 'მოთხოვნა გაგზავნილია. მფლობელმა tomatrailers.com-ის „ადამიანები“ გვერდზე „ფინანსები“ უნდა მოგინიშნოთ.',
   blocked: 'წვდომა არ გაქვთ.',
-  norole: 'საიტის ნებართვა გაქვთ, მაგრამ ფინანსებში როლი არ გაქვთ. მფლობელმა „მომხმარებლებში“ უნდა დაგამატოთ.',
+  off: 'თქვენი ანგარიში ფინანსებში გათიშულია. მფლობელმა tomatrailers.com-ის „ადამიანები“ გვერდზე თავიდან უნდა შეინახოს.',
   failed: 'შესვლა ვერ მოხერხდა. სცადეთ თავიდან.',
 };
 // With Google sign-in there are no passwords anywhere in the app.
@@ -1102,9 +1102,9 @@ function viewHelp() {
       'გადაამოწმეთ: თქვენი ფოსტიდან გაგზავნეთ ქვითარი docs@tomatrailers.com-ზე და ნახეთ „შემოსულებში“.',
     ])}</details>
     <details class="card"><summary><b>ბუღალტრის ან თანამშრომლის დამატება</b></summary>${step([
-      'Cloudflare → Zero Trust → Access → Applications → <b>Toma Finance</b> → Policies → „Owner + accountant“ → Emails-ში დაამატეთ მისი ელფოსტა.',
-      'tomatrailers.com → „ადამიანები“: მას შემდეგ, რაც ერთხელ Google-ით შესვლას სცდის, მოუნიშნეთ „ფინანსები“.',
-      'აქ, „მეტი“ → „მომხმარებლები“: შექმენით მომხმარებელი იმავე ელფოსტით და როლით: <b>ბუღალტერი</b> (ყველაფერს ხედავს, დაყენებას ვერ ცვლის) ან <b>თანამშრომელი</b> (მხოლოდ საკუთარ ქვითრებს ტვირთავს).',
+      'სანამ Google-ის შესვლა საცდელ რეჟიმშია (Testing): Google Cloud → OAuth consent screen → Audience → Test users-ში ჩაწერეთ მისი Gmail.',
+      'ის შედის tomatrailers.com-ზე და აჭერს „შესვლას“.',
+      'tomatrailers.com → „ადამიანები“: მონიშნეთ „ფინანსები“, აირჩიეთ როლი (<b>ბუღალტერი</b> ყველაფერს ხედავს, დაყენებას ვერ ცვლის; <b>თანამშრომელი</b> მხოლოდ საკუთარ ქვითრებს ტვირთავს) და დააჭირეთ „შენახვას“.',
       'გაუგზავნეთ ბმული finance.tomatrailers.com. შევა Google-ით, პაროლი არ სჭირდება.',
     ])}</details>
     <details class="card"><summary><b>რა უნდა გადაამოწმოს ბუღალტერმა</b></summary>${step([
@@ -1114,7 +1114,7 @@ function viewHelp() {
       'აპის ინვოისი არ არის საგადასახადო ანგარიშ-ფაქტურა. ანგარიშ-ფაქტურა rs.ge-ზე გამოიწერება.',
     ])}</details>
     <details class="card"><summary><b>უსაფრთხოება</b></summary>${step([
-      'შესვლა ორმაგად არის დაცული: Cloudflare Access (ელფოსტის კოდი) და Google-ით შესვლა საიტის ნებართვით.',
+      'შესვლა მხოლოდ Google-ით შეიძლება და მხოლოდ მათთვის, ვისაც საიტის „ადამიანები“ გვერდზე „ფინანსები“ აქვს მონიშნული.',
       'მონაცემების სარეზერვო ასლი ყოველ ღამე ავტომატურად იქმნება.',
       'ჩანაწერი არასოდეს იშლება: შეცდომისას „შებრუნება“ კეთდება და ყველა ცვლილება ჟურნალში იწერება.',
       'პაროლს, ტოკენს ან API გასაღებს ჩატში ნუ გაუზიარებთ. მხოლოდ Cloudflare-ის Secrets-ში ჩაწერეთ.',
@@ -1562,7 +1562,7 @@ async function viewUsers() {
     <h2 id="ft">ახალი მომხმარებელი</h2><form class="card" id="uf"><input type="hidden" name="id">
       <div class="row"><div style="flex:1"><label>სახელი</label><input name="name" required></div><div style="flex:1"><label>ელფოსტა</label><input name="email" type="email" required></div>
       <div style="flex:1"><label>როლი</label><select name="role">${Object.entries(ROLE).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></div></div>
-      ${google ? '<p class="small muted">პაროლი არ სჭირდება: შევა Google-ით, ამავე ელფოსტით. აქ როლს ნიშნავთ, ხოლო <a href="https://tomatrailers.com/people">საიტის „ადამიანები“ გვერდზე</a> „ფინანსები“ მოუნიშნეთ.</p>'
+      ${google ? '<p class="small muted">პაროლი არ სჭირდება: შევა Google-ით, ამავე ელფოსტით. ადამიანის დამატება უფრო მარტივია <a href="https://tomatrailers.com/people">საიტის „ადამიანები“ გვერდიდან</a>: იქ წვდომასაც აძლევთ და როლსაც ირჩევთ.</p>'
         : '<label>პაროლი (მინ. 10 სიმბოლო; შეცვლისას ცარიელი = არ იცვლება)</label><input name="password" type="password" autocomplete="new-password">'}
       <label class="row"><input type="checkbox" name="ai_consent"> ეთანხმება დოკუმენტების AI-ით (Google Gemini) დამუშავებას</label>
       <label class="row"><input type="checkbox" name="active" checked> აქტიური</label>

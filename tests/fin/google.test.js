@@ -46,6 +46,19 @@ const grant = async (who, ...what) => {
 const addFinUser = (who, role) => env.DB.prepare("INSERT INTO fin_users (id,email,name,role,pw_hash,pw_salt,active,created) VALUES (?,?,?,?,'x','x',1,1)")
   .bind(`u-${who}`, `${who}@example.test`, who, role).run();
 
+// The site owner signed in on the public host, for the panel.
+async function siteOwner() {
+  const M = 'https://tomatrailers.com';
+  const run = (path, init = {}) => worker.fetch(new Request(M + path, init), on(), { waitUntil() {}, passThroughOnException() {} });
+  const a = await run('/auth/start');
+  const to = new URL(a.headers.get('location'));
+  claims = { iss: 'https://accounts.google.com', aud: 'test-client', exp: Date.now() / 1000 + 600, nonce: to.searchParams.get('nonce'),
+    sub: 'sub-owner', email: 'owner@example.test', email_verified: true, name: 'owner' };
+  const b = await run(`/auth/callback?code=x&state=${to.searchParams.get('state')}`, { headers: { cookie: cookies(a)[0] } });
+  const cookie = cookies(b).find((c) => c.startsWith('__Host-toma_site=') && !c.endsWith('='));
+  return { go: (path, init = {}) => run(path, { ...init, headers: { cookie, origin: M, 'content-type': 'application/json' } }) };
+}
+
 describe('finance sign-in with Google', () => {
   it('the site owner gets a finance owner account on the first sign-in', async () => {
     const r = await google('owner');
@@ -61,13 +74,44 @@ describe('finance sign-in with Google', () => {
     expect((await env.DB.prepare("SELECT status FROM site_people WHERE sub = 'sub-friend'").first()).status).toBe('pending');
   });
 
-  it('a grant without a finance role is not enough; with a role it is', async () => {
+  it('a finance grant alone lets a person in, as staff (the smallest role)', async () => {
     await google('acc');
     await grant('acc', 'finance');
-    expect((await google('acc')).to).toBe('/#/login/norole');
-    await addFinUser('acc', 'accountant');
+    const r = await google('acc');
+    expect(r.to).toBe('/#/');
+    expect((await (await me(r.cookie)).json()).user.role).toBe('staff');
+  });
+
+  it('the role is chosen in the site panel', async () => {
+    await google('owner'); // makes the finance owner account
+    await google('acc');
+    const owner = await siteOwner();
+    const list = async () => (await (await owner.go('/api/people')).json()).people.find((p) => p.email === 'acc@example.test');
+    const id = (await list()).id;
+    const save = (body) => owner.go('/api/people/' + id, { method: 'PUT', body: JSON.stringify({ status: 'approved', grants: ['finance'], ...body }) });
+    expect((await save({ financeRole: 'root' })).status).toBe(400);
+    expect((await save({ financeRole: 'accountant' })).status).toBe(200);
+    expect((await list()).financeRole).toBe('accountant');
     const r = await google('acc');
     expect((await (await me(r.cookie)).json()).user.role).toBe('accountant');
+    expect((await save({ financeRole: 'staff' })).status).toBe(200);
+    expect((await (await me(r.cookie)).json()).user.role).toBe('staff');
+  });
+
+  it('an account switched off inside finance stays out until the panel saves it again', async () => {
+    await google('acc');
+    await grant('acc', 'finance');
+    await addFinUser('acc', 'accountant');
+    await env.DB.prepare("UPDATE fin_users SET active = 0 WHERE id = 'u-acc'").run();
+    expect((await google('acc')).to).toBe('/#/login/off');
+  });
+
+  it('coming from the site menu skips the account chooser, and an open session goes straight in', async () => {
+    const fresh = await hit('/auth/start?auto=1');
+    expect(new URL(fresh.headers.get('location')).searchParams.get('prompt')).toBeNull();
+    expect(new URL((await hit('/auth/start')).headers.get('location')).searchParams.get('prompt')).toBe('select_account');
+    const { cookie } = await google('owner');
+    expect((await hit('/auth/start?auto=1', { headers: { cookie } })).headers.get('location')).toBe('/#/');
   });
 
   it('taking the grant away closes an open session at once', async () => {
