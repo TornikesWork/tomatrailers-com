@@ -65,6 +65,9 @@ async function markFailed(db, id, msg) {
   await db.prepare("UPDATE fin_documents SET status = 'failed', ai_error = ?, ai_attempts = ai_attempts + 1 WHERE id = ? AND status IN ('new','failed','extracted')").bind(String(msg).slice(0, 300), id).run();
 }
 
+const models = (env) => [...new Set([env.GEMINI_MODEL || 'gemini-flash-latest',
+  ...String(env.GEMINI_FALLBACK_MODELS || 'gemini-flash-lite-latest').split(',').map((m) => m.trim()).filter(Boolean)])];
+
 export async function extractDocument(env, docId, fetchFn = fetch, { force = false } = {}) {
   const db = env.DB;
   const d = await db.prepare(
@@ -84,14 +87,18 @@ export async function extractDocument(env, docId, fetchFn = fetch, { force = fal
     if (!obj) return markFailed(db, d.id, 'ფაილი ვერ მოიძებნა');
     const bytes = new Uint8Array(await obj.arrayBuffer());
     const accounts = (await db.prepare("SELECT code, name, type FROM fin_accounts WHERE active = 1 ORDER BY code").all()).results;
-    const r = await fetchFn(API + encodeURIComponent(env.GEMINI_MODEL || 'gemini-flash-latest') + ':generateContent', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY },
-      body: JSON.stringify({
-        contents: [{ role: 'user', parts: [{ text: prompt(accounts) }, { inline_data: { mime_type: d.mime, data: toBase64(bytes) } }] }],
-        generationConfig: { responseMimeType: 'application/json', responseSchema: SCHEMA, temperature: 0 },
-      }),
+    const body = JSON.stringify({
+      contents: [{ role: 'user', parts: [{ text: prompt(accounts) }, { inline_data: { mime_type: d.mime, data: toBase64(bytes) } }] }],
+      generationConfig: { responseMimeType: 'application/json', responseSchema: SCHEMA, temperature: 0 },
     });
+    // Busy, rate-limited or retired model: try the next one instead of failing the document.
+    let r;
+    for (const model of models(env)) {
+      r = await fetchFn(API + encodeURIComponent(model) + ':generateContent', {
+        method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY }, body,
+      });
+      if (r.ok || ![404, 429, 500, 503].includes(r.status)) break;
+    }
     if (!r.ok) {
       const t = await r.text().catch(() => '');
       let m = t;

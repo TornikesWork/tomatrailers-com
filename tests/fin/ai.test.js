@@ -63,7 +63,7 @@ describe('extractDocument', () => {
     for (let i = 0; i < 6; i++) await retryPending(env, f);
     d = await doc(id);
     expect(d.ai_attempts).toBe(5);
-    expect(f.calls.length).toBe(5);
+    expect(f.calls.length).toBe(10); // main + fallback model per attempt
   });
   it('non-JSON answer and network error mark failed', async () => {
     const { id } = await newDoc();
@@ -137,5 +137,30 @@ describe('gemini errors and model list', () => {
     const { createUser } = await import('./helpers.js');
     const { cookie } = await createUser(c, { email: 'acc@toma.ge', name: 'A', password: 'acc-pass-1234', role: 'accountant' });
     expect((await call('/api/fin/ai/models', { cookie })).status).toBe(403);
+  });
+});
+
+describe('model fallback', () => {
+  it('tries the fallback model when the main one is overloaded', async () => {
+    const { id } = await newDoc(8);
+    const urls = [];
+    const ok = gem(good);
+    const f = async (url, init) => {
+      urls.push(url);
+      if (urls.length === 1) return new Response(JSON.stringify({ error: { code: 503, message: 'high demand' } }), { status: 503 });
+      return ok(url, init);
+    };
+    await extractDocument(env, id, f);
+    expect((await doc(id)).status).toBe('extracted');
+    expect(urls.length).toBe(2);
+    expect(urls[1]).toContain('/models/gemini-flash-lite-latest:generateContent');
+  });
+  it('does not fall back on a request error such as 400', async () => {
+    const { id } = await newDoc(9);
+    let n = 0;
+    const f = async () => { n++; return new Response(JSON.stringify({ error: { code: 400, message: 'bad image' } }), { status: 400 }); };
+    await extractDocument(env, id, f);
+    expect(n).toBe(1);
+    expect((await doc(id)).ai_error).toContain('400 bad image');
   });
 });
