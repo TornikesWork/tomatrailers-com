@@ -16,7 +16,7 @@ function stub(own = {}) {
   });
 }
 
-async function render(hash, answers) {
+async function render(hash, answers, out = {}) {
   const app = stub({ innerHTML: '', querySelectorAll: () => [] });
   const missing = [];
   const fetch = async (url) => {
@@ -35,6 +35,7 @@ async function render(hash, answers) {
   for (let i = 0; i < 50; i++) await new Promise((r) => setImmediate(r));
   assert.deepEqual(missing, [], 'pages asked for something this test does not answer');
   assert.ok(!app.innerHTML.includes('class="err">Cannot') && !/undefined|NaN|\[object/.test(app.innerHTML), app.innerHTML.slice(0, 300));
+  Object.assign(out, { bookingText: ctx.bookingText, offerText: ctx.offerText });
   return app.innerHTML;
 }
 const ACC = { '/accounts': { accounts: [{ id: 'acc-1110', code: '1110', name: 'სალარო', type: 'asset', active: 1 }] } };
@@ -109,4 +110,33 @@ test('"repeat" is offered for an expense or a transfer, not for money from a cus
   assert.match(fn(entry([line('acc-1110', '1110', 'd'), line('acc-1210', '1210', 'c')])), /quick\/transfer/);
   assert.equal(fn(entry([line('acc-1210', '1210', 'd'), line('acc-6110', '6110', 'c')])), '');
   assert.equal(fn(entry(exp, { status: 'reversed' })), '');
+});
+
+test('booking: next step and text for the customer; order again copies the parts', async () => {
+  const world = (d) => ({ ...ACC, ...UNITS, '/parties': { parties: [] }, '/bookings/b1': d });
+  assert.match(await render('#/booking/b1', world(booking())), /id="step">🚐 კლიენტმა გაიტანა/);
+  assert.match(await render('#/booking/b1', world(booking({ status: 'active' }))), /id="step">✓ დაბრუნდა/);
+  assert.doesNotMatch(await render('#/booking/b1', world(booking({ status: 'cancelled' }, { rent_due: 0 }))), /id="step"|id="msg"/);
+  const item = { name: 'ღერძი', sku: 'AX', qty: 2, unit_price_minor: 5000, unit_weight_g: 1000 };
+  const html = await render('#/purchase/new?from=p1', { ...ACC, '/next-number': { number: 'PO-2' }, '/parties': { parties: [party('x', 'Factory')] },
+    '/purchases/p1': { purchase: { id: 'p1', number: 'PO-1', supplier_id: 'x', supplier_name: 'Factory', currency: 'CNY', alloc: 'weight', status: 'received', note: 'ძველი' }, costs: [], calc: { items: [item] } } });
+  assert.match(html, /value="ღერძი"/); assert.match(html, /name="number" required value="PO-2"/); assert.match(html, /<option selected>CNY/);
+  assert.match(html, /value="x" selected/); assert.match(html, /value="ordered" selected/); assert.doesNotMatch(html, /ძველი|id="cf"/);
+});
+
+test('texts for the customer', async () => {
+  const ctx = {}; await render('#/more', { '/settings': { settings: {} }, '/telegram/status': {}, '/intake': {} }, ctx);
+  const st = { company_name: 'Toma', company_iban: 'GE00TB0000000000000000', company_phone: '555' };
+  const b = ctx.bookingText(booking({ deposit_minor: 5000 }), st);
+  assert.match(b, /T1\nაღება: 2026-12-01\nდაბრუნება: 2026-12-03 \(2 დღე\)/); assert.match(b, /200,00 ₾/); assert.match(b, /IBAN GE00TB/); assert.match(b, /გირაო: 50,00/);
+  const offer = ctx.offerText(sale({ status: 'quote' }), st);
+  assert.match(offer, /ფასის შეთავაზება: Teardrop\nფასი: 1\s000,00 ₾/); assert.doesNotMatch(offer, /IBAN|დარჩენილი/);
+  assert.match(await render('#/sale/s1', saleWorld(sale({ status: 'quote' }))), /id="msg"/);
+  assert.doesNotMatch(await render('#/sale/s1', saleWorld(sale())), /id="msg"/); // it has the reminder text instead
+});
+
+test('reminders', async () => {
+  const r = { id: 'r1', title: 'დაზღვევა', due_date: '2020-01-01', repeat_months: 12 };
+  const html = await render('#/reminders', { '/reminders': { reminders: [r], done: [] } });
+  assert.match(html, /class="neg">2020-01-01/); assert.match(html, /data-stop="r1"/);
 });

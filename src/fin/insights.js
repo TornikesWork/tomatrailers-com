@@ -4,6 +4,7 @@ import { parseAmount, formatMinor } from './money.js';
 import { isDate } from './rates.js';
 import { csv, range, monthsBack, MONEY } from './reports.js';
 import { openPeriods, closedByCost, oldestPeriod } from './recurring.js';
+import { SALE_PAID } from './paid.js';
 import { loadMany, landed, vatFromSetting } from './purchases.js';
 
 const OA = ['owner', 'accountant'];
@@ -92,7 +93,7 @@ async function forecast({ env }) {
   const [money, sales, bookings, recurring, posts, payroll, orders, debt] = await db.batch([
     db.prepare(`SELECT COALESCE(SUM(l.debit_gel - l.credit_gel), 0) AS v FROM fin_lines l JOIN fin_accounts a ON a.id = l.account_id WHERE ${MONEY}`),
     db.prepare(
-      `SELECT * FROM (SELECT s.id, s.number, s.title, s.status, s.currency, s.price_minor - COALESCE((SELECT SUM(amount_minor) FROM fin_sale_payments p WHERE p.sale_id = s.id AND p.currency = s.currency), 0) AS amount
+      `SELECT * FROM (SELECT s.id, s.number, s.title, s.status, s.currency, s.price_minor - ${SALE_PAID} AS amount
        FROM fin_sales s WHERE s.status IN ('reserved','delivered')) WHERE amount > 0 ORDER BY amount DESC`),
     db.prepare(
       `SELECT b.id, b.status, b.start_date, b.end_date, u.name AS unit, COALESCE(c.name, b.customer_name) AS customer,

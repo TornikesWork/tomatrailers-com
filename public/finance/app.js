@@ -111,6 +111,38 @@ async function accounts(force) {
   return S.accounts;
 }
 
+/* ---------- unsaved changes ---------- */
+// The main form of a page, as it was when drawn. Recording a payment redraws the page and a link leaves it: ask before typed text is lost.
+let watched = null;
+const formState = (f) => JSON.stringify($$('input,select,textarea', f).map((el) => (el.type === 'checkbox' ? el.checked : el.value)));
+const watch = (form) => { watched = { form, was: formState(form) }; };
+const unsaved = () => !!watched && watched.form.isConnected && formState(watched.form) !== watched.was;
+async function mayLeave() {
+  if (!unsaved()) return true;
+  if (!(await ask('ამ გვერდზე ცვლილებები შენახული არ არის და დაიკარგება. გავაგრძელო?', { ok: 'გაგრძელება შენახვის გარეშე', danger: true }))) return false;
+  return true;
+}
+document.addEventListener('click', (e) => {
+  const a = e.target.closest?.('a[href^="#/"]');
+  if (!a || e.ctrlKey || e.metaKey || e.shiftKey || !unsaved()) return;
+  e.preventDefault(); e.stopPropagation();
+  const to = a.getAttribute('href');
+  mayLeave().then((ok) => { if (ok) { byLink = true; location.hash = to; setTimeout(() => { byLink = false; }, 100); } });
+}, true);
+window.addEventListener('beforeunload', (e) => { if (unsaved()) e.preventDefault(); });
+
+// Ready texts for the customer, shown in copyText.
+const left = (minor, cur) => (minor > 0 ? `დარჩენილი გადასახდელი: ${money(minor)} ${cur}` : 'სრულად გადახდილია');
+const payTo = (st, why) => (st.company_iban ? [`გადახდა: ${st.company_bank ? st.company_bank + ', ' : ''}IBAN ${st.company_iban}`, `დანიშნულება: ${why}`] : []);
+function bookingText({ booking: k, calc: c }, st) {
+  return ['გამარჯობა!', `თქვენი ჯავშანი: ${k.unit_name}`, `აღება: ${k.start_date}`, `დაბრუნება: ${k.end_date} (${c.days} დღე)`, `ქირა: ${money(k.price_minor)} ₾`, left(c.rent_due, '₾'),
+    ...(k.deposit_minor ? [`გირაო: ${money(k.deposit_minor)} ₾ (გიბრუნდებათ)`] : []), ...(c.rent_due > 0 ? payTo(st, 'ქირა ' + k.start_date) : []), st.company_name || 'Toma Trailers LLC', ...(st.company_phone ? [st.company_phone] : [])].join('\n');
+}
+function offerText({ sale: s }, st) {
+  return ['გამარჯობა!', `ფასის შეთავაზება: ${s.title}`, `ფასი: ${money(s.price_minor)} ${s.currency === 'GEL' ? '₾' : s.currency}`, st.company_name || 'Toma Trailers LLC', ...(st.company_phone ? [st.company_phone] : [])].join('\n');
+}
+const textFor = (make) => api('/settings').then((r) => copyText('ტექსტი კლიენტს', make(r.settings))).catch((e) => toast(e.message));
+
 /* ---------- nav & router ---------- */
 function nav(route) {
   const items = isOA() ? [['home', 'მთავარი'], ['inbox', 'შემოსულები'], ['sales', 'გაყიდვები'], ['production', 'წარმოება'], ['rentals', 'ქირა'], ['purchases', 'შესყიდვები'], ['entries', 'ჩანაწერები'], ['more', 'მეტი'], ['search', '🔍']] : [['inbox', 'შემოსულები'], ['more', 'მეტი']];
@@ -744,13 +776,17 @@ const itemRow = (it = {}) => `<tr>
 async function viewPurchase(id) {
   const live = liveCheck();
   const isNew = id === 'new';
-  const [{ parties }, d, srcOpts, next] = await Promise.all([
-    api('/parties?kind=supplier'), isNew ? null : api('/purchases/' + encodeURIComponent(id)), moneyAccountsOpts(['acc-3110']), isNew ? api('/next-number?kind=purchase') : null,
+  // ?from=…: a new order with the same supplier and parts as an earlier one.
+  const from = isNew ? new URLSearchParams(location.hash.split('?')[1] || '').get('from') : null;
+  const [{ parties }, d, srcOpts, next, old] = await Promise.all([
+    api('/parties?kind=supplier'), isNew ? null : api('/purchases/' + encodeURIComponent(id)), moneyAccountsOpts(['acc-3110']), isNew ? api('/next-number?kind=purchase') : null, from ? api('/purchases/' + encodeURIComponent(from)) : null,
   ]);
   if (!live()) return;
   const p = d ? d.purchase : { number: next.number, date: today(), currency: 'USD', status: 'ordered', alloc: 'value', note: '' };
+  if (old) for (const k of ['supplier_id', 'supplier_name', 'currency', 'alloc']) p[k] = old.purchase[k];
   const calc = d && d.calc;
-  app.innerHTML = `<p><a href="#/purchases">← შესყიდვები</a></p><h1>${isNew ? 'ახალი შესყიდვა' : 'შესყიდვა ' + esc(p.number)}</h1>
+  app.innerHTML = `<p><a href="#/purchases">← შესყიდვები</a>${isNew ? '' : ` · <a href="#/purchase/new?from=${esc(p.id)}">⟳ იგივეს თავიდან შეკვეთა</a>`}</p><h1>${isNew ? 'ახალი შესყიდვა' : 'შესყიდვა ' + esc(p.number)}</h1>
+    ${old ? `<div class="card notice">პოზიციები და ფასები აღებულია შეკვეთიდან ${esc(old.purchase.number)}. გადაამოწმეთ ახალი ფასები და შეინახეთ.</div>` : ''}
     <form class="card" id="hf">
       <div class="row"><div style="flex:1"><label>შეკვეთის ნომერი</label><input name="number" required value="${esc(p.number)}" placeholder="PO-2026-01"></div>
         <div style="flex:2"><label>მომწოდებელი · <a href="#/parties">დამატება</a></label><select name="supplier_id"><option value="">—</option>${partyOpts(parties, p.supplier_id, p.supplier_name)}</select></div></div>
@@ -762,7 +798,7 @@ async function viewPurchase(id) {
       <label>შენიშვნა</label><input name="note" value="${esc(p.note)}" maxlength="1000">
       <h2>პოზიციები</h2>
       <div class="scroll"><table class="items stack"><tr><th>დასახელება</th><th>კოდი</th><th>რაოდ.</th><th>ერთ. ფასი</th><th>ერთ. წონა</th><th></th></tr>
-        <tbody id="its">${(calc ? calc.items : [{}]).map(itemRow).join('')}</tbody></table></div>
+        <tbody id="its">${(calc || old?.calc || { items: [{}] }).items.map(itemRow).join('')}</tbody></table></div>
       <button type="button" class="btn ghost" id="addIt">+ პოზიცია</button>
       <p class="err" id="he"></p><button class="btn acc">შენახვა</button>
     </form>
@@ -794,6 +830,7 @@ async function viewPurchase(id) {
   $('#addIt').onclick = () => tb.insertAdjacentHTML('beforeend', itemRow());
   tb.onclick = (e) => { if (e.target.dataset.del !== undefined) e.target.closest('tr').remove(); };
   const hf = $('#hf');
+  watch(hf);
   hf.onsubmit = async (e) => {
     e.preventDefault();
     const items = $$('tr', tb).map((tr) => Object.fromEntries($$('input', tr).map((i) => [i.name, i.value.trim()]))).filter((it) => it.name || it.qty || it.unit_price);
@@ -809,6 +846,7 @@ async function viewPurchase(id) {
   const cf = $('#cf');
   cf.onsubmit = async (e) => {
     e.preventDefault();
+    if (!(await mayLeave())) return;
     const body = { kind: cf.kind.value, date: cf.date.value, amount: cf.amount.value, currency: cf.currency.value, note: cf.note.value };
     if (cf.rate.value.trim()) body.rate = cf.rate.value.trim();
     try { await api(`/purchases/${encodeURIComponent(id)}/costs`, { method: 'POST', body }); toast('დაემატა'); viewPurchase(id); } catch (er) { $('#ce').textContent = er.message; }
@@ -817,9 +855,11 @@ async function viewPurchase(id) {
     const t = e.target;
     if (t.dataset.post) {
       const src = $(`select[data-src="${t.dataset.post}"]`).value;
+      if (!(await mayLeave())) return;
       if (!(await ask('ჩაიწეროს ბუღალტერიაში? ჩაწერილს მხოლოდ შებრუნებით შეცვლით.'))) return;
       try { await api(`/purchases/${encodeURIComponent(id)}/costs/${encodeURIComponent(t.dataset.post)}/post`, { method: 'POST', body: { account_id: src } }); toast('ჩაიწერა'); viewPurchase(id); } catch (er) { say(er.message); }
     } else if (t.dataset.delc) {
+      if (!(await mayLeave())) return;
       if (!(await ask('წაიშალოს?'))) return;
       try { await api(`/purchases/${encodeURIComponent(id)}/costs/${encodeURIComponent(t.dataset.delc)}`, { method: 'DELETE' }); viewPurchase(id); } catch (er) { say(er.message); }
     }
@@ -888,7 +928,7 @@ async function viewSale(id) {
   const s = d ? d.sale : { number: next.number, date: today(), currency: 'GEL', status: 'reserved', title: wo ? wo.work_order.title : '', serial: wo?.work_order.serial || '', note: '', price_minor: 0, cost_gel: wo ? wo.material_gel : 0, product_id: wo?.work_order.product_id || null };
   const locked = !!s.revenue_entry_id, closed = s.status === 'cancelled';
   const c = d && d.calc;
-  app.innerHTML = `<p><a href="#/sales">← გაყიდვები</a>${d && !closed ? ` · <a href="#/print/sale/${esc(s.id)}">🖨 ${s.status === 'quote' ? 'შეთავაზება' : 'ინვოისი'}</a>` : ''}</p>${wo ? `<div class="card notice">წარმოების შეკვეთა ${esc(wo.work_order.number)}: თვითღირებულება = მასალა ${money(wo.material_gel)} ₾</div>` : ''}<h1>${isNew ? 'ახალი გაყიდვა' : esc(s.number) + ' · ' + esc(s.title)} ${d ? `<span class="badge">${SSTATUS[s.status]}</span>` : ''}</h1>
+  app.innerHTML = `<p><a href="#/sales">← გაყიდვები</a>${d && !closed ? ` · <a href="#/print/sale/${esc(s.id)}">🖨 ${s.status === 'quote' ? 'შეთავაზება' : 'ინვოისი'}</a>${s.status === 'quote' ? ' · <button class="btn ghost small" id="msg">💬 ტექსტი კლიენტს</button>' : ''}` : ''}</p>${wo ? `<div class="card notice">წარმოების შეკვეთა ${esc(wo.work_order.number)}: თვითღირებულება = მასალა ${money(wo.material_gel)} ₾</div>` : ''}<h1>${isNew ? 'ახალი გაყიდვა' : esc(s.number) + ' · ' + esc(s.title)} ${d ? `<span class="badge">${SSTATUS[s.status]}</span>` : ''}</h1>
     <form class="card" id="sf">
       <div class="row"><div style="flex:1"><label>ნომერი</label><input name="number" required value="${esc(s.number)}" placeholder="S-2026-01"></div>
         <div style="flex:1"><label>თარიღი</label><input type="date" name="date" required value="${esc(s.date)}"></div>
@@ -925,6 +965,8 @@ async function viewSale(id) {
     </div>
     <p class="small muted">სხვა ვალუტით გადახდა ვალს გადახდის დღის კურსით ამცირებს. გადახდა მიწოდებამდე აღირიცხება ავანსად (კლიენტის ანგარიშზე, 1410). მიწოდებისას ჩაიწერება შემოსავალი (6110)${c.vat_gel ? ', დღგ (3410)' : ''} და ერთეულის თვითღირებულება (7010 ← 1610).</p>` : ''}`;
   const sf = $('#sf');
+  watch(sf);
+  if ($('#msg')) $('#msg').onclick = () => textFor((st) => offerText(d, st));
   if (sf.product_id) sf.product_id.onchange = () => {
     const p = products.find((x) => x.id === sf.product_id.value);
     if (!p) return;
@@ -959,6 +1001,7 @@ async function viewSale(id) {
   if (pf) pf.currency.onchange = () => { pf.amount.value = pf.currency.value === s.currency && c.balance_minor > 0 ? dec(c.balance_minor) : ''; };
   if (pf) pf.onsubmit = async (e) => {
     e.preventDefault();
+    if (!(await mayLeave())) return;
     const btn = pf.querySelector('button'); btn.disabled = true;
     try {
       await api(`/sales/${encodeURIComponent(id)}/payments`, { method: 'POST', body: { date: pf.date.value, amount: pf.amount.value, currency: pf.currency.value, account_id: pf.account_id.value, note: pf.note.value } });
@@ -967,13 +1010,14 @@ async function viewSale(id) {
   };
   const dl = $('#dlv');
   if (dl) dl.onclick = async () => {
+    if (!(await mayLeave())) return;
     const date = await ask('მიწოდების თარიღი', { input: { type: 'date', value: today(), required: true }, ok: 'მიწოდება' });
     if (!date) return;
     try { await api(`/sales/${encodeURIComponent(id)}/deliver`, { method: 'POST', body: { date } }); toast('მიწოდებულია'); viewSale(id); } catch (er) { say(er.message); }
   };
   const cn = $('#cnl');
   if (cn) cn.onclick = async () => {
-    if (!(await ask('გაუქმდეს გაყიდვა?'))) return;
+    if (!(await mayLeave()) || !(await ask('გაუქმდეს გაყიდვა?'))) return;
     try { await api(`/sales/${encodeURIComponent(id)}/cancel`, { method: 'POST' }); viewSale(id); } catch (er) { say(er.message); }
   };
 }
@@ -1051,6 +1095,8 @@ async function viewBookings() {
     none: empty('ჯავშნები ჯერ არ არის', 'დაამატეთ პირველი ჯავშანი: ერთეული, დღეები და კლიენტი.', '#/booking/new', '+ პირველი ჯავშანი') });
 }
 
+// The usual next step of a booking, one tap.
+const STEP = { booked: ['active', '🚐 კლიენტმა გაიტანა'], active: ['returned', '✓ დაბრუნდა'] };
 async function viewBooking(arg) {
   const [id, qs] = (arg || '').split('?');
   const isNew = id === 'new';
@@ -1062,7 +1108,8 @@ async function viewBooking(arg) {
   const k = d ? d.booking : { unit_id: q.get('unit') || '', start_date: start, end_date: new Date(Date.parse(start) + 2 * 864e5).toISOString().slice(0, 10), customer_name: '', phone: '', note: '', status: 'booked' };
   const c = d && d.calc;
   const active = units.filter((u) => u.active || u.id === k.unit_id);
-  app.innerHTML = `<p><a href="#/rentals/${esc(k.start_date.slice(0, 7))}">← ქირა</a>${d ? ` · <a href="#/print/booking/${esc(k.id)}">🖨 დადასტურება</a>` : ''}</p><h1>${isNew ? 'ახალი ჯავშანი' : 'ჯავშანი · ' + esc(k.unit_name)} ${d ? `<span class="badge">${BSTATUS[k.status]}</span>` : ''}</h1>
+  app.innerHTML = `<p><a href="#/rentals/${esc(k.start_date.slice(0, 7))}">← ქირა</a>${d ? ` · <a href="#/print/booking/${esc(k.id)}">🖨 დადასტურება</a>${k.status === 'cancelled' ? '' : ' · <button class="btn ghost small" id="msg">💬 ტექსტი კლიენტს</button>'}` : ''}</p><h1>${isNew ? 'ახალი ჯავშანი' : 'ჯავშანი · ' + esc(k.unit_name)} ${d ? `<span class="badge">${BSTATUS[k.status]}</span>` : ''}</h1>
+    ${d && STEP[k.status] ? `<p><button class="btn" id="step">${STEP[k.status][1]}</button></p>` : ''}
     <form class="card" id="bf">
       <div class="row"><div style="flex:2"><label>ერთეული</label><select name="unit_id" required>${optList(active, k.unit_id)}</select></div>
         <div style="flex:1"><label>აღება</label><input type="date" name="start_date" required value="${esc(k.start_date)}"></div>
@@ -1087,6 +1134,15 @@ async function viewBooking(arg) {
       <div style="flex:2"><label>ანგარიში</label><select name="account_id">${srcOpts}</select></div></div>
       <p class="err" id="bpe"></p><button class="btn">ჩაწერა</button></form>`}` : ''}`;
   const f = $('#bf');
+  watch(f);
+  if ($('#msg')) $('#msg').onclick = () => textFor((st) => bookingText(d, st));
+  if ($('#step')) $('#step').onclick = async (e) => {
+    const btn = e.currentTarget;
+    if (!(await mayLeave())) return;
+    btn.disabled = true;
+    try { await api('/bookings/' + encodeURIComponent(id), { method: 'PUT', body: { status: STEP[k.status][0] } }); toast('შენახულია'); } catch (er) { toast(er.message); }
+    if (live()) viewBooking(id);
+  };
   const upd = () => {
     const u = units.find((x) => x.id === f.unit_id.value);
     const n = dayDiff(f.start_date.value, f.end_date.value);
@@ -1113,6 +1169,7 @@ async function viewBooking(arg) {
   };
   if (pf) pf.onsubmit = async (e) => {
     e.preventDefault();
+    if (!(await mayLeave())) return;
     const btn = pf.querySelector('button'); btn.disabled = true;
     try {
       await api(`/bookings/${encodeURIComponent(id)}/payments`, { method: 'POST', body: { kind: pf.kind.value, date: pf.date.value, amount: pf.amount.value, account_id: pf.account_id.value } });
@@ -1624,8 +1681,10 @@ async function viewWorkOrder(id) {
   if (mf) {
     const toggle = () => $$('.manual', mf).forEach((x) => (x.style.display = mf.purchase_item_id.value ? 'none' : ''));
     mf.purchase_item_id.onchange = toggle; toggle();
+    watch($('#hf'));
     mf.onsubmit = async (e) => {
       e.preventDefault();
+      if (!(await mayLeave())) return;
       const body = mf.purchase_item_id.value ? { purchase_item_id: Number(mf.purchase_item_id.value), qty: mf.qty.value } : { name: mf.name.value, unit_cost: mf.unit_cost.value, qty: mf.qty.value };
       try { await api(`/work-orders/${encodeURIComponent(id)}/materials`, { method: 'POST', body }); reload(); } catch (er) { $('#mfe').textContent = er.message; }
     };
@@ -1633,11 +1692,11 @@ async function viewWorkOrder(id) {
       e.preventDefault();
       try { await api('/work-orders/' + encodeURIComponent(id), { method: 'PUT', body: Object.fromEntries(new FormData(e.target)) }); toast('შენახულია'); reload(); } catch (er) { say(er.message); }
     };
-    $('#done').onclick = async () => { if (!(await ask('დავასრულო? მასალის ფასები დაფიქსირდება.'))) return; try { await api(`/work-orders/${encodeURIComponent(id)}/done`, { method: 'POST', body: {} }); reload(); } catch (er) { say(er.message); } };
-    $('#cx').onclick = async () => { if (!(await ask('გავაუქმო შეკვეთა? მასალა საწყობში დაბრუნდება.'))) return; try { await api(`/work-orders/${encodeURIComponent(id)}/cancel`, { method: 'POST' }); reload(); } catch (er) { say(er.message); } };
+    $('#done').onclick = async () => { if (!(await mayLeave()) || !(await ask('დავასრულო? მასალის ფასები დაფიქსირდება.'))) return; try { await api(`/work-orders/${encodeURIComponent(id)}/done`, { method: 'POST', body: {} }); reload(); } catch (er) { say(er.message); } };
+    $('#cx').onclick = async () => { if (!(await mayLeave()) || !(await ask('გავაუქმო შეკვეთა? მასალა საწყობში დაბრუნდება.'))) return; try { await api(`/work-orders/${encodeURIComponent(id)}/cancel`, { method: 'POST' }); reload(); } catch (er) { say(er.message); } };
     app.onclick = async (e) => {
       const rm = e.target.dataset.rm;
-      if (!rm) return;
+      if (!rm || !(await mayLeave())) return;
       try { await api(`/work-orders/${encodeURIComponent(id)}/materials/${rm}`, { method: 'DELETE' }); reload(); } catch (er) { say(er.message); }
     };
   }

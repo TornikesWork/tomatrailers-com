@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<!-- Looks at the finance pages without a server, with made-up answers; nothing is saved. Run: node tests/ui/demo.mjs, then open tests/ui/demo-built.html#/sale/s1 in a browser. -->
+<html lang="ka"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Demo</title>
+<link rel="stylesheet" href="../../public/finance/style.css"></head>
+<body>
+<header><div class="bar"><a class="logo" href="#/">Toma <b>Finance</b></a><a class="site" href="#/">← მთავარი საიტი</a><nav id="nav"></nav></div></header>
+<main id="app"></main><div id="toast" role="status" aria-live="polite"></div>
+<script>
+const acc = [['1110', 'სალარო'], ['1210', 'ბანკი ₾']].map(([code, name]) => ({ id: 'acc-' + code, code, name, type: 'asset', active: 1 }));
+const sale = { id: 's1', number: 'S-2026-04', title: 'Teardrop 750 #014', date: '2026-12-01', status: 'reserved', currency: 'USD', rate_micro: 2700000, price_minor: 650000, cost_gel: 900000, note: '', serial: 'VIN123', customer_id: 'c1', customer_name: 'ნინო მაისურაძე', product_id: null, revenue_entry_id: null };
+const booking = { id: 'b1', unit_id: 'u1', unit_name: 'Teardrop #1 (თეთრი)', start_date: '2026-12-16', end_date: '2026-12-19', status: 'booked', customer_id: null, party_name: null, customer_name: 'გიორგი', phone: '599 00 00 00', note: '', price_minor: 45000, deposit_minor: 20000 };
+const item = { id: 1, name: 'ღერძი 750 კგ', sku: 'AX-750', qty: 4, unit_price_minor: 12000, unit_weight_g: 28000, goods_gel: 129600, extra_gel: 20000, landed_gel: 149600, unit_landed_gel: 37400 };
+const side = { income: [{ code: '6110', name: 'გაყიდვები', amount: 1755000 }, { code: '6120', name: 'ქირა', amount: 85000 }], expense: [{ code: '7410', name: 'მარკეტინგი', amount: 60000 }], income_total: 1840000, expense_total: 60000, profit: 1780000 };
+const wo = { id: 'w1', number: 'WO-007', title: 'Teardrop 750', status: 'open', start_date: '2026-12-05', labor_hours: 12, labor_rate_minor: 2000, note: '' };
+const A = {
+  '/me': { user: { role: 'owner', email: 'demo@example.test' } }, '/accounts': { accounts: acc }, '/settings': { settings: { company_iban: 'GE00TB0000000000000000', company_name: 'Toma Trailers LLC' } },
+  '/parties': { parties: [{ id: 'c1', name: 'ნინო მაისურაძე', kind: 'both', active: 1 }] }, '/products': { products: [] }, '/rental-units': { units: [{ id: 'u1', name: 'Teardrop #1 (თეთრი)', daily_rate_minor: 15000, deposit_minor: 20000, active: 1 }] },
+  '/next-number': { number: 'PO-2026-02' },
+  '/sales/s1': { sale, payments: [{ date: '2026-12-10', code: '1210', account_name: 'ბანკი ₾', amount_minor: 540000, currency: 'GEL', worth_minor: 200000, note: 'ავანსი' }], calc: { net_gel: 1755000, vat_gel: 0, paid_minor: 200000, balance_minor: 450000, profit_gel: 855000 } },
+  '/bookings/b1': { booking, payments: [], calc: { days: 3, rent_paid: 0, rent_due: 45000, deposit_held: 0 } },
+  '/purchases/p1': { vat_from: '', purchase: { id: 'p1', number: 'PO-2026-01', date: '2026-11-20', supplier_id: 'c1', currency: 'USD', rate_micro: 2700000, status: 'received', alloc: 'value', note: '' }, costs: [], calc: { alloc_used: 'value', goods_minor: 48000, goods_gel: 129600, paid_minor: 0, supplier_balance_minor: 48000, extra_gel: 20000, landed_gel: 149600, vat_recoverable_gel: 0, by_kind: { freight: 20000, customs: 0, vat: 0, other: 0 }, items: [item] } },
+  '/work-orders/w1': { work_order: wo, materials: [], material_gel: 0, labor_gel: 24000, full_cost_gel: 24000 }, '/materials': { items: [{ ...item, left: 4, unit_cost_gel: 37400, purchase_number: 'PO-2026-01' }], groups: [], stock_value_gel: 149600 },
+  '/reminders': { reminders: [{ id: 'r1', title: 'კემპერის დაზღვევის განახლება', due_date: '2026-12-10', repeat_months: 12 }, { id: 'r2', title: 'ზარი ფორვარდერთან', due_date: '2027-01-05', repeat_months: 0 }], done: [{ id: 'r3', title: 'ტექდათვალიერება', due_date: '2026-12-01' }] },
+  '/reports/statements': { pl: side, prev: { ...side, from: '2025-01-01', to: '2025-12-17' }, bs: { assets: [], liabilities: [], equity: [], retained: 0, assets_total: 0, liabilities_total: 0, equity_total: 0 } },
+  '/reports/vat': { output_vat: 0, input_vat: 0, payable: 0 }, '/reports/models': { models: [] }, '/reports/units': { units: [{ name: 'Teardrop #1 (თეთრი)', bookings: 3, days: 9, income_gel: 85000 }] },
+  '/reports/summary': { month: '2026-12', money: [{ code: '1210', name: 'ბანკი ₾', balance_gel: 1240000 }], months: ['07', '08', '09', '10', '11', '12'].map((m, i) => ({ month: '2026-' + m, income_gel: 300000 * i, expense_gel: 200000 })), categories: [], inbox: { new: 0, extracted: 1, failed: 0 } },
+  '/reports/todo': { today: '2026-12-17', reminders: [{ id: 'r1', title: 'კემპერის დაზღვევის განახლება', due_date: '2026-12-10' }], owed: [], owed_totals: [], pickups: [{ id: 'b1', start_date: '2026-12-16', unit: booking.unit_name, customer_name: 'გიორგი' }], returns: [], payroll: [], transit: [], production: {} },
+};
+window.sent = [];
+window.fetch = async (url, o = {}) => {
+  const path = url.replace('/api/fin', '').split('?')[0];
+  if (o.method && o.method !== 'GET') window.sent.push(`${o.method} ${path} ${o.body || ''}`);
+  return new Response(JSON.stringify(A[path] || {}), { headers: { 'content-type': 'application/json' } });
+};
+</script>
+<script src="../../public/finance/app.js"></script>
+</body></html>

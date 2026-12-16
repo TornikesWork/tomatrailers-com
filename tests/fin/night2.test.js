@@ -20,6 +20,7 @@ describe('a sale in one currency paid in another', () => {
     expect(r.data.calc).toMatchObject({ paid_minor: 40000, balance_minor: 60000, paid_gel: 100000 });
     expect(r.data.payments[0]).toMatchObject({ currency: 'GEL', amount_minor: 100000, sale_minor: 40000, worth_minor: 40000 });
     const todo = await get(c, '/reports/todo');
+    expect((await get(c, '/reports/forecast')).in_total).toEqual({ USD: 60000 });
     expect(todo.owed[0].balance_minor).toBe(60000);
     expect(todo.owed_totals).toEqual([{ currency: 'USD', balance_minor: 60000, n: 1 }]);
     expect((await get(c, '/sales')).sales[0].paid_minor).toBe(40000);
