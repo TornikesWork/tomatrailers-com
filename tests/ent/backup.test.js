@@ -4,7 +4,7 @@ import worker from '../../src/worker.js';
 import { backupEnterprise } from '../../src/ent/backup.js';
 
 const bank = (rate) => vi.spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json([{ currencies: [{ code: 'USD', quantity: 1, rate }, { code: 'UAH', quantity: 10, rate: 0.6 }] }]));
-beforeEach(() => bank(2.6));
+beforeEach(() => { bank(2.6); }); // braces: a returned function would be run as a clean-up
 afterEach(() => vi.restoreAllMocks());
 const keys = async (prefix) => (await env.DOCS.list({ prefix })).objects.map((o) => o.key);
 const daily = (e = env) => worker.scheduled({ cron: '0 2 * * *' }, e, {});
@@ -50,7 +50,7 @@ it('the daily run brings the rates, keeps one typed by hand, and survives the ba
   await env.DB.prepare("UPDATE ent_rates SET rate_micro = 1 WHERE currency = 'UAH'").run();
   await daily();
   expect(await rates()).toEqual({ USD: [2700000, 'manual'], UAH: [60000, 'nbg'] });
-  vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('down'));
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async () => { throw new Error('down'); });
   await daily();
   expect(await rates()).toEqual({ USD: [2700000, 'manual'], UAH: [60000, 'nbg'] });
 });

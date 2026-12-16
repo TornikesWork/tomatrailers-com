@@ -48,3 +48,4 @@ input[type=radio]{display:inline-block;width:20px;min-height:20px;margin:0}
 .key{display:flex;flex-wrap:wrap;gap:6px 14px;color:var(--mute)}.key span::before{content:"";display:inline-block;width:14px;height:10px;margin-inline-end:6px;border:2px solid var(--ink)}.key .st-planned::before{border-style:dashed}.key .st-ordered::before,.key .st-transit::before{border-color:var(--warn)}.key .st-received::before{background:var(--ok);border-color:var(--ok)}.key .kway::before{border:2px dashed var(--ok)}
 .ok{color:var(--ok);font-weight:600}ul{margin:8px 0;padding-inline-start:20px}details.card{margin-top:8px;padding-block:4px}.four{display:grid;grid-template-columns:repeat(4,1fr);gap:0 10px;align-items:end}.head .tabs{margin:0}
 .tiles a.small{display:block}
+.site{padding:10px 12px;border-radius:999px;background:var(--soft);color:var(--ink);font-size:13px;font-weight:600;text-decoration:none;white-space:nowrap}@media (max-width:760px){.site{margin-inline-start:auto}}
