@@ -8,10 +8,11 @@ import { routes as aiRoutes } from './ai.js';
 import { routes as reportRoutes } from './reports.js';
 import { routes as purchaseRoutes } from './purchases.js';
 import { routes as saleRoutes } from './sales.js';
+import { routes as rentalRoutes } from './rentals.js';
 import { routes as confirmRoutes } from './confirm.js';
 import { routes as backupRoutes } from './backup.js';
 
-const ROUTES = [userRoutes, rateRoutes, ledgerRoutes, documentRoutes, aiRoutes, confirmRoutes, backupRoutes, reportRoutes, purchaseRoutes, saleRoutes].flat().map((r) => ({
+const ROUTES = [userRoutes, rateRoutes, ledgerRoutes, documentRoutes, aiRoutes, confirmRoutes, backupRoutes, reportRoutes, purchaseRoutes, saleRoutes, rentalRoutes].flat().map((r) => ({
   ...r,
   re: new RegExp('^/api/fin' + r.path.replace(/:(\w+)/g, '(?<$1>[\\w-]+)') + '$'),
 }));

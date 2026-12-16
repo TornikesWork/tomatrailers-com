@@ -104,6 +104,7 @@ export async function reverseEntry(env, user, entryId, memo) {
     // Module records that point at this entry go back to "not posted" so they can be posted again.
     db.prepare('UPDATE fin_purchase_costs SET entry_id = NULL WHERE entry_id = ?').bind(entryId),
     db.prepare('DELETE FROM fin_sale_payments WHERE entry_id = ?').bind(entryId),
+    db.prepare('DELETE FROM fin_booking_payments WHERE entry_id = ?').bind(entryId),
     db.prepare("UPDATE fin_sales SET status = 'reserved', delivered_on = NULL, revenue_entry_id = NULL WHERE revenue_entry_id = ?").bind(entryId),
   ];
   try {

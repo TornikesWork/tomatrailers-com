@@ -41,10 +41,12 @@ async function accounts(force) {
 
 /* ---------- nav & router ---------- */
 function nav(route) {
-  const items = isOA() ? [['home', 'მთავარი'], ['inbox', 'შემოსულები'], ['sales', 'გაყიდვები'], ['purchases', 'შესყიდვები'], ['entries', 'ჩანაწერები'], ['more', 'მეტი']] : [['inbox', 'შემოსულები']];
+  const items = isOA() ? [['home', 'მთავარი'], ['inbox', 'შემოსულები'], ['sales', 'გაყიდვები'], ['rentals', 'ქირა'], ['purchases', 'შესყიდვები'], ['entries', 'ჩანაწერები'], ['more', 'მეტი']] : [['inbox', 'შემოსულები']];
   $('#nav').innerHTML = S.me
     ? items.map(([k, t]) => `<a href="#/${k}" class="${route === k ? 'on' : ''}">${t}</a>`).join('') + `<button id="logout" title="${esc(S.me.email)}">გასვლა</button>`
     : '';
+  const on = $('#nav a.on');
+  if (on && on.scrollIntoView) on.scrollIntoView({ inline: 'center', block: 'nearest' });
   const lo = $('#logout');
   if (lo) lo.onclick = async () => { await api('/logout', { method: 'POST' }).catch(() => {}); S.me = null; S.accounts = null; location.hash = '#/login'; };
 }
@@ -58,12 +60,12 @@ async function route() {
   }
   if (!S.me) { nav(); return name === 'setup' ? viewSetup() : viewLogin(); }
   const r = name || (isOA() ? 'home' : 'inbox');
-  const SECTION = { doc: 'inbox', quick: 'home', purchase: 'purchases', sale: 'sales', accounts: 'more', parties: 'more', users: 'more', products: 'more' };
+  const SECTION = { doc: 'inbox', quick: 'home', purchase: 'purchases', sale: 'sales', booking: 'rentals', accounts: 'more', parties: 'more', users: 'more', products: 'more' };
   nav(SECTION[r] || r);
   app.onclick = null;
   const views = {
     home: viewHome, quick: () => viewQuick(arg), inbox: viewInbox, doc: () => viewDoc(arg), entries: viewEntries,
-    purchases: viewPurchases, purchase: () => viewPurchase(arg), sales: viewSales, sale: () => viewSale(arg), products: viewProducts, parties: viewParties, more: viewMore, accounts: viewAccounts, users: viewUsers,
+    purchases: viewPurchases, purchase: () => viewPurchase(arg), sales: viewSales, sale: () => viewSale(arg), rentals: () => viewRentals(arg), booking: () => viewBooking(arg), products: viewProducts, parties: viewParties, more: viewMore, accounts: viewAccounts, users: viewUsers,
   };
   const v = views[r];
   if (!v || (!isOA() && r !== 'inbox' && r !== 'doc') || (r === 'users' && S.me.role !== 'owner')) { location.hash = isOA() ? '#/' : '#/inbox'; return; }
@@ -718,6 +720,130 @@ async function viewSale(id) {
   if (cn) cn.onclick = async () => {
     if (!confirm('გაუქმდეს გაყიდვა?')) return;
     try { await api(`/sales/${encodeURIComponent(id)}/cancel`, { method: 'POST' }); viewSale(id); } catch (er) { alert(er.message); }
+  };
+}
+
+/* ---------- rentals ---------- */
+const BSTATUS = { booked: 'დაჯავშნილი', active: 'გატანილი', returned: 'დაბრუნებული', cancelled: 'გაუქმებული' };
+const shiftMonth = (m, n) => { const [y, mo] = m.split('-').map(Number); const d = new Date(Date.UTC(y, mo - 1 + n, 1)); return d.toISOString().slice(0, 7); };
+const dayDiff = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
+
+async function viewRentals(month) {
+  const m = /^\d{4}-\d{2}$/.test(month || '') ? month : today().slice(0, 7);
+  const live = liveCheck();
+  const d = await api('/bookings?month=' + m);
+  if (!live()) return;
+  const n = d.days_in_month;
+  const dayNums = Array.from({ length: n }, (_, i) => i + 1);
+  const todayDay = today().slice(0, 7) === m ? Number(today().slice(8, 10)) : 0;
+  const cell = (u, day) => {
+    const date = `${m}-${String(day).padStart(2, '0')}`;
+    const b = d.bookings.find((x) => x.unit_id === u.id && x.start_date <= date && date < x.end_date);
+    return b ? `<a class="cal-b st-${b.status}" href="#/booking/${esc(b.id)}" title="${esc(b.party_name || b.customer_name)} · ${esc(b.start_date)} → ${esc(b.end_date)}">${b.start_date === date || day === 1 ? esc((b.party_name || b.customer_name).slice(0, 8)) : ''}</a>`
+      : `<a class="cal-f" href="#/booking/new?unit=${esc(u.id)}&start=${date}" title="თავისუფალია ${date}"></a>`;
+  };
+  app.innerHTML = `<div class="row" style="justify-content:space-between"><h1>ქირა</h1><a class="btn acc" href="#/booking/new">+ ჯავშანი</a></div>
+    <div class="row" style="margin-bottom:12px"><a class="btn ghost" href="#/rentals/${shiftMonth(m, -1)}">←</a><b>${mLabel(m)}</b><a class="btn ghost" href="#/rentals/${shiftMonth(m, 1)}">→</a>
+      <span class="small muted" style="margin-inline-start:auto">დატვირთვა: <b>${d.occupancy.percent}%</b> (${d.occupancy.booked_days} / ${d.occupancy.capacity_days} დღე)</span></div>
+    ${d.units.length ? `<div class="card scroll"><table class="cal"><tr><th>ერთეული</th>${dayNums.map((x) => `<th class="${x === todayDay ? 'today' : ''}">${x}</th>`).join('')}<th class="num">%</th></tr>
+      ${d.units.map((u) => `<tr><td class="unit">${esc(u.name)}</td>${dayNums.map((x) => `<td class="${x === todayDay ? 'today' : ''}">${cell(u, x)}</td>`).join('')}<td class="num">${Math.round((d.occupancy.by_unit[u.id] / n) * 100)}</td></tr>`).join('')}
+    </table></div><p class="small muted">ცარიელ უჯრაზე დაჭერა ქმნის ჯავშანს იმ დღიდან. დაბრუნების დღე თავისუფალია ახალი გატანისთვის.</p>`
+    : '<p class="muted">ჯერ ერთეული არ გაქვთ. დაამატეთ ქვემოთ.</p>'}
+    <h2>ჯავშნები · ${mLabel(m)}</h2>
+    <div class="list">${d.bookings.map((b) => `<a class="card entry" href="#/booking/${esc(b.id)}" style="display:block;text-decoration:none;margin-bottom:8px">
+      <div class="row" style="justify-content:space-between"><b>${esc(b.unit_name)} · ${esc(b.party_name || b.customer_name)}</b><span class="badge">${BSTATUS[b.status]}</span></div>
+      <div class="small muted">${esc(b.start_date)} → ${esc(b.end_date)} · ${dayDiff(b.start_date, b.end_date)} დღე</div>
+      <div>${money(b.price_minor)} ₾${b.price_minor - b.rent_paid > 0 ? ` · <span class="neg">დარჩა ${money(b.price_minor - b.rent_paid)}</span>` : ' · <span class="pos">გადახდილია</span>'}</div></a>`).join('') || '<p class="muted">ამ თვეში ჯავშანი არ არის.</p>'}</div>
+    <h2>ერთეულები</h2><div id="units"></div>`;
+  const { units } = await api('/rental-units');
+  if (!live()) return;
+  $('#units').innerHTML = `<div class="card scroll"><table><tr><th>სახელი</th><th class="num">დღიური ₾</th><th class="num">გირაო ₾</th><th></th></tr>
+    ${units.map((u) => `<tr class="${u.active ? '' : 'rev'}"><td>${esc(u.name)}</td><td class="num">${money(u.daily_rate_minor)}</td><td class="num">${money(u.deposit_minor)}</td><td><button class="btn ghost small" data-edit="${esc(u.id)}">შეცვლა</button></td></tr>`).join('')}</table></div>
+    <form class="card" id="uf" style="margin-top:10px"><input type="hidden" name="id"><div class="row">
+      <div style="flex:2"><label>სახელი</label><input name="name" required placeholder="მაგ. Teardrop #1 (თეთრი)"></div>
+      <div style="flex:1"><label>დღიური ფასი ₾</label><input name="daily_rate" inputmode="decimal" required></div>
+      <div style="flex:1"><label>გირაო ₾</label><input name="deposit" inputmode="decimal" value="0"></div></div>
+      <label><input type="checkbox" name="active" checked> აქტიური</label>
+      <p class="err" id="ue2"></p><button class="btn">შენახვა</button> <button type="reset" class="btn ghost">გასუფთავება</button></form>`;
+  const f = $('#uf');
+  $('#units table').onclick = (e) => {
+    const u = units.find((x) => x.id === e.target.dataset.edit);
+    if (!u) return;
+    f.id.value = u.id; f.name.value = u.name; f.daily_rate.value = dec(u.daily_rate_minor); f.deposit.value = dec(u.deposit_minor); f.active.checked = !!u.active;
+  };
+  f.onreset = () => { f.id.value = ''; };
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    const body = { name: f.name.value, daily_rate: f.daily_rate.value, deposit: f.deposit.value || '0', active: f.active.checked };
+    try {
+      if (f.id.value) await api('/rental-units/' + encodeURIComponent(f.id.value), { method: 'PUT', body }); else await api('/rental-units', { method: 'POST', body });
+      toast('შენახულია'); viewRentals(m);
+    } catch (er) { $('#ue2').textContent = er.message; }
+  };
+}
+
+async function viewBooking(arg) {
+  const [id, qs] = (arg || '').split('?');
+  const isNew = id === 'new';
+  const q = new URLSearchParams(qs || location.hash.split('?')[1] || '');
+  const live = liveCheck();
+  const [{ units }, { parties }, d, srcOpts] = await Promise.all([api('/rental-units'), api('/parties?kind=customer'), isNew ? null : api('/bookings/' + encodeURIComponent(id)), moneyAccountsOpts()]);
+  if (!live()) return;
+  const start = q.get('start') || today();
+  const k = d ? d.booking : { unit_id: q.get('unit') || '', start_date: start, end_date: new Date(Date.parse(start) + 2 * 864e5).toISOString().slice(0, 10), customer_name: '', phone: '', note: '', status: 'booked' };
+  const c = d && d.calc;
+  const active = units.filter((u) => u.active || u.id === k.unit_id);
+  app.innerHTML = `<p><a href="#/rentals/${esc(k.start_date.slice(0, 7))}">← ქირა</a></p><h1>${isNew ? 'ახალი ჯავშანი' : 'ჯავშანი · ' + esc(k.unit_name)} ${d ? `<span class="badge">${BSTATUS[k.status]}</span>` : ''}</h1>
+    <form class="card" id="bf">
+      <div class="row"><div style="flex:2"><label>ერთეული</label><select name="unit_id" required>${optList(active, k.unit_id)}</select></div>
+        <div style="flex:1"><label>აღება</label><input type="date" name="start_date" required value="${esc(k.start_date)}"></div>
+        <div style="flex:1"><label>დაბრუნება</label><input type="date" name="end_date" required value="${esc(k.end_date)}"></div></div>
+      <div class="row"><div style="flex:2"><label>კლიენტი (სიიდან)</label><select name="customer_id"><option value="">—</option>${optList(parties, k.customer_id)}</select></div>
+        <div style="flex:2"><label>ან სახელი</label><input name="customer_name" value="${esc(k.customer_name)}"></div>
+        <div style="flex:1"><label>ტელეფონი</label><input name="phone" value="${esc(k.phone || '')}" inputmode="tel"></div></div>
+      <div class="row"><div style="flex:1"><label>ფასი ₾ <span id="calcd" class="muted"></span></label><input name="price" inputmode="decimal" value="${d ? dec(k.price_minor) : ''}" placeholder="ავტომატურად: დღე × ფასი"></div>
+        <div style="flex:1"><label>გირაო ₾</label><input name="deposit" inputmode="decimal" value="${d ? dec(k.deposit_minor) : ''}" placeholder="ერთეულიდან"></div>
+        ${d ? `<div style="flex:1"><label>სტატუსი</label><select name="status">${Object.entries(BSTATUS).map(([x, v]) => `<option value="${x}" ${x === k.status ? 'selected' : ''}>${v}</option>`).join('')}</select></div>` : ''}</div>
+      <label>შენიშვნა</label><input name="note" value="${esc(k.note)}" maxlength="1000">
+      <p class="err" id="be"></p><button class="btn acc">შენახვა</button></form>
+    ${c ? `<div class="tiles" style="margin-top:16px">
+      <div class="card tile"><div class="small muted">ქირა · ${c.days} დღე</div><div class="big">${money(k.price_minor)} ₾</div><div class="small ${c.rent_due > 0 ? 'neg' : 'pos'}">დარჩა ${money(c.rent_due)} ₾</div></div>
+      <div class="card tile"><div class="small muted">გირაო ინახება</div><div class="big">${money(c.deposit_held)} ₾</div><div class="small muted">მოთხოვნილი ${money(k.deposit_minor)} ₾</div></div></div>
+    <h2>გადახდები</h2><div class="card scroll"><table><tr><th>თარიღი</th><th>ტიპი</th><th>ანგარიში</th><th class="num">₾</th></tr>
+      ${d.payments.map((p) => `<tr><td>${esc(p.date)}</td><td>${{ rent: 'ქირა', deposit: 'გირაო', deposit_return: 'გირაოს დაბრუნება' }[p.kind]}</td><td>${esc(p.code)} ${esc(p.account_name)}</td><td class="num">${money(p.amount_minor)}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">ჯერ არ არის.</td></tr>'}</table></div>
+    <form class="card" id="bpf" style="margin-top:10px"><div class="row">
+      <div style="flex:1"><label>ტიპი</label><select name="kind"><option value="rent">ქირა</option><option value="deposit">გირაო (მიღება)</option><option value="deposit_return">გირაოს დაბრუნება</option></select></div>
+      <div style="flex:1"><label>თარიღი</label><input type="date" name="date" value="${today()}" required></div>
+      <div style="flex:1"><label>თანხა ₾</label><input name="amount" inputmode="decimal" required value="${c.rent_due > 0 ? dec(c.rent_due) : ''}"></div>
+      <div style="flex:2"><label>ანგარიში</label><select name="account_id">${srcOpts}</select></div></div>
+      <p class="err" id="bpe"></p><button class="btn">ჩაწერა</button></form>` : ''}`;
+  const f = $('#bf');
+  const upd = () => {
+    const u = units.find((x) => x.id === f.unit_id.value);
+    const n = dayDiff(f.start_date.value, f.end_date.value);
+    $('#calcd').textContent = u && n > 0 ? `(${n} × ${money(u.daily_rate_minor)} = ${money(n * u.daily_rate_minor)})` : '';
+  };
+  f.unit_id.onchange = f.start_date.onchange = f.end_date.onchange = upd; upd();
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    const body = { unit_id: f.unit_id.value, start_date: f.start_date.value, end_date: f.end_date.value, customer_id: f.customer_id.value || null, customer_name: f.customer_name.value, phone: f.phone.value, note: f.note.value };
+    if (f.price.value.trim()) body.price = f.price.value.trim();
+    if (f.deposit.value.trim()) body.deposit = f.deposit.value.trim();
+    if (f.status) body.status = f.status.value;
+    try {
+      const r = isNew ? await api('/bookings', { method: 'POST', body }) : await api('/bookings/' + encodeURIComponent(id), { method: 'PUT', body });
+      toast('შენახულია');
+      if (isNew) location.hash = '#/booking/' + r.booking.id; else viewBooking(id);
+    } catch (er) { $('#be').textContent = er.message; }
+  };
+  const pf = $('#bpf');
+  if (pf) pf.onsubmit = async (e) => {
+    e.preventDefault();
+    const btn = pf.querySelector('button'); btn.disabled = true;
+    try {
+      await api(`/bookings/${encodeURIComponent(id)}/payments`, { method: 'POST', body: { kind: pf.kind.value, date: pf.date.value, amount: pf.amount.value, account_id: pf.account_id.value } });
+      toast('ჩაიწერა'); viewBooking(id);
+    } catch (er) { $('#bpe').textContent = er.message; btn.disabled = false; }
   };
 }
 

@@ -70,4 +70,12 @@ img.preview{min-height:0;object-fit:contain;max-height:80vh}
 .items input{min-width:70px;padding:7px 8px}.items td{padding:3px}.items td:first-child input{min-width:170px}
 form .row>div{min-width:130px}
 input:disabled,select:disabled{opacity:.55;cursor:not-allowed}
-@media (max-width:760px){nav{flex-wrap:nowrap;overflow-x:auto;width:100%;margin:0 0 6px;scrollbar-width:none}nav::-webkit-scrollbar{display:none}nav a,nav button{white-space:nowrap}}
+@media (max-width:760px){nav{flex-wrap:nowrap;overflow-x:auto;width:100%;margin:0 0 6px;scrollbar-width:none}nav::-webkit-scrollbar{display:none}nav a,nav button{white-space:nowrap;flex-shrink:0}}
+/* rental calendar */
+.cal{border-collapse:separate;border-spacing:1px;font-size:12px}
+.cal th,.cal td{padding:0;text-align:center;min-width:24px;border:0}
+.cal td.unit{text-align:left;padding:0 8px 0 0;white-space:nowrap;font-size:13px;position:sticky;left:0;background:var(--panel)}
+.cal .today{background:var(--soft)}
+.cal a{display:block;height:26px;line-height:26px;border-radius:4px;text-decoration:none;overflow:hidden;white-space:nowrap;font-size:10px}
+.cal-f:hover{background:var(--soft)}
+.cal-b{background:var(--s1);color:#fff}.cal-b.st-active{background:var(--s2)}.cal-b.st-returned{background:var(--mute)}
