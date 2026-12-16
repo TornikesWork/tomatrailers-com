@@ -110,6 +110,7 @@ export async function reverseEntry(env, user, entryId, memo) {
     db.prepare('UPDATE fin_payroll_runs SET paid_entry_id = NULL WHERE paid_entry_id = ?').bind(entryId),
     db.prepare('UPDATE fin_payroll_runs SET tax_entry_id = NULL WHERE tax_entry_id = ?').bind(entryId),
     db.prepare('UPDATE fin_recurring SET last_period = NULL, last_entry_id = NULL WHERE last_entry_id = ?').bind(entryId),
+    db.prepare("UPDATE fin_bank_lines SET status = 'new', entry_id = NULL, category_id = NULL WHERE entry_id = ?").bind(entryId),
   ];
   try {
     await db.batch(stmts);

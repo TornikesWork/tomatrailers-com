@@ -60,12 +60,12 @@ async function route() {
   }
   if (!S.me) { nav(); return name === 'setup' ? viewSetup() : viewLogin(); }
   const r = name || (isOA() ? 'home' : 'inbox');
-  const SECTION = { doc: 'inbox', quick: 'home', purchase: 'purchases', sale: 'sales', booking: 'rentals', accounts: 'more', parties: 'more', users: 'more', products: 'more', payroll: 'more', run: 'more', reports: 'more', print: 'more', recurring: 'more', help: 'more', party: 'more' };
+  const SECTION = { doc: 'inbox', quick: 'home', purchase: 'purchases', sale: 'sales', booking: 'rentals', accounts: 'more', parties: 'more', users: 'more', products: 'more', payroll: 'more', run: 'more', reports: 'more', print: 'more', recurring: 'more', help: 'more', party: 'more', bank: 'more' };
   nav(SECTION[r] || r);
   app.onclick = null;
   const views = {
     home: viewHome, quick: () => viewQuick(arg), inbox: viewInbox, doc: () => viewDoc(arg), entries: viewEntries,
-    purchases: viewPurchases, purchase: () => viewPurchase(arg), sales: viewSales, sale: () => viewSale(arg), rentals: () => viewRentals(arg), booking: () => viewBooking(arg), products: viewProducts, parties: viewParties, more: viewMore, accounts: viewAccounts, users: viewUsers, payroll: viewPayroll, run: () => viewRun(arg), reports: viewReports, print: () => viewPrint(arg, arg2), recurring: viewRecurring, help: viewHelp, search: viewSearch, party: () => viewParty(arg),
+    purchases: viewPurchases, purchase: () => viewPurchase(arg), sales: viewSales, sale: () => viewSale(arg), rentals: () => viewRentals(arg), booking: () => viewBooking(arg), products: viewProducts, parties: viewParties, more: viewMore, accounts: viewAccounts, users: viewUsers, payroll: viewPayroll, run: () => viewRun(arg), reports: viewReports, print: () => viewPrint(arg, arg2), recurring: viewRecurring, help: viewHelp, search: viewSearch, party: () => viewParty(arg), bank: () => viewBank(arg),
   };
   const v = views[r];
   if (!v || (!isOA() && !['inbox', 'doc', 'more', 'help'].includes(r)) || (r === 'users' && S.me.role !== 'owner')) { location.hash = isOA() ? '#/' : '#/inbox'; return; }
@@ -403,6 +403,7 @@ function todoHtml(t) {
     ...t.pickups.map((b) => li('#/booking/' + esc(b.id), `🚐 გასატანია ${esc(b.start_date)}: ${esc(b.unit)} — ${esc(b.customer_name)}`)),
     ...t.payroll.map((r) => li('#/run/' + esc(r.id), `💼 ხელფასი ${esc(r.period)}: ${[!r.paid && 'გასაცემია', !r.taxes_paid && 'საშემოსავლო/საპენსიო გადასახდელია (15 რიცხვამდე)'].filter(Boolean).join(', ')}`)),
     ...t.owed.map((s) => li('#/sale/' + esc(s.id), `💰 ${esc(s.number)} ${esc(s.title)}: ${s.status === 'delivered' ? 'მიწოდებულია, ' : ''}დარჩა ${money(s.balance_minor)} ${esc(s.currency)}`)),
+    ...(t.bank_new ? [li('#/bank', `🏦 საბანკო ამონაწერში დასამუშავებელია ${t.bank_new} სტრიქონი`)] : []),
     ...(t.recurring || []).map((r) => li('#/recurring', `🧾 ყოველთვიური: ${esc(r.name)} · ${money(r.amount_minor)} ₾ (${r.day} რიცხვი)`)),
     ...t.transit.map((p) => li('#/purchase/' + esc(p.id), `🚢 შესყიდვა ${esc(p.number)} (${esc(p.date)}) ჯერ არ მიგიღიათ`)),
   ];
@@ -898,6 +899,7 @@ async function viewMore() {
       <a class="card tile" href="#/accounts" style="text-decoration:none"><b>ნაშთები და ანგარიშთა გეგმა</b><div class="small muted">ბალანსი ყველა ანგარიშზე</div></a>
       <a class="card tile" href="#/products" style="text-decoration:none"><b>პროდუქცია</b><div class="small muted">მოდელები, ფასები, თვითღირებულება</div></a>
       <a class="card tile" href="#/parties" style="text-decoration:none"><b>კონტრაგენტები</b><div class="small muted">მომწოდებლები და კლიენტები</div></a>
+      <a class="card tile" href="#/bank" style="text-decoration:none"><b>საბანკო ამონაწერი</b><div class="small muted">CSV-ის ატვირთვა და კატეგორიზაცია</div></a>
       <a class="card tile" href="#/recurring" style="text-decoration:none"><b>ყოველთვიური ხარჯები</b><div class="small muted">ქირა, ინტერნეტი, გამოწერები</div></a>
       <a class="card tile" href="#/payroll" style="text-decoration:none"><b>ხელფასი</b><div class="small muted">თანამშრომლები, უწყისი, საშემოსავლო, საპენსიო</div></a>
       <a class="card tile" href="#/help" style="text-decoration:none"><b>დახმარება</b><div class="small muted">Telegram, ელფოსტა, ბუღალტერი, თვის რუტინა</div></a>
@@ -1140,6 +1142,115 @@ async function viewParty(id) {
       ${d.bookings.map((x) => `<tr><td><a href="#/booking/${esc(x.id)}">${esc(x.unit)}</a></td><td>${esc(x.start_date)} → ${esc(x.end_date)}</td><td>${BSTATUS[x.status]}</td><td class="num">${money(x.price_minor)}</td><td class="num">${money(x.paid_minor)}</td><td class="num">${money(x.deposit_held)}</td></tr>`).join('')}</table></div>` : ''}
     ${!d.purchases.length && !d.sales.length && !d.bookings.length ? '<p class="muted">ამ კონტრაგენტთან ოპერაცია ჯერ არ არის.</p>' : ''}`;
   $('#pr').onclick = (e) => { e.preventDefault(); print(); };
+}
+
+/* ---------- bank statement import ---------- */
+function parseCsv(text) {
+  text = text.replace(/^﻿/, '');
+  const head = text.split(/\r?\n/, 6).join('\n');
+  const delim = [';', '\t', ','].map((d) => [d, head.split(d).length]).sort((a, b) => b[1] - a[1])[0][0];
+  const rows = []; let row = [], cell = '', q = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (q) {
+      if (ch === '"' && text[i + 1] === '"') { cell += '"'; i++; } else if (ch === '"') q = false; else cell += ch;
+    } else if (ch === '"') q = true;
+    else if (ch === delim) { row.push(cell); cell = ''; }
+    else if (ch === '\n' || ch === '\r') { if (ch === '\r' && text[i + 1] === '\n') i++; row.push(cell); rows.push(row); row = []; cell = ''; }
+    else cell += ch;
+  }
+  if (cell || row.length) { row.push(cell); rows.push(row); }
+  return rows.filter((r) => r.some((c) => c.trim()));
+}
+function toIsoDate(s) {
+  s = String(s || '').trim();
+  let m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (m) return `${m[1]}-${m[2]}-${m[3]}`;
+  m = s.match(/^(\d{1,2})[./-](\d{1,2})[./-](\d{4})/);
+  if (m) return `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`;
+  return null;
+}
+const BANK_TAB = { new: 'დასამუშავებელი', posted: 'ჩაწერილი', ignored: 'იგნორირებული' };
+async function viewBank(tab) {
+  tab = BANK_TAB[tab] ? tab : 'new';
+  const live = liveCheck();
+  const [{ lines }, accs] = await Promise.all([api('/bank?status=' + tab), accounts()]);
+  if (!live()) return;
+  const moneyOpts = accOpts(accs, 'acc-1210', isMoney);
+  const catOpts = (l) => `<option value="">— კატეგორია —</option>` + accs.filter((a) => a.active && a.id !== l.account_id).map((a) => `<option value="${esc(a.id)}" ${a.id === l.suggest ? 'selected' : ''}>${esc(a.code)} ${esc(a.name)}</option>`).join('');
+  app.innerHTML = `<h1>საბანკო ამონაწერი</h1>
+    <details class="card" ${lines.length || tab !== 'new' ? '' : 'open'}><summary><b>ამონაწერის ატვირთვა (CSV)</b></summary>
+      <p class="small muted">ინტერნეტბანკიდან ჩამოტვირთეთ ამონაწერი CSV ფორმატში (Excel-ის ფაილი გახსენით და შეინახეთ როგორც „CSV“). ერთი და იგივე ფაილის ხელახლა ატვირთვისას დუბლიკატები არ ჩაიწერება.</p>
+      <div class="row"><div><label>ანგარიში</label><select id="bacc">${moneyOpts}</select></div><div><label>ვალუტა</label><select id="bcur">${CUR.map((c) => `<option>${c}</option>`).join('')}</select></div>
+        <div><label>ფაილი</label><input type="file" id="bfile" accept=".csv,text/csv,text/plain"></div></div>
+      <div id="bmap"></div></details>
+    <div class="row" style="margin:14px 0">${Object.entries(BANK_TAB).map(([k, v]) => `<a class="btn ${k === tab ? '' : 'ghost'} small" href="#/bank/${k}">${v}</a>`).join('')}</div>
+    <div class="list">${lines.map((l) => `<div class="card entry" style="margin-bottom:8px" data-id="${esc(l.id)}">
+      <div class="row" style="justify-content:space-between"><b>${esc(l.date)}</b><b class="${l.amount_minor < 0 ? 'neg' : 'pos'}">${l.amount_minor < 0 ? '−' : '+'}${money(Math.abs(l.amount_minor))} ${esc(l.currency)}</b></div>
+      <div class="small">${esc(l.description) || '<span class="muted">აღწერის გარეშე</span>'}</div><div class="small muted">${esc(l.acc_code)} ${esc(l.acc_name)}</div>
+      ${tab === 'new' ? `<div class="row" style="margin-top:8px"><select data-cat style="flex:1;min-width:200px">${catOpts(l)}</select><button class="btn acc small" data-post>ჩაწერა</button><button class="btn ghost small" data-ign>იგნორი</button></div>`
+        : tab === 'ignored' ? '<button class="btn ghost small" data-back>დაბრუნება</button>' : ''}</div>`).join('') || `<p class="muted">${tab === 'new' ? 'დასამუშავებელი არაფერია.' : 'ცარიელია.'}</p>`}</div>
+    ${tab === 'new' && lines.length ? '<p class="small muted">კატეგორია: ხარჯისთვის ხარჯის ანგარიში (მაგ. 7510 მარკეტინგი), შემოსავლისთვის 6110/6120, კლიენტის გადახდისთვის 1410, მომწოდებლისთვის 3110, საკუთარ ანგარიშებს შორის გადარიცხვისთვის მეორე საბანკო ანგარიში. გაყიდვის ან ქირის გადახდა სჯობს თავად გაყიდვის/ჯავშნის გვერდზე ჩაწეროთ და აქ „იგნორი“ დააჭიროთ, რომ ორჯერ არ ჩაიწეროს.</p>' : ''}`;
+  $('#bfile').onchange = async (e) => {
+    const f = e.target.files[0];
+    if (!f) return;
+    const rows = parseCsv(await f.text());
+    if (rows.length < 2) { $('#bmap').innerHTML = '<p class="err">ფაილი ცარიელია ან ვერ წავიკითხე.</p>'; return; }
+    // The header is the first row that has at least 3 non-empty cells.
+    const hi = Math.max(0, rows.findIndex((r) => r.filter((c) => c.trim()).length >= 3));
+    const head = rows[hi], data = rows.slice(hi + 1);
+    const guess = (re) => head.findIndex((h) => re.test(h));
+    const opt = (sel) => `<option value="-1">—</option>` + head.map((h, i) => `<option value="${i}" ${i === sel ? 'selected' : ''}>${esc(h || 'სვეტი ' + (i + 1))}</option>`).join('');
+    $('#bmap').innerHTML = `<p class="small">ნაპოვნია ${data.length} სტრიქონი. მიუთითეთ სვეტები:</p>
+      <div class="row"><div><label>თარიღი</label><select id="cdate">${opt(guess(/თარიღ|date|дата/i))}</select></div>
+        <div><label>აღწერა</label><select id="cdesc">${opt(guess(/დანიშნ|აღწერ|desc|назнач|details/i))}</select></div></div>
+      <div class="row"><div><label>თანხა (+/−) ან</label><select id="camt">${opt(guess(/^(თანხა|amount|сумма)$/i))}</select></div>
+        <div><label>შემოსავალი (კრედიტი)</label><select id="cin">${opt(guess(/შემოს|კრედიტ|credit|кредит|^in$/i))}</select></div>
+        <div><label>გასავალი (დებეტი)</label><select id="cout">${opt(guess(/გასავ|დებეტ|debit|дебет|^out$/i))}</select></div></div>
+      <div id="bprev" class="small"></div><p class="err" id="berr"></p><button class="btn acc" id="bimp">იმპორტი</button>`;
+    const build = () => {
+      const g = (id) => Number($(id).value);
+      const [cd, cs, ca, ci, co] = ['#cdate', '#cdesc', '#camt', '#cin', '#cout'].map(g);
+      return data.map((r) => {
+        let amount = '';
+        if (ca >= 0 && String(r[ca] || '').trim()) amount = r[ca];
+        else {
+          const inn = parseLocal(r[ci]), out = parseLocal(r[co]);
+          if (inn) amount = (inn / 100).toFixed(2); else if (out) amount = '-' + (out / 100).toFixed(2);
+        }
+        return { date: toIsoDate(r[cd]), amount: String(amount).trim(), description: cs >= 0 ? r[cs] : '' };
+      }).filter((x) => x.date && x.amount);
+    };
+    const prev = () => { const b = build(); $('#bprev').innerHTML = `წაკითხვადი: ${b.length}. პირველი: ` + b.slice(0, 3).map((x) => `${esc(x.date)} ${esc(x.amount)} ${esc(x.description.slice(0, 40))}`).join(' | '); };
+    $$('#bmap select').forEach((s) => (s.onchange = prev)); prev();
+    $('#bimp').onclick = async () => {
+      const rowsOut = build();
+      if (!rowsOut.length) { $('#berr').textContent = 'სტრიქონები ვერ წავიკითხე: შეამოწმეთ სვეტები.'; return; }
+      $('#bimp').disabled = true;
+      try {
+        const r = await api('/bank/import', { method: 'POST', body: { account_id: $('#bacc').value, currency: $('#bcur').value, rows: rowsOut } });
+        toast(`დაემატა ${r.added}${r.duplicates ? `, დუბლიკატი ${r.duplicates}` : ''}${r.errors.length ? `, შეცდომა ${r.errors.length}` : ''}`);
+        viewBank('new');
+      } catch (er) { $('#berr').textContent = er.message; $('#bimp').disabled = false; }
+    };
+  };
+  app.onclick = async (e) => {
+    const card = e.target.closest('[data-id]');
+    if (!card) return;
+    const id = card.dataset.id;
+    try {
+      if (e.target.matches('[data-post]')) {
+        const cat = card.querySelector('[data-cat]').value;
+        if (!cat) return alert('აირჩიეთ კატეგორია');
+        e.target.disabled = true;
+        await api(`/bank/${encodeURIComponent(id)}/post`, { method: 'POST', body: { category_id: cat } });
+        card.remove(); toast('ჩაიწერა');
+      } else if (e.target.matches('[data-ign]') || e.target.matches('[data-back]')) {
+        await api(`/bank/${encodeURIComponent(id)}/status`, { method: 'POST', body: { status: e.target.matches('[data-back]') ? 'new' : 'ignored' } });
+        card.remove();
+      }
+    } catch (er) { alert(er.message); e.target.disabled = false; }
+  };
 }
 
 /* ---------- payroll ---------- */

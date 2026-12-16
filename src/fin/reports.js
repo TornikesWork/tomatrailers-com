@@ -63,7 +63,7 @@ async function todo({ env }) {
   const db = env.DB;
   const day = todayTbs();
   const soon = new Date(Date.parse(day) + 3 * 864e5).toISOString().slice(0, 10);
-  const [owed, pickups, returns, payroll, transit, recurring] = await db.batch([
+  const [owed, pickups, returns, payroll, transit, recurring, bank] = await db.batch([
     db.prepare(
       `SELECT s.id, s.number, s.title, s.currency, s.status, s.price_minor - COALESCE(SUM(CASE WHEN p.currency = s.currency THEN p.amount_minor END), 0) AS balance_minor
        FROM fin_sales s LEFT JOIN fin_sale_payments p ON p.sale_id = s.id
@@ -84,8 +84,9 @@ async function todo({ env }) {
     db.prepare("SELECT id, number, date FROM fin_purchases WHERE status IN ('ordered','shipped') ORDER BY date LIMIT 20"),
     db.prepare("SELECT id, name, amount_minor, day FROM fin_recurring WHERE active = 1 AND COALESCE(last_period, '') < ? AND day <= ? ORDER BY day")
       .bind(day.slice(0, 7), Number(soon.slice(0, 7) > day.slice(0, 7) ? 28 : soon.slice(8, 10))),
+    db.prepare("SELECT COUNT(*) AS n FROM fin_bank_lines WHERE status = 'new'"),
   ]);
-  return json({ today: day, owed: owed.results, pickups: pickups.results, returns: returns.results, payroll: payroll.results, transit: transit.results, recurring: recurring.results });
+  return json({ today: day, owed: owed.results, pickups: pickups.results, returns: returns.results, payroll: payroll.results, transit: transit.results, recurring: recurring.results, bank_new: bank.results[0].n });
 }
 
 /* ---------- CSV ---------- */
