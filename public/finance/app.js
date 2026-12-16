@@ -388,11 +388,15 @@ async function viewDoc(id) {
 
 /* ---------- entries ---------- */
 async function viewEntries() {
+  const live = liveCheck();
+  const accs = await accounts();
+  if (!live()) return;
   const m = today().slice(0, 7);
   app.innerHTML = `<h1>ჩანაწერები</h1><form class="row" id="flt">
     <input type="date" name="from" aria-label="დან" value="${m}-01" style="width:auto"><input type="date" name="to" aria-label="მდე" value="${today()}" style="width:auto">
+    <select name="account_id" aria-label="ანგარიში" style="flex:1 1 180px;width:auto"><option value="">ყველა ანგარიში</option>${accOpts(accs)}</select>
+    <input type="search" name="q" aria-label="ძიება აღწერაში" placeholder="სიტყვა აღწერიდან…" style="flex:1 1 160px;width:auto">
     <button class="btn ghost">ჩვენება</button></form><div id="ents" class="card" style="margin-top:12px"></div>`;
-  const live = liveCheck();
   const PAGE = 100;
   const load = async (offset = 0) => {
     const q = new URLSearchParams(new FormData($('#flt')));
@@ -408,11 +412,13 @@ async function viewEntries() {
       <table><tr><th>ანგარიში</th><th class="num">დებეტი ₾</th><th class="num">კრედიტი ₾</th></tr>
       ${e.lines.map((l) => `<tr><td>${esc(l.code)} ${esc(l.account_name)}${l.currency !== 'GEL' ? `<div class="small muted">${money(l.amount_minor)} ${esc(l.currency)} @ ${(l.rate_micro / 1e6).toFixed(4)}</div>` : ''}</td>
         <td class="num">${l.debit_gel ? money(l.debit_gel) : ''}</td><td class="num">${l.credit_gel ? money(l.credit_gel) : ''}</td></tr>`).join('')}</table></div>`).join('')
+      : q.get('q') || q.get('account_id') ? '<p class="muted">ამ ფილტრით ვერაფერი მოიძებნა. შეცვალეთ თარიღები, ანგარიში ან სიტყვა.</p>'
       : empty('ამ პერიოდში ჩანაწერები არ არის', 'შეცვალეთ თარიღები ზემოთ, ან ჩაწერეთ პირველი ხარჯი.', '#/quick/expense', '− ხარჯის ჩაწერა');
     const next = entries.length === PAGE ? `<p id="moreE"><button class="btn ghost" data-more="${offset + PAGE}">მეტის ჩვენება</button></p>` : '';
     if (offset) $('#ents').insertAdjacentHTML('beforeend', html + next); else $('#ents').innerHTML = html + next;
   };
   $('#flt').onsubmit = (e) => { e.preventDefault(); load(); };
+  $('#flt').account_id.onchange = () => load();
   $('#ents').onclick = async (e) => {
     if (e.target.dataset.more) { e.target.disabled = true; return load(Number(e.target.dataset.more)); }
     const id = e.target.dataset.rev;
@@ -976,12 +982,6 @@ async function viewRentals(month) {
   };
 }
 
-async function viewBooking(arg) {
-  const [id, qs] = (arg || '').split('?');
-  const isNew = id === 'new';
-  const q = new URLSearchParams(qs || location.hash.split('?')[1] || '');
-  const live = liveCheck();
-  const [{ units }, { parties }, d, srcOpts] = await Promise.all([api('/rental-units'), api('/parties?kind=customer'), isNew ? null : api('/bookings/' + encodeURIComponent(id)), moneyAccountsOpts()]);
 async function viewBookings() {
   app.innerHTML = `<p><a href="#/rentals">← ქირა</a></p><h1>ყველა ჯავშანი</h1>
     <p class="small muted">აქ ჩანს დაბრუნებული და გაუქმებული ჯავშნებიც.</p>
@@ -994,6 +994,12 @@ async function viewBookings() {
     none: empty('ჯავშნები ჯერ არ არის', 'დაამატეთ პირველი ჯავშანი: ერთეული, დღეები და კლიენტი.', '#/booking/new', '+ პირველი ჯავშანი') });
 }
 
+async function viewBooking(arg) {
+  const [id, qs] = (arg || '').split('?');
+  const isNew = id === 'new';
+  const q = new URLSearchParams(qs || location.hash.split('?')[1] || '');
+  const live = liveCheck();
+  const [{ units }, { parties }, d, srcOpts] = await Promise.all([api('/rental-units'), api('/parties?kind=customer'), isNew ? null : api('/bookings/' + encodeURIComponent(id)), moneyAccountsOpts()]);
   if (!live()) return;
   const start = q.get('start') || today();
   const k = d ? d.booking : { unit_id: q.get('unit') || '', start_date: start, end_date: new Date(Date.parse(start) + 2 * 864e5).toISOString().slice(0, 10), customer_name: '', phone: '', note: '', status: 'booked' };
@@ -1625,24 +1631,24 @@ async function viewRun(id) {
       <td class="num">${money(l.pension_ee)}</td><td class="num">${money(l.income_tax)}</td><td class="num"><b>${money(l.net_minor)}</b></td><td class="num">${money(l.pension_er)}</td>${draft ? `<td><button class="btn ghost small" data-rm="${esc(l.employee_id)}">✕</button></td>` : ''}</tr>`).join('')}
     <tr><th>ჯამი</th><th class="num">${money(t.gross)}</th><th class="num">${money(t.pension_ee)}</th><th class="num">${money(t.income_tax)}</th><th class="num">${money(t.net)}</th><th class="num">${money(t.pension_er)}</th>${draft ? '<th></th>' : ''}</tr></table></div>
     <div class="tiles"><div class="card tile"><div class="small muted">კომპანიის ხარჯი</div><b>${money(t.cost)} ₾</b></div><div class="card tile"><div class="small muted">თანამშრომლებს ხელზე</div><b>${money(t.net)} ₾</b></div><div class="card tile"><div class="small muted">ბიუჯეტს + საპენსიოს</div><b>${money(t.taxes_due)} ₾</b></div></div>
+    ${v.missing.length ? `<form class="card row" id="addp"><div style="flex:1 1 220px"><label>უწყისში არ არის</label><select name="employee_id">${v.missing.map((e) => `<option value="${esc(e.id)}">${esc(e.name)} · ${money(e.base_salary_minor)} ₾</option>`).join('')}</select></div><button class="btn">+ დამატება</button></form>` : ''}
     ${draft ? `<p class="err" id="re"></p><div class="row"><button class="btn acc" id="post">დარიცხვა (ჩანაწერის გატარება)</button>${run.paid_entry_id || run.tax_entry_id ? '' : '<button class="btn ghost" id="del">წაშლა</button>'}</div>`
       : `${payForm('pay', 'ხელფასის გაცემა', t.net, run.paid_entry_id)}${payForm('pay-taxes', 'საშემოსავლო + საპენსიო გადახდა', t.taxes_due, run.tax_entry_id)}
          <p class="small muted">საშემოსავლო და საპენსიო გადაიხდება შემდეგი თვის 15 რიცხვამდე და დეკლარირდება rs.ge-ზე (ყოველთვიური საშემოსავლო დეკლარაცია). ვადები გადაამოწმეთ ბუღალტერთან.</p>
          <p class="small muted">შეცდომის შემთხვევაში შეაბრუნეთ შესაბამისი ჩანაწერი „ჩანაწერებში“: უწყისი ისევ მონახაზი გახდება.</p>`}`;
   const reload = () => viewRun(id);
-  $$('[data-emp]').forEach((inp) => { inp.onchange = async () => {
-    ${v.missing.length ? `<form class="card row" id="addp"><div style="flex:1 1 220px"><label>უწყისში არ არის</label><select name="employee_id">${v.missing.map((e) => `<option value="${esc(e.id)}">${esc(e.name)} · ${money(e.base_salary_minor)} ₾</option>`).join('')}</select></div><button class="btn">+ დამატება</button></form>` : ''}
-    try { await api(`/payroll/${encodeURIComponent(id)}/line`, { method: 'PUT', body: { employee_id: inp.dataset.emp, gross: inp.value } }); reload(); } catch (er) { say(er.message); }
-  }; });
-  $$('[data-rm]').forEach((b) => { b.onclick = async () => {
-    if (!(await ask('ამოვიღო ეს თანამშრომელი ამ უწყისიდან?'))) return;
-    try { await api(`/payroll/${encodeURIComponent(id)}/line`, { method: 'PUT', body: { employee_id: b.dataset.rm, remove: true } }); reload(); } catch (er) { say(er.message); }
   const addp = $('#addp');
   if (addp) addp.onsubmit = async (e) => {
     e.preventDefault();
     const x = v.missing.find((m) => m.id === addp.employee_id.value);
     try { await api(`/payroll/${encodeURIComponent(id)}/line`, { method: 'PUT', body: { employee_id: x.id, gross: dec(x.base_salary_minor) } }); toast('დაემატა'); reload(); } catch (er) { say(er.message); }
   };
+  $$('[data-emp]').forEach((inp) => { inp.onchange = async () => {
+    try { await api(`/payroll/${encodeURIComponent(id)}/line`, { method: 'PUT', body: { employee_id: inp.dataset.emp, gross: inp.value } }); reload(); } catch (er) { say(er.message); }
+  }; });
+  $$('[data-rm]').forEach((b) => { b.onclick = async () => {
+    if (!(await ask('ამოვიღო ეს თანამშრომელი ამ უწყისიდან?'))) return;
+    try { await api(`/payroll/${encodeURIComponent(id)}/line`, { method: 'PUT', body: { employee_id: b.dataset.rm, remove: true } }); reload(); } catch (er) { say(er.message); }
   }; });
   const post = $('#post');
   if (post) post.onclick = async () => {

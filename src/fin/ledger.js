@@ -2,6 +2,7 @@ import { json, bad, readJson } from './http.js';
 import { audit } from './audit.js';
 import { parseAmount, toGelMinor, CURRENCIES } from './money.js';
 import { getRate, parseRateMicro, isDate } from './rates.js';
+import { contains } from './listing.js';
 
 export class LedgerError extends Error {
   constructor(message, status = 422) { super(message); this.status = status; }
@@ -202,6 +203,8 @@ async function listEntries({ req, env }) {
   if (isDate(u.get('from'))) { where.push('e.date >= ?'); args.push(u.get('from')); }
   if (isDate(u.get('to'))) { where.push('e.date <= ?'); args.push(u.get('to')); }
   if (u.get('account_id')) { where.push('e.id IN (SELECT entry_id FROM fin_lines WHERE account_id = ?)'); args.push(u.get('account_id')); }
+  const text = (u.get('q') || '').trim().slice(0, 100);
+  if (text) { where.push(contains('e.memo')); args.push(text); }
   const limit = Math.min(Math.max(parseInt(u.get('limit')) || 100, 1), 500);
   const offset = Math.max(parseInt(u.get('offset')) || 0, 0);
   const q = `SELECT e.*, us.name AS created_by_name FROM fin_entries e LEFT JOIN fin_users us ON us.id = e.created_by
