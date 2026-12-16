@@ -1005,12 +1005,12 @@ async function viewBooking(arg) {
       <div class="card tile"><div class="small muted">გირაო ინახება</div><div class="big">${money(c.deposit_held)} ₾</div><div class="small muted">მოთხოვნილი ${money(k.deposit_minor)} ₾</div></div></div>
     <h2>გადახდები</h2><div class="card scroll"><table class="cards"><tr><th>თარიღი</th><th>ტიპი</th><th>ანგარიში</th><th class="num">₾</th></tr>
       ${d.payments.map((p) => `<tr><td>${esc(p.date)}</td><td>${{ rent: 'ქირა', deposit: 'გირაო', deposit_return: 'გირაოს დაბრუნება' }[p.kind]}</td><td>${esc(p.code)} ${esc(p.account_name)}</td><td class="num">${money(p.amount_minor)}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">ჯერ არ არის.</td></tr>'}</table></div>
-    <form class="card" id="bpf" style="margin-top:10px"><div class="row">
+    ${k.status === 'cancelled' ? '' : `<form class="card" id="bpf" style="margin-top:10px"><div class="row">
       <div style="flex:1"><label>ტიპი</label><select name="kind"><option value="rent">ქირა</option><option value="deposit">გირაო (მიღება)</option><option value="deposit_return">გირაოს დაბრუნება</option></select></div>
       <div style="flex:1"><label>თარიღი</label><input type="date" name="date" value="${today()}" required></div>
       <div style="flex:1"><label>თანხა ₾</label><input name="amount" inputmode="decimal" required value="${c.rent_due > 0 ? dec(c.rent_due) : ''}"></div>
       <div style="flex:2"><label>ანგარიში</label><select name="account_id">${srcOpts}</select></div></div>
-      <p class="err" id="bpe"></p><button class="btn">ჩაწერა</button></form>` : ''}`;
+      <p class="err" id="bpe"></p><button class="btn">ჩაწერა</button></form>`}` : ''}`;
   const f = $('#bf');
   const upd = () => {
     const u = units.find((x) => x.id === f.unit_id.value);

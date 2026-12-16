@@ -194,6 +194,8 @@ async function addPayment({ req, env, user, params }) {
   const label = { rent: 'ქირა', deposit: 'გირაო', deposit_return: 'გირაოს დაბრუნება' }[b.kind];
   const id = crypto.randomUUID();
   await postEntry(env, user, {
+  const CANCELLED = 'ჯავშანი გაუქმებულია და თანხას ვერ მიიღებს. ჯერ შეუცვალეთ სტატუსი.';
+  if (k.status === 'cancelled') return bad(CANCELLED, 409);
     date: b.date, memo: `ქირა ${k.unit_name} ${k.start_date}→${k.end_date}: ${label}${note ? ' — ' + note : ''}`, lines,
   }, fetch, (entryId) => [
     // For a deposit return the held amount is re-checked inside the batch: an invalid kind fails the CHECK and rolls everything back.
@@ -202,9 +204,10 @@ async function addPayment({ req, env, user, params }) {
        SELECT ?1, ?2, CASE WHEN ?3 <> 'deposit_return' OR ?5 <= (SELECT COALESCE(SUM(CASE kind WHEN 'deposit' THEN amount_minor WHEN 'deposit_return' THEN -amount_minor ELSE 0 END), 0)
          FROM fin_booking_payments WHERE booking_id = ?2) THEN ?3 ELSE 'over_return' END, ?4, ?5, ?6, ?7, ?8, ?9`
     ).bind(id, k.id, b.kind, b.date, amount, account_id, entryId, note, Date.now()),
-  ]).catch((e) => {
-    if (/CHECK constraint/i.test(String(e?.message))) throw new LedgerError('დასაბრუნებელი თანხა აღემატება შენახულ გირაოს', 409);
-    throw e;
+  ]).catch(async (e) => {
+    if (!/CHECK constraint/i.test(String(e?.message))) throw e;
+    const now = await env.DB.prepare('SELECT status FROM fin_bookings WHERE id = ?').bind(k.id).first();
+    throw new LedgerError(now?.status === 'cancelled' ? CANCELLED : 'დასაბრუნებელი თანხა აღემატება შენახულ გირაოს', 409);
   });
   return json(await view(env.DB, k.id));
 }
