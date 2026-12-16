@@ -2,9 +2,9 @@
 import { $, app, S, api, esc, gel, plain, today, options, toast, saving } from './ui.js';
 
 const CATEGORY = { weld: 'შედუღება', cut: 'ჭრა', measure: 'ზომვა', hand: 'ხელის ხელსაწყო', ppe: 'დაცვა (PPE)', bench: 'მაგიდა და სადგამი', shelf: 'სტელაჟი', electric: 'ელექტრო', consumable: 'სახარჯი', safety: 'უსაფრთხოება', office: 'ოფისი' };
-const ZONE = { metal: 'რკინა და ჭრა', weld: 'შედუღება', paint: 'საღებავი', plywood: 'ფანერა', shelves: 'სტელაჟები', assembly: 'აწყობა', safety: 'PPE და ჩაქრობა', office: 'ოფისი', gate: 'ჭიშკარი' };
+export const ZONE = { metal: 'რკინა და ჭრა', weld: 'შედუღება', paint: 'საღებავი', plywood: 'ფანერა', shelves: 'სტელაჟები', assembly: 'აწყობა', safety: 'PPE და ჩაქრობა', office: 'ოფისი', gate: 'ჭიშკარი' };
 export const SOURCE = { local: 'ადგილობრივი', china: 'ჩინეთი', ukraine: 'უკრაინა', other: 'სხვა' };
-const STATUS = { planned: 'დასაგეგმი', ordered: 'შეკვეთილი', transit: 'გზაში', received: 'მიღებული' };
+export const STATUS = { planned: 'დასაგეგმი', ordered: 'შეკვეთილი', transit: 'გზაში', received: 'მიღებული' };
 export const PRICE = { unverified: 'გადასამოწმებელი', verified: 'დადასტურებული' };
 const MISSING = { qty: 'რაოდენობა', price: 'ფასი', rate: 'კურსი', freight: 'ტრანსპორტი', customs: 'ბაჟი', vat: 'დღგ' };
 const CUR = { GEL: '₾ ლარი', USD: '$ დოლარი', EUR: '€ ევრო', CNY: '¥ იუანი', UAH: '₴ გრივნა' };
@@ -100,6 +100,7 @@ export async function viewItem(live, id) {
       ${select('status', 'სტატუსი', STATUS, r.status)}${select('scenario', 'რომელი სცენარიდან', TIER, r.scenario)}</div>
       ${priceFields(r, 'ტრანსპორტი მთელ ხაზზე, ₾')}
       <h2>დამატებით</h2><div class="grid">${input('kw', 'სიმძლავრე, kW', plain(r.kw), num)}${select('phase', 'ფაზა', { '': 'არ ვიცი', 1: '1 ფაზა', 3: '3 ფაზა' }, r.phase)}</div>
+      <label class="tick"><input type="checkbox" name="floor"${r.floor ? ' checked' : ''}> იატაკზე დგას (გეგმაზე ჩანს)</label><div class="grid">${input('l_mm', 'სიგრძე, მმ', plain(r.l_mm), num)}${input('w_mm', 'სიგანე, მმ', plain(r.w_mm), num)}</div>
       ${note(r)}${formEnd(r, isNew)}
     </fieldset></form>${isNew ? '' : costCard(r)}</div>`;
   importOnly($('#f'));

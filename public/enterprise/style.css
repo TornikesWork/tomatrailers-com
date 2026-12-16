@@ -40,3 +40,11 @@ summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weig
 input[type=radio]{display:inline-block;width:20px;min-height:20px;margin:0}
 @media (max-width:760px){nav{flex-wrap:wrap}nav a,nav button{padding:10px 9px;font-size:13px}}
 .opts{display:flex;flex-wrap:wrap;gap:0 16px}.opts .tick{margin:0}
+.scroll{overflow-x:auto;margin:14px 0 6px;border:1px solid var(--line);border-radius:14px;background:var(--panel)}#map{display:block;width:100%;min-width:900px}#map text{fill:var(--ink);font-weight:600;pointer-events:none}
+#map .dim,#map .zname{fill:var(--mute)}#map .dim{font-weight:400}.wall{fill:none;stroke:var(--ink);stroke-width:80}.zone{fill:var(--soft);stroke:var(--line);stroke-width:30}.z-weld{fill:light-dark(#ffe9e4,#33201c)}.z-paint,.z-plywood{fill:light-dark(#fbf0d8,#2e2718)}.z-assembly,.z-gate{fill:light-dark(#e6eef8,#1b2430)}
+.way{fill:light-dark(#137a3f22,#4cc78222);stroke:var(--ok);stroke-width:25;stroke-dasharray:160 120}.trailer{fill:none;stroke:var(--ok);stroke-width:45}.tube{stroke:var(--mute);stroke-width:60}
+.piece{cursor:pointer}.piece.sel{touch-action:none}.piece rect{fill:var(--panel);stroke:var(--ink);stroke-width:30}.piece.st-planned rect{fill-opacity:.55;stroke-dasharray:110 80}.piece.st-ordered rect,.piece.st-transit rect{stroke:var(--warn);stroke-width:50}.piece.st-received rect{fill:var(--ok)}#map .st-received text{fill:var(--bg)}
+.piece.clash rect{stroke:var(--bad);stroke-width:60}.piece.sel rect{stroke:var(--acc);stroke-width:70;stroke-dasharray:none}.piece:focus{outline:none}.piece:focus-visible rect{stroke:var(--acc);stroke-width:90}
+.key{display:flex;flex-wrap:wrap;gap:6px 14px;color:var(--mute)}.key span::before{content:"";display:inline-block;width:14px;height:10px;margin-inline-end:6px;border:2px solid var(--ink)}.key .st-planned::before{border-style:dashed}.key .st-ordered::before,.key .st-transit::before{border-color:var(--warn)}.key .st-received::before{background:var(--ok);border-color:var(--ok)}.key .kway::before{border:2px dashed var(--ok)}
+.ok{color:var(--ok);font-weight:600}ul{margin:8px 0;padding-inline-start:20px}details.card{margin-top:8px;padding-block:4px}.four{display:grid;grid-template-columns:repeat(4,1fr);gap:0 10px;align-items:end}.head .tabs{margin:0}
+.tiles a.small{display:block}

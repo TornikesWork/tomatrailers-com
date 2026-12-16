@@ -61,7 +61,7 @@ export async function viewBom(live) {
       <small>${mine.length} ხაზი · ${open} არასრული · ${mine.filter((l) => l.approx).length} დაახლოებითი რაოდენობით</small></div>
     <form class="card" id="prod"><fieldset${dis}>${base.length ? `<small>ძირითადი ვერსია</small><div class="opts">${base.map((v) => `<label class="tick"><input type="radio" name="base" value="${esc(v)}"${p.variants.includes(v) ? ' checked' : ''}> ${esc(v)}</label>`).join('')}</div><small>ოფციები</small>` : ''}
       <div class="opts">${variants.filter(isOption).map((v) => `<label class="tick"><input type="checkbox" name="opt" value="${esc(v)}"${p.variants.includes(v) ? ' checked' : ''}> ${esc(v.replace(/^ოფც:\s*/, ''))}</label>`).join('')}</div>
-      ${input('hours', 'სამუშაო საათები ერთ ცალზე', plain(p.hours), num)}<p class="err" role="alert"></p>${S.me.owner ? '<button class="btn ghost">შენახვა</button>' : ''}</fieldset></form></div>
+      ${input('hours', 'სამუშაო საათები ერთ ცალზე', plain(p.hours), num)}<div class="grid">${input('l_mm', 'საერთო სიგრძე, მმ', plain(p.l_mm), num)}${input('w_mm', 'საერთო სიგანე, მმ', plain(p.w_mm), num)}</div><p class="err" role="alert"></p>${S.me.owner ? '<button class="btn ghost">შენახვა</button>' : ''}</fieldset></form></div>
     <form class="row" id="show">${tick('doubt', 'მხოლოდ დასაზუსტებელი', B.doubt)}${tick('archived', 'არქივი', B.archived)}</form>
     ${list.length ? [...new Set(list.map((l) => l.grp))].map((g) => `<h2>${esc(g)}</h2><div class="card list">${list.filter((l) => l.grp === g).map((l) => `<a class="item${on(l) || l.archived ? '' : ' off'}" href="#/line/${esc(l.id)}"><span class="grow"><b>${esc(l.name)}</b>
       <small>${[l.spec, l.qty === null ? '' : `${l.approx ? '≈ ' : ''}${plain(l.qty)} ${l.unit}`, SOURCE[l.source]].filter(Boolean).map(esc).join(' · ')}</small>${doubts(l)}${l.variant ? ` <span class="tag">${esc(l.variant)}${on(l) || l.archived ? '' : ', არ ითვლება'}</span>` : ''}</span>
@@ -71,7 +71,7 @@ export async function viewBom(live) {
   const f = $('#prod');
   f.onsubmit = (e) => { e.preventDefault(); saving($('button', f), $('.err', f), async () => {
     const v = new FormData(f);
-    await api('/products/' + p.id, { method: 'PUT', body: { version: p.version, hours: v.get('hours'), variants: [...v.getAll('base'), ...v.getAll('opt')] } });
+    await api('/products/' + p.id, { method: 'PUT', body: { version: p.version, hours: v.get('hours'), l_mm: v.get('l_mm'), w_mm: v.get('w_mm'), variants: [...v.getAll('base'), ...v.getAll('opt')] } });
     toast('შენახულია'); await viewBom(live);
   }); };
 }

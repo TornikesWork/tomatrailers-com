@@ -18,6 +18,7 @@ export function number(v, what, max, places) {
   if (!/^\d+(\.\d+)?$/.test(s) || n > max) fail(`${what}: რიცხვი არასწორია`);
   return Math.round(n * 10 ** places) / 10 ** places;
 }
+export const mm = (v, what) => number(v, what, 100000, 0) || null;
 export const percent = (v, what) => { const n = number(v, what, 100, 2); return n === null ? null : Math.round(n * 100); };
 export const must = (v, what) => (v === null ? fail(`${what}: შეავსეთ`) : v);
 export const priceStatus = (v, amount) => (oneOf(v, ['unverified', 'verified'], 'ფასის სტატუსი') === 'verified' && amount === null ? fail('დადასტურებულს ფასი უნდა ჰქონდეს') : v);

@@ -3,23 +3,29 @@ import { json } from '../fin/http.js';
 import { landed } from './cost.js';
 import { planAll, lineFor } from './plan.js';
 import { rateMap } from './rates.js';
-import { blank, body, fail, money, must, number, oneOf, percent, price, priceStatus, text, TIERS } from './form.js';
+import { blank, body, fail, mm, money, must, number, oneOf, percent, price, priceStatus, text, TIERS } from './form.js';
 import { archiveRoute, insert, update } from './store.js';
 import { logIfChanged } from './log.js';
+import { ZONES } from './items.js';
 
 async function load(db) {
   const q = ['SELECT * FROM ent_settings', 'SELECT * FROM ent_products ORDER BY sort', 'SELECT * FROM ent_bom ORDER BY sort, name', 'SELECT * FROM ent_costs ORDER BY sort, name',
-    'SELECT * FROM ent_scenarios ORDER BY tier', 'SELECT * FROM ent_items WHERE archived = 0', 'SELECT * FROM ent_rates'];
-  const [set, products, bom, costs, scenarios, items, rateRows] = (await db.batch(q.map((s) => db.prepare(s)))).map((r) => r.results);
+    'SELECT * FROM ent_scenarios ORDER BY tier', 'SELECT * FROM ent_items WHERE archived = 0', 'SELECT * FROM ent_rates', 'SELECT * FROM ent_floor'];
+  const [set, products, bom, costs, scenarios, items, rateRows, floor] = (await db.batch(q.map((s) => db.prepare(s)))).map((r) => r.results);
   const rates = rateMap(rateRows), settings = Object.fromEntries(set.map((r) => [r.key, r.value === '' ? null : Number(r.value)]));
-  return { settings, rates, bom, costs, products: products.map((p) => ({ ...p, variants: JSON.parse(p.variants) })),
-    scenarios: scenarios.map((s) => ({ ...s, units: JSON.parse(s.units) })), items: items.map((i) => ({ ...i, cost: landed(i, rates) })) };
+  return { settings, rates, bom, costs, floor: { ...floor[0], zones: JSON.parse(floor[0].zones) }, products: products.map((p) => ({ ...p, variants: JSON.parse(p.variants) })),
+    scenarios: scenarios.map((s) => ({ ...s, units: JSON.parse(s.units) })), items: items.map((i) => ({ ...i, spots: JSON.parse(i.spots), cost: landed(i, rates) })) };
 }
 
 async function show({ env }) {
   const d = await load(env.DB);
   const { settings, products, costs, scenarios } = d;
   return json({ settings, products, costs, scenarios, bom: d.bom.map((l) => ({ ...l, cost: lineFor(l, 1, settings.waste_bp, d.rates) })), plan: planAll(d) });
+}
+
+async function showFloor({ env }) {
+  const d = await load(env.DB);
+  return json({ floor: d.floor, products: d.products, items: d.items, plan: planAll(d) });
 }
 
 const productIds = async (db) => (await db.prepare('SELECT id FROM ent_products').all()).results.map((r) => r.id);
@@ -52,7 +58,8 @@ async function saveProduct(c) {
   const variants = (Array.isArray(b.variants) ? b.variants : fail('ვერსია არასწორია')).map((v) => oneOf(v, known, 'ვერსია'));
   // Gravel and off-road exclude each other: both would put two axles on one trailer.
   if (new Set(variants.filter((v) => !v.startsWith('ოფც'))).size > 1) fail('ვერსია: აირჩიეთ ერთი ძირითადი ვერსია');
-  return update(c, 'ent_products', 'product', b.version, { hours: number(b.hours, 'სამუშაო საათები', 10000, 1) || null, variants: JSON.stringify([...new Set(variants)]) });
+  return update(c, 'ent_products', 'product', b.version, { hours: number(b.hours, 'სამუშაო საათები', 10000, 1) || null, variants: JSON.stringify([...new Set(variants)]),
+    l_mm: mm(b.l_mm, 'სიგრძე'), w_mm: mm(b.w_mm, 'სიგანე') });
 }
 
 async function saveScenario(c) {
@@ -75,7 +82,32 @@ async function saveSettings({ req, env, user }) {
   return json({ ok: true });
 }
 
+async function saveFloor(c) {
+  const b = await body(c.req), size = (v, what) => must(mm(v, what), what);
+  const l_mm = size(b.l_mm, 'შენობის სიგრძე'), w_mm = size(b.w_mm, 'შენობის სიგანე'), zones = {};
+  for (const z of ZONES) {
+    const r = b.zones?.[z];
+    if (!Array.isArray(r) || r.length !== 4) fail('ზონა არასწორია');
+    const [x, y, w, h] = r.map((v) => must(number(v, 'ზონა', 100000, 0), 'ზონა'));
+    if (!w || !h) fail('ზონის სიგრძე და სიგანე ნულზე მეტი უნდა იყოს');
+    if (x + w > l_mm || y + h > w_mm) fail('ზონა შენობას სცდება');
+    zones[z] = [x, y, w, h];
+  }
+  return update({ ...c, params: { id: 'main' } }, 'ent_floor', 'floor', b.version, { l_mm, w_mm, gate_mm: mm(b.gate_mm, 'ჭიშკარი'), zones: JSON.stringify(zones) });
+}
+
+/** Where the pieces of one line stand; null for a piece means "place it by itself". */
+async function saveSpots(c) {
+  const b = await body(c.req), at = (v) => Number.isInteger(v) && v >= 0 && v <= 100000;
+  const ok = (s) => s === null || (Array.isArray(s) && s.length === 3 && at(s[0]) && at(s[1]) && (s[2] === 0 || s[2] === 1));
+  if (!Array.isArray(b.spots) || b.spots.length > 50 || !b.spots.every(ok)) fail('ადგილი არასწორია');
+  return update(c, 'ent_items', 'item', b.version, { spots: JSON.stringify(b.spots) }, { action: 'move' });
+}
+
 export const routes = [
+  { method: 'GET', path: '/floor', handler: showFloor },
+  { method: 'PUT', path: '/floor', handler: saveFloor },
+  { method: 'PUT', path: '/items/:id/spots', handler: saveSpots },
   { method: 'GET', path: '/plan', handler: show },
   ...editor('/bom', 'ent_bom', 'bom', bomRow), ...editor('/costs', 'ent_costs', 'cost', costRow),
   { method: 'PUT', path: '/products/:id', handler: saveProduct },

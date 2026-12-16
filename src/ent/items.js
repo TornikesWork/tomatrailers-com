@@ -2,7 +2,7 @@
 import { json } from '../fin/http.js';
 import { landed, summary } from './cost.js';
 import { listRates, rateMap } from './rates.js';
-import { blank, body, fail, number, oneOf, price, text, TIERS } from './form.js';
+import { blank, body, fail, mm, number, oneOf, price, text, TIERS } from './form.js';
 import { archiveRoute, insert, update } from './store.js';
 
 export const CATEGORIES = ['weld', 'cut', 'measure', 'hand', 'ppe', 'bench', 'shelf', 'electric', 'consumable', 'safety', 'office'];
@@ -18,6 +18,7 @@ export function parseItem(b) {
     ...price(b),
     status: oneOf(b.status, STATUSES, 'სტატუსი'), scenario: oneOf(Number(b.scenario), TIERS, 'სცენარი'),
     kw: number(b.kw, 'kW', 1000, 2), phase: blank(b.phase) ? null : oneOf(Number(b.phase), [1, 3], 'ფაზა'), note: text(b.note, 1000),
+    floor: b.floor ? 1 : 0, l_mm: mm(b.l_mm, 'სიგრძე'), w_mm: mm(b.w_mm, 'სიგანე'),
   };
   if (!it.name || !it.unit) fail('სახელი და ერთეული სავალდებულოა');
   if (!it.qty) fail('რაოდენობა ნულზე მეტი უნდა იყოს');
