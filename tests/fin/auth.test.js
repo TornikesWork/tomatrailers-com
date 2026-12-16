@@ -78,3 +78,16 @@ describe('users', () => {
     expect((await call('/api/fin/users', { method: 'POST', cookie: owner, body: u })).status).toBe(409);
   });
 });
+
+describe('session lifetime', () => {
+  it('lasts 7 days in cookie and in DB', async () => {
+    await setupOwner();
+    const before = Date.now();
+    const r = await call('/api/fin/login', { method: 'POST', body: { email: OWNER.email, password: OWNER.password } });
+    expect(r.status).toBe(200);
+    expect(r.res.headers.get('set-cookie')).toContain('Max-Age=604800');
+    const s = await env.DB.prepare('SELECT expires FROM fin_sessions ORDER BY expires DESC LIMIT 1').first();
+    expect(s.expires - before).toBeGreaterThanOrEqual(7 * 24 * 3600e3 - 5000);
+    expect(s.expires - before).toBeLessThanOrEqual(7 * 24 * 3600e3 + 5000);
+  });
+});
