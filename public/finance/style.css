@@ -102,3 +102,24 @@ details.card li{margin:6px 0}
 ul.plain{margin:0;padding:0;list-style:none}
 ul.plain li{padding:8px 0;border-top:1px solid var(--line)}
 ul.plain li:first-child{border-top:0}
+/* Fields given an inline flex grow still wrap on narrow screens instead of overflowing. */
+.row>div[style*="flex:"]{flex-basis:140px!important;min-width:0}
+.row>div{min-width:0}
+.row input,.row select{max-width:100%}
+.card+form.card,.card+.card.row{margin-top:10px}
+@media (max-width:600px){
+  .quick{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .quick .btn{text-align:center;justify-content:center}
+  .tile .big{font-size:1.25em}
+}
+@media (max-width:600px){
+  table.stack tr:has(>th){display:none}
+  table.stack tr{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;padding:10px 0;border-top:1px solid var(--line)}
+  table.stack td{border:0;padding:0}
+  table.stack td.num{text-align:left}
+  table.items.stack td{flex:1 1 28%}
+  table.items.stack td:first-child{flex-basis:100%}
+  table.items.stack td:last-child{flex:0 0 auto}
+}
+@media (max-width:600px){table.items.stack td[data-l]::before{content:attr(data-l);display:block;font-size:.75em;color:var(--mute);margin-bottom:2px}}
+.todo{margin-bottom:12px}

@@ -530,10 +530,10 @@ async function viewPurchases() {
 
 const itemRow = (it = {}) => `<tr>
   <td><input name="name" value="${esc(it.name || '')}" placeholder="მაგ. ღერძი 750 კგ"></td>
-  <td><input name="sku" value="${esc(it.sku || '')}" placeholder="კოდი"></td>
-  <td><input name="qty" inputmode="decimal" value="${it.qty ?? ''}" placeholder="1"></td>
-  <td><input name="unit_price" inputmode="decimal" value="${it.unit_price_minor != null ? dec(it.unit_price_minor) : ''}" placeholder="0.00"></td>
-  <td><input name="unit_weight_kg" inputmode="decimal" value="${it.unit_weight_g ? it.unit_weight_g / 1000 : ''}" placeholder="კგ"></td>
+  <td data-l="კოდი"><input name="sku" value="${esc(it.sku || '')}" placeholder="კოდი"></td>
+  <td data-l="რაოდენობა"><input name="qty" inputmode="decimal" value="${it.qty ?? ''}" placeholder="რაოდ."></td>
+  <td data-l="ერთ. ფასი"><input name="unit_price" inputmode="decimal" value="${it.unit_price_minor != null ? dec(it.unit_price_minor) : ''}" placeholder="ერთ. ფასი"></td>
+  <td data-l="ერთ. წონა, კგ"><input name="unit_weight_kg" inputmode="decimal" value="${it.unit_weight_g ? it.unit_weight_g / 1000 : ''}" placeholder="წონა, კგ"></td>
   <td><button type="button" class="btn danger small" data-del>✕</button></td></tr>`;
 
 async function viewPurchase(id) {
@@ -556,12 +556,12 @@ async function viewPurchase(id) {
         <div style="flex:1"><label>ხარჯების განაწილება</label><select name="alloc"><option value="value" ${p.alloc === 'value' ? 'selected' : ''}>ღირებულების მიხედვით</option><option value="weight" ${p.alloc === 'weight' ? 'selected' : ''}>წონის მიხედვით</option></select></div></div>
       <label>შენიშვნა</label><input name="note" value="${esc(p.note)}" maxlength="1000">
       <h2>პოზიციები</h2>
-      <div class="scroll"><table class="items"><tr><th>დასახელება</th><th>კოდი</th><th>რაოდ.</th><th>ერთ. ფასი</th><th>ერთ. წონა</th><th></th></tr>
+      <div class="scroll"><table class="items stack"><tr><th>დასახელება</th><th>კოდი</th><th>რაოდ.</th><th>ერთ. ფასი</th><th>ერთ. წონა</th><th></th></tr>
         <tbody id="its">${(calc ? calc.items : [{}]).map(itemRow).join('')}</tbody></table></div>
       <button type="button" class="btn ghost" id="addIt">+ პოზიცია</button>
       <p class="err" id="he"></p><button class="btn acc">შენახვა</button>
     </form>
-    ${calc ? `<h2>გადახდები და ხარჯები</h2><div class="card scroll"><table>
+    ${calc ? `<h2>გადახდები და ხარჯები</h2><div class="card scroll"><table class="stack">
       <tr><th>თარიღი</th><th>ტიპი</th><th class="num">თანხა</th><th class="num">₾</th><th>ბუღალტერია</th></tr>
       ${d.costs.map((c) => `<tr><td>${esc(c.date)}</td><td>${CKIND[c.kind]}${c.note ? `<div class="small muted">${esc(c.note)}</div>` : ''}${calc && c.kind === 'vat' && c.date >= (d.vat_from || '9999') ? '<div class="small muted">ჩასათვლელი</div>' : ''}</td>
         <td class="num">${money(c.amount_minor)} ${esc(c.currency)}</td><td class="num">${money(Math.round(c.amount_minor * c.rate_micro / 1e6))}</td>
