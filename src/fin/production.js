@@ -3,7 +3,7 @@ import { parseAmount } from './money.js';
 import { isDate } from './rates.js';
 import { LedgerError } from './ledger.js';
 import { audit } from './audit.js';
-import { listQuery } from './listing.js';
+import { listQuery, nextNumber } from './listing.js';
 import { landed, loadMany, vatFromSetting } from './purchases.js';
 
 // Production work orders. Materials stay in 1610 until the camper is sold: the sale's delivery
@@ -137,6 +137,54 @@ async function create({ req, env, user }) {
   }
   return json(await view(env.DB, w.id));
 }
+// A new open order with the same parts. Stock parts are matched by code (or name) and taken from the oldest purchases that still have some;
+// what the stock cannot cover is left out and reported. Parts typed in by hand keep their earlier price.
+async function copy({ env, user, params }) {
+  const db = env.DB;
+  const src = await view(db, params.id);
+  if (!src) return bad('Not found', 404);
+  const all = await stock(db), byId = new Map(all.map((i) => [i.id, i]));
+  const free = new Map(all.map((i) => [i.id, i.left]));
+  const rows = [], missing = [];
+  const want = new Map();
+  for (const m of src.materials) {
+    if (!m.purchase_item_id) { rows.push({ item: null, name: m.name, qty: m.qty, cost: m.unit_cost_gel }); continue; }
+    const key = partKey(byId.get(m.purchase_item_id) || m);
+    const w = want.get(key) || { name: m.name, qty: 0 };
+    w.qty += m.qty;
+    want.set(key, w);
+  }
+  const round = (n) => Math.round(n * 1000) / 1000;
+  for (const [key, w] of want) {
+    let need = round(w.qty);
+    for (const i of all.filter((x) => partKey(x) === key).reverse()) {
+      const q = round(Math.min(need, free.get(i.id)));
+      if (q <= 0) continue;
+      rows.push({ item: i.id, name: i.name, qty: q, cost: i.unit_cost_gel });
+      free.set(i.id, round(free.get(i.id) - q));
+      need = round(need - q);
+      if (need <= 0) break;
+    }
+    if (need > 0) missing.push({ name: w.name, qty: need });
+  }
+  const o = src.work_order, id = crypto.randomUUID(), now = Date.now();
+  const w = { id, number: await nextNumber(db, 'wo'), title: o.title, product_id: o.product_id, start_date: new Date(now + 4 * 3600e3).toISOString().slice(0, 10), labor_rate_minor: o.labor_rate_minor };
+  let res;
+  try {
+    res = await db.batch([
+      db.prepare("INSERT INTO fin_work_orders (id, number, title, serial, product_id, status, start_date, labor_hours, labor_rate_minor, note, created_by, created) VALUES (?,?,?,NULL,?,'open',?,0,?,'',?,?)")
+        .bind(id, w.number, w.title, w.product_id, w.start_date, w.labor_rate_minor, user.id, now),
+      audit(db, user.id, 'wo.copy', 'work_order', id, null, { ...w, from: o.id, materials: rows.length }),
+      ...rows.map((r) => db.prepare(MATERIAL_SQL).bind(id, r.item, r.name, r.qty, r.cost, now)),
+    ]);
+  } catch (e) {
+    if (/UNIQUE/i.test(String(e?.message))) return bad('ეს ნომერი უკვე არსებობს', 409);
+    throw e;
+  }
+  // Taken by another order in the meantime: the insert adds nothing and the part counts as missing.
+  rows.forEach((r, i) => { if (!res[i + 2].meta.changes) missing.push({ name: r.name, qty: r.qty }); });
+  return json({ ...(await view(db, id)), missing });
+}
 async function get({ env, params }) {
   const v = await view(env.DB, params.id);
   return v ? json(v) : bad('Not found', 404);
@@ -155,6 +203,10 @@ async function update({ req, env, user, params }) {
   await audit(env.DB, user.id, 'wo.update', 'work_order', w.id, before, w).run();
   return json(await view(env.DB, w.id));
 }
+const MATERIAL_SQL = `INSERT INTO fin_wo_materials (wo_id, purchase_item_id, name, qty, unit_cost_gel, created)
+  SELECT ?1, ?2, ?3, ?4, ?5, ?6 WHERE EXISTS (SELECT 1 FROM fin_work_orders WHERE id = ?1 AND status = 'open')
+    AND (?2 IS NULL OR ?4 <= (SELECT i.qty FROM fin_purchase_items i WHERE i.id = ?2) - (SELECT COALESCE(SUM(m.qty), 0) FROM fin_wo_materials m
+      JOIN fin_work_orders w ON w.id = m.wo_id WHERE m.purchase_item_id = ?2 AND w.status <> 'cancelled') + 1e-9)`;
 async function addMaterial({ req, env, user, params }) {
   const b = await readJson(req);
   if (!b) return bad('Invalid request');
@@ -177,12 +229,7 @@ async function addMaterial({ req, env, user, params }) {
   }
   // Re-checked inside the insert: the order is still open and (for stock items) enough is left, even with parallel requests.
   const [ins] = await db.batch([
-    db.prepare(
-      `INSERT INTO fin_wo_materials (wo_id, purchase_item_id, name, qty, unit_cost_gel, created)
-       SELECT ?1, ?2, ?3, ?4, ?5, ?6 WHERE EXISTS (SELECT 1 FROM fin_work_orders WHERE id = ?1 AND status = 'open')
-         AND (?2 IS NULL OR ?4 <= (SELECT i.qty FROM fin_purchase_items i WHERE i.id = ?2) - (SELECT COALESCE(SUM(m.qty), 0) FROM fin_wo_materials m
-           JOIN fin_work_orders w ON w.id = m.wo_id WHERE m.purchase_item_id = ?2 AND w.status <> 'cancelled') + 1e-9)`
-    ).bind(wo.id, row.purchase_item_id, row.name, qty, row.unit_cost_gel, Date.now()),
+    db.prepare(MATERIAL_SQL).bind(wo.id, row.purchase_item_id, row.name, qty, row.unit_cost_gel, Date.now()),
     audit(db, user.id, 'wo.material', 'work_order', wo.id, null, { ...row, qty }),
   ]);
   if (!ins.meta.changes) return bad('ვერ დაემატა: შეკვეთა დახურულია ან საწყობში საკმარისი აღარ არის', 409);
@@ -236,6 +283,7 @@ export const routes = [
   { method: 'PUT', path: '/work-orders/:id', roles: OA, handler: update },
   { method: 'POST', path: '/work-orders/:id/materials', roles: OA, handler: addMaterial },
   { method: 'DELETE', path: '/work-orders/:id/materials/:mid', roles: OA, handler: removeMaterial },
+  { method: 'POST', path: '/work-orders/:id/copy', roles: OA, handler: copy },
   { method: 'POST', path: '/work-orders/:id/done', roles: OA, handler: finish },
   { method: 'POST', path: '/work-orders/:id/cancel', roles: OA, handler: cancel },
 ];

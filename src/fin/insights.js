@@ -142,6 +142,33 @@ async function forecast({ env }) {
   return json({ today: day, until, now, ins, outs, in_total: inT, out_total: outT, worst: now - (outT.GEL || 0), best: now + (inT.GEL || 0) - (outT.GEL || 0) });
 }
 
+/* ---------- is the month ready to be closed ---------- */
+async function monthCheck({ req, env }) {
+  const day = tbsToday(), month = new URL(req.url).searchParams.get('month') || '';
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month) || month > day.slice(0, 7)) return bad('არასწორი თვე');
+  const [y, m] = month.split('-').map(Number), end = new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
+  const endMs = Date.parse(end) + 864e5 - 4 * 3600e3; // midnight in Tbilisi
+  const [docs, bank, recurring, posts, staff, run, negative, costs, lock] = await env.DB.batch([
+    env.DB.prepare("SELECT COUNT(*) AS n FROM fin_documents WHERE status IN ('new','extracted','failed') AND created < ?").bind(endMs),
+    env.DB.prepare("SELECT COUNT(*) AS n FROM fin_bank_lines WHERE status = 'new' AND date <= ?").bind(end),
+    env.DB.prepare('SELECT id, name, created FROM fin_recurring WHERE active = 1'),
+    env.DB.prepare('SELECT recurring_id, period FROM fin_recurring_posts WHERE period >= ?').bind(oldestPeriod(month)),
+    env.DB.prepare('SELECT COUNT(*) AS n FROM fin_employees WHERE active = 1 AND (start_date IS NULL OR start_date <= ?)').bind(end),
+    env.DB.prepare('SELECT id, status, paid_entry_id IS NOT NULL AS paid, tax_entry_id IS NOT NULL AS taxes FROM fin_payroll_runs WHERE period = ?').bind(month),
+    env.DB.prepare(`SELECT a.code, a.name, SUM(l.debit_gel - l.credit_gel) AS balance FROM fin_lines l JOIN fin_entries e ON e.id = l.entry_id JOIN fin_accounts a ON a.id = l.account_id
+      WHERE ${MONEY} AND e.date <= ? GROUP BY a.id HAVING balance < 0 ORDER BY a.code`).bind(end),
+    env.DB.prepare('SELECT COUNT(*) AS n, COUNT(DISTINCT purchase_id) AS p, MIN(purchase_id) AS id FROM fin_purchase_costs WHERE entry_id IS NULL AND date <= ?').bind(end),
+    env.DB.prepare("SELECT value FROM fin_settings WHERE key = 'locked_until'"),
+  ]);
+  const closed = closedByCost(posts.results);
+  const open = recurring.results.filter((r) => openPeriods(r, closed.get(r.id) || new Set(), month).includes(month) && new Date(r.created + 4 * 3600e3).toISOString().slice(0, 7) <= month);
+  return json({
+    month, end, ended: end < day, locked: (lock.results[0]?.value || '') >= end, locked_until: lock.results[0]?.value || '',
+    documents: docs.results[0].n, bank: bank.results[0].n, recurring: open.map((r) => r.name), employees: staff.results[0].n, payroll: run.results[0] || null,
+    negative: negative.results, costs: { n: costs.results[0].n, purchase: costs.results[0].p === 1 ? costs.results[0].id : null },
+  });
+}
+
 /* ---------- an entry that looks the same: same two accounts, same amount, at most 3 days apart ---------- */
 async function similar({ req, env }) {
   const u = new URL(req.url).searchParams;
@@ -162,5 +189,6 @@ export const routes = [
   { method: 'GET', path: '/reports/trend', roles: OA, handler: trend },
   { method: 'GET', path: '/export/trend.csv', roles: OA, handler: trendCsv },
   { method: 'GET', path: '/reports/forecast', roles: OA, handler: forecast },
+  { method: 'GET', path: '/reports/month-check', roles: OA, handler: monthCheck },
   { method: 'GET', path: '/entries/similar', roles: OA, handler: similar },
 ];
