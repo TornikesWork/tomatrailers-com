@@ -13,6 +13,9 @@ export default defineConfig(async () => {
             FIN_SETUP_TOKEN: 'setup-test',
             GEMINI_API_KEY: 'test',
             ADMIN_PASSWORD: 'admin-test',
+            GOOGLE_CLIENT_ID: 'test-client',
+            GOOGLE_CLIENT_SECRET: 'test-secret',
+            OWNER_EMAIL: 'owner@example.test',
             FINANCE_HOST: 'finance.tomatrailers.com', // .dev.vars may blank it for local dev
           },
         },

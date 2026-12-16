@@ -1,4 +1,6 @@
 import { EmailMessage } from 'cloudflare:email';
+import { WorkerEntrypoint } from 'cloudflare:workers';
+import { handleAccess, check } from './site/access.js';
 import { handleFinance } from './fin/router.js';
 import { handleScheduled } from './fin/scheduled.js';
 import { handleEmail, telegramWebhook } from './fin/intake.js';
@@ -133,12 +135,22 @@ async function financeHost(req, env, ctx, url) {
   return out;
 }
 
+/* ---------- permissions, asked by the app ---------- */
+// Reachable only through a service binding from another of our Workers, never over the internet.
+export class Access extends WorkerEntrypoint {
+  check(profile, resource) {
+    return check(this.env, profile, resource);
+  }
+}
+
 /* ---------- router ---------- */
 export default {
   async fetch(req, env, ctx) {
     const url = new URL(req.url);
     const p = url.pathname;
     const method = req.method;
+    // One address for the site: the sign-in cookie and Google's return address belong to the apex.
+    if (url.host === 'www.tomatrailers.com') return Response.redirect(`https://tomatrailers.com${p}${url.search}`, 301);
     const FH = env.FINANCE_HOST; // empty in local dev: finance then lives at /finance on the same host
     if (FH) {
       if (url.host === FH) return financeHost(req, env, ctx, url);
@@ -156,6 +168,9 @@ export default {
         headers: { 'content-type': 'image/jpeg', 'cache-control': 'public, max-age=31536000, immutable' },
       });
     }
+
+    const access = await handleAccess(req, env, url);
+    if (access) return access;
 
     if (!p.startsWith('/api/')) return env.ASSETS.fetch(req);
     if (method !== 'GET' && method !== 'HEAD') {
