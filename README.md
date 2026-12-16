@@ -86,4 +86,4 @@ Google-ით შესვლა და მფლობელის პანე
 
 ### ფინანსების შესვლა Google-ით
 
-`FINANCE_GOOGLE="1"` (`wrangler.jsonc`): პაროლი და `#/setup` გამორთულია. ვინ შედის, საიტის სია წყვეტს (`/people`, „ფინანსები“), რას აკეთებს, ფინანსების როლი. საიტის მფლობელს მფლობელის ანგარიში პირველ შესვლაზე ექმნება. Google-ში საჭიროა `https://finance.tomatrailers.com/auth/callback`. პაროლზე დასაბრუნებლად: `FINANCE_GOOGLE=""` და თავიდან გაშვება.
+ირთვება საიდუმლოთი: `npx wrangler secret put FINANCE_GOOGLE` (მნიშვნელობა `1`). მერე პაროლი და `#/setup` გამორთულია. ვინ შედის, საიტის სია წყვეტს (`/people`, „ფინანსები“), რას აკეთებს, ფინანსების როლი. საიტის მფლობელს მფლობელის ანგარიში პირველ შესვლაზე ექმნება. Google-ში საჭიროა `https://finance.tomatrailers.com/auth/callback`. პაროლზე დასაბრუნებლად: `npx wrangler secret delete FINANCE_GOOGLE` (გაშვება არ სჭირდება). `wrangler.jsonc`-ის `vars`-ში ნუ ჩაწერთ: საიდუმლოს დაეჯახება.
