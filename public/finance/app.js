@@ -38,6 +38,21 @@ function ask(text, { input, ok = 'დიახ', danger = false, only = false } 
   });
 }
 const say = (text) => ask(text, { only: true });
+// A ready text the owner can change and copy into WhatsApp, Viber or SMS. The app itself sends nothing.
+function copyText(title, text, note = '') {
+  const d = document.createElement('dialog');
+  d.className = 'card ask';
+  d.innerHTML = `<form method="dialog"><label for="cpt">${esc(title)}</label><textarea id="cpt" rows="9">${esc(text)}</textarea>
+    <p class="small muted">${note ? esc(note) + ' ' : ''}აპი თვითონ არაფერს აგზავნის: დააკოპირეთ და ჩასვით შეტყობინებაში.</p>
+    <div class="row"><button class="btn ghost">დახურვა</button><button type="button" class="btn acc">📋 კოპირება</button></div></form>`;
+  document.body.append(d);
+  d.onclose = () => d.remove();
+  d.querySelector('.acc').onclick = async () => {
+    const t = d.querySelector('textarea');
+    try { await navigator.clipboard.writeText(t.value); d.close(); toast('დაკოპირდა'); } catch { t.select(); d.querySelector('p').textContent = 'ტექსტი მონიშნულია: დააჭირეთ და აირჩიეთ კოპირება.'; }
+  };
+  d.showModal();
+}
 
 // The server's few technical messages, in Georgian.
 const ERR_KA = { 'Not found': 'ვერ მოიძებნა.', 'Invalid request': 'მოთხოვნა არასწორია. განაახლეთ გვერდი და სცადეთ თავიდან.', Forbidden: 'ამის უფლება არ გაქვთ.', Unauthorized: 'შესვლის ვადა გავიდა. განაახლეთ გვერდი და თავიდან შედით.', 'Server error': 'სერვერის შეცდომა. სცადეთ თავიდან.', 'Method not allowed': 'ეს მოქმედება მიუწვდომელია.' };
@@ -132,12 +147,13 @@ async function route(ev) {
   }
   if (!S.me) { nav(); return name === 'setup' ? viewSetup() : viewLogin(arg); }
   const r = name || (isOA() ? 'home' : 'inbox');
-  const SECTION = { doc: 'inbox', quick: 'home', purchase: 'purchases', sale: 'sales', booking: 'rentals', bookings: 'rentals', accounts: 'more', parties: 'more', users: 'more', products: 'more', payroll: 'more', run: 'more', reports: 'more', print: 'more', recurring: 'more', help: 'more', party: 'more', bank: 'more', wo: 'production', stock: 'production' };
+  const SECTION = { doc: 'inbox', quick: 'home', purchase: 'purchases', sale: 'sales', booking: 'rentals', bookings: 'rentals', accounts: 'more', parties: 'more', users: 'more', products: 'more', payroll: 'more', run: 'more', reports: 'more', print: 'more', recurring: 'more', help: 'more', party: 'more', bank: 'more', wo: 'production', stock: 'production', account: 'more', trend: 'more', forecast: 'home' };
   nav(SECTION[r] || r);
   app.onclick = null;
   const views = {
     home: viewHome, quick: () => viewQuick(arg), inbox: viewInbox, doc: () => viewDoc(arg), entries: viewEntries,
     purchases: viewPurchases, purchase: () => viewPurchase(arg), sales: viewSales, sale: () => viewSale(arg), rentals: () => viewRentals(arg), booking: () => viewBooking(arg), bookings: viewBookings, products: viewProducts, parties: viewParties, more: viewMore, accounts: viewAccounts, users: viewUsers, payroll: viewPayroll, run: () => viewRun(arg), reports: viewReports, print: () => viewPrint(arg, arg2), recurring: viewRecurring, help: viewHelp, search: viewSearch, party: () => viewParty(arg), bank: () => viewBank(arg), production: viewProduction, wo: () => viewWorkOrder(arg), stock: viewStock,
+    account: () => viewAccount(arg), trend: viewTrend, forecast: viewForecast,
   };
   const v = views[r];
   if (!v || (!isOA() && !['inbox', 'doc', 'more', 'help'].includes(r)) || (r === 'users' && S.me.role !== 'owner')) { location.hash = isOA() ? '#/' : '#/inbox'; return; }
@@ -408,7 +424,7 @@ async function viewEntries() {
     const html = entries.length || offset ? entries.map((e) => `<div class="entry ${e.status === 'reversed' ? 'rev' : ''}">
       <div class="row" style="justify-content:space-between"><div><b>${esc(e.date)}</b> · ${esc(e.memo || '—')}${e.reverses_id ? ' <span class="badge">შებრუნება</span>' : ''}${e.status === 'reversed' ? ' <span class="badge">შებრუნებულია</span>' : ''}${e.document_id ? ` <a class="small" href="#/doc/${esc(e.document_id)}">📎 დოკუმენტი</a>` : ''}
         <div class="small muted">${esc(e.created_by_name || '')}</div></div>
-        ${e.status === 'posted' && !e.reverses_id ? `<button class="btn danger" data-rev="${esc(e.id)}">შებრუნება</button>` : ''}</div>
+        <div class="row">${repeatHref(e) ? `<a class="btn ghost" href="${esc(repeatHref(e))}">↻ გამეორება</a>` : ''}${e.status === 'posted' && !e.reverses_id ? `<button class="btn danger" data-rev="${esc(e.id)}">შებრუნება</button>` : ''}</div></div>
       <table><tr><th>ანგარიში</th><th class="num">დებეტი ₾</th><th class="num">კრედიტი ₾</th></tr>
       ${e.lines.map((l) => `<tr><td>${esc(l.code)} ${esc(l.account_name)}${l.currency !== 'GEL' ? `<div class="small muted">${money(l.amount_minor)} ${esc(l.currency)} @ ${(l.rate_micro / 1e6).toFixed(4)}</div>` : ''}</td>
         <td class="num">${l.debit_gel ? money(l.debit_gel) : ''}</td><td class="num">${l.credit_gel ? money(l.credit_gel) : ''}</td></tr>`).join('')}</table></div>`).join('')
@@ -466,7 +482,7 @@ async function viewHome() {
       <li><a href="#/sale/new">4. ჩაწერეთ გაყიდვა</a></li></ul>
       <p class="small muted">თუ ბანკში ან სალაროში ფული უკვე გაქვთ, საწყისი ნაშთი ბუღალტერთან ერთად შეიტანეთ. შემოსავლად ნუ ჩაწერთ: მოგება გაიზრდება.</p></div>` : ''}
     <div class="tiles">
-      <div class="card tile"><div class="small muted">ფული სულ</div><div class="big">${money(total)} ₾</div></div>
+      <a class="card tile" href="#/forecast" style="text-decoration:none"><div class="small muted">ფული სულ</div><div class="big">${money(total)} ₾</div><div class="small muted">შემდეგი 30 დღე →</div></a>
       ${owed.length ? `<a class="card tile" href="#/sales?status=unpaid" style="text-decoration:none"><div class="small muted">მოსაკრები კლიენტებისგან</div>${owed.map((x) => `<div class="big">${money(x.balance_minor)} ${x.currency === 'GEL' ? '₾' : esc(x.currency)}</div>`).join('')}<div class="small muted">${owedN} გაყიდვა</div></a>` : ''}
       <div class="card tile"><div class="small muted">შემოსავალი · ${mLabel(cur.month)}</div><div class="big">${money(cur.income_gel)} ₾</div></div>
       <div class="card tile"><div class="small muted">ხარჯი · ${mLabel(cur.month)}</div><div class="big">${money(cur.expense_gel)} ₾</div></div>
@@ -475,7 +491,7 @@ async function viewHome() {
     </div>
     <div class="grid2">
       <div class="card"><h2 style="margin-top:0">ფული ანგარიშებზე</h2>
-        <table>${d.money.map((m) => `<tr><td>${esc(m.code)} ${esc(m.name)}</td><td class="num ${m.balance_gel < 0 ? 'neg' : ''}">${money(m.balance_gel)} ₾</td></tr>`).join('')}</table>
+        <table>${d.money.map((m) => `<tr><td><a href="#/account/${esc(m.code)}">${esc(m.code)} ${esc(m.name)}</a></td><td class="num ${m.balance_gel < 0 ? 'neg' : ''}">${money(m.balance_gel)} ₾</td></tr>`).join('')}</table>
         ${d.money.some((m) => m.balance_gel < 0) ? '<p class="small muted">უარყოფითი ნაშთი ნიშნავს, რომ ანგარიშიდან მეტი გავიდა, ვიდრე ჩაწერილია შემოსულად. შეამოწმეთ, ყველა შემოსავალი ხომ შეყვანილია.</p>' : ''}
       </div>
       <div class="card"><h2 style="margin-top:0">შემოსავალი და ხარჯი, 6 თვე</h2>
@@ -486,6 +502,7 @@ async function viewHome() {
             <i class="b s2" style="height:${(m.expense_gel / max) * 100}%" title="${mLabel(m.month)} · ხარჯი ${money(m.expense_gel)} ₾"></i>
           </div><div class="small muted">${mLabel(m.month)}</div></div>`).join('')}
         </div>
+        <p class="small" style="margin-bottom:0"><a href="#/trend">თვეები კატეგორიებით →</a></p>
         <details class="small"><summary>ცხრილად</summary><table><tr><th>თვე</th><th class="num">შემოსავალი ₾</th><th class="num">ხარჯი ₾</th><th class="num">შედეგი ₾</th></tr>
           ${d.months.map((m) => `<tr><td>${mLabel(m.month)}</td><td class="num">${money(m.income_gel)}</td><td class="num">${money(m.expense_gel)}</td><td class="num">${money(m.income_gel - m.expense_gel)}</td></tr>`).join('')}</table></details>
       </div>
@@ -493,7 +510,7 @@ async function viewHome() {
     <div class="grid2" style="margin-top:16px">
       <div class="card"><h2 style="margin-top:0">ხარჯები კატეგორიებით · ${mLabel(cur.month)}</h2>
         ${d.categories.length ? d.categories.map((c) => `<div class="hbar" title="${esc(c.name)} ${money(c.amount_gel)} ₾">
-          <div class="row" style="justify-content:space-between"><span>${esc(c.code)} ${esc(c.name)}</span><b>${money(c.amount_gel)} ₾</b></div>
+          <div class="row" style="justify-content:space-between"><a href="#/account/${esc(c.code)}">${esc(c.code)} ${esc(c.name)}</a><b>${money(c.amount_gel)} ₾</b></div>
           <div class="track"><i class="s1" style="width:${Math.max(2, (c.amount_gel / catMax) * 100)}%"></i></div></div>`).join('') : '<p class="muted">ამ თვეში ხარჯი ჯერ არ არის.</p>'}
       </div>
       <div class="card"><h2 style="margin-top:0">ექსპორტი ბუღალტრისთვის</h2>
@@ -534,6 +551,17 @@ const QUICK = {
   transfer: { title: 'გადარიცხვა ანგარიშებს შორის', srcLabel: 'საიდან', dstLabel: 'სად' },
 };
 
+// Link to the quick form filled in from a simple earlier entry: an expense or a transfer with two lines.
+// Money received is left out: it usually belongs to a sale or a rental and has to be recorded there.
+function repeatHref(e) {
+  if (e.reverses_id || e.status !== 'posted' || e.lines.length !== 2) return '';
+  const d = e.lines.find((l) => l.debit_gel), c = e.lines.find((l) => l.credit_gel);
+  if (!d || !c || d.currency !== c.currency || d.amount_minor !== c.amount_minor) return '';
+  const isM = (l) => l.code >= '1100' && l.code < '1300';
+  const kind = /^7/.test(d.code) && (isM(c) || c.account_id === 'acc-3110') ? 'expense' : isM(d) && isM(c) ? 'transfer' : '';
+  return kind && `#/quick/${kind}?` + new URLSearchParams({ amount: dec(d.amount_minor), currency: d.currency, debit: d.account_id, credit: c.account_id, memo: e.memo || '' });
+}
+
 async function viewQuick(kind) {
   const q = QUICK[kind];
   if (!q) { location.hash = '#/'; return; }
@@ -561,6 +589,14 @@ async function viewQuick(kind) {
   const f = $('#qf');
   if (f.to && f.to.options.length > 1) f.to.selectedIndex = 1; // don't start a transfer from and to the same account
   f.currency.onchange = () => { $('#rateBox').hidden = f.currency.value === 'GEL'; };
+  const pre = new URLSearchParams(location.hash.split('?')[1] || '');
+  if (pre.has('amount')) {
+    // An account that was switched off since then is not in the list: the first choice stays.
+    const pick = (el, v) => { if (el && [...el.options].some((o) => o.value === v)) el.value = v; };
+    f.amount.value = pre.get('amount'); f.memo.value = pre.get('memo') || '';
+    pick(f.currency, pre.get('currency')); f.currency.onchange();
+    pick(f.cat || f.to, pre.get('debit')); pick(f.src || f.from, pre.get('credit'));
+  }
   f.onsubmit = async (e) => {
     e.preventDefault();
     const amount = f.amount.value.trim();
@@ -575,6 +611,8 @@ async function viewQuick(kind) {
     const btn = f.querySelector('button');
     btn.disabled = true;
     try {
+      const { entries: same } = await api('/entries/similar?' + new URLSearchParams({ date: f.date.value, amount, currency: f.currency.value, debit: lines[0].account_id, credit: lines[1].account_id }));
+      if (same.length && !(await ask(`ასეთი ჩანაწერი უკვე არის: ${same[0].date}${same[0].memo ? ', „' + same[0].memo + '“' : ''}. იგივე თანხა და იგივე ანგარიშებია. მაინც ჩაიწეროს?`, { ok: 'ჩაწერა' }))) { btn.disabled = false; return; }
       await api('/entries', { method: 'POST', body: { date: f.date.value, memo: f.memo.value.trim(), lines } });
       toast(q.title.split(' ')[0] + ' ჩაიწერა');
       location.hash = '#/';
@@ -870,6 +908,7 @@ async function viewSale(id) {
       <div class="card tile"><div class="small muted">გადახდილი</div><div class="big">${money(c.paid_minor)} ${esc(s.currency)}</div>${closed ? '' : `<div class="small ${c.balance_minor > 0 ? 'neg' : 'pos'}">დარჩა ${money(c.balance_minor)} ${esc(s.currency)}</div>`}</div>
       <div class="card tile"><div class="small muted">მოგება</div><div class="big ${c.profit_gel < 0 ? 'neg' : 'pos'}">${money(c.profit_gel)} ₾</div><div class="small muted">${c.net_gel ? Math.round((c.profit_gel / c.net_gel) * 100) + '% მარჟა' : ''}</div></div>
     </div>
+    ${!closed && s.status !== 'quote' && c.balance_minor > 0 ? '<p><button class="btn ghost" id="rem">💬 შეხსენების ტექსტი კლიენტს</button></p>' : ''}
     <h2>გადახდები</h2><div class="card scroll"><table class="cards"><tr><th>თარიღი</th><th>სად შემოვიდა</th><th class="num">თანხა</th><th>შენიშვნა</th></tr>
       ${d.payments.map((p) => `<tr><td>${esc(p.date)}</td><td>${esc(p.code)} ${esc(p.account_name)}</td><td class="num">${money(p.amount_minor)} ${esc(p.currency)}</td><td>${esc(p.note)}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">ჯერ არ არის.</td></tr>'}</table></div>
     ${closed ? '' : `<form class="card" id="payf" style="margin-top:10px"><div class="row">
@@ -905,6 +944,15 @@ async function viewSale(id) {
     } catch (er) { $('#se').textContent = er.message; }
   };
   if (!c) return;
+  const rem = $('#rem');
+  if (rem) rem.onclick = async () => {
+    const { settings: st } = await api('/settings');
+    const text = [`გამარჯობა${s.customer_name ? ', ' + s.customer_name : ''}!`,
+      `შეგახსენებთ, რომ „${s.title}“ (№ ${s.number}) შეკვეთაზე გადასახდელი დარჩა ${money(c.balance_minor)} ${s.currency}.`,
+      st.company_iban ? `ანგარიში: ${st.company_iban}${st.company_bank ? ' (' + st.company_bank + ')' : ''}, მიმღები: ${st.company_name || 'Toma Trailers LLC'}. დანიშნულება: ${s.number}.` : '',
+      'თუ უკვე გადაიხადეთ, ამ შეტყობინებას ნუ მიაქცევთ ყურადღებას. გმადლობთ!'].filter(Boolean).join('\n');
+    copyText('შეხსენების ტექსტი', text, st.company_iban ? '' : 'ანგარიშის ნომერი ტექსტში არ არის: ჩაწერეთ „მეტი → კომპანიის რეკვიზიტებში“.');
+  };
   const pf = $('#payf');
   if (pf) pf.onsubmit = async (e) => {
     e.preventDefault();
@@ -1085,6 +1133,8 @@ async function viewMore() {
   app.innerHTML = `<h1>მეტი</h1>
     <div class="tiles">
       <a class="card tile" href="#/reports" style="text-decoration:none"><b>ფინანსური ანგარიშგება</b><div class="small muted">მოგება-ზარალი და ბალანსი, ბეჭდვა</div></a>
+      <a class="card tile" href="#/trend" style="text-decoration:none"><b>თვეები გვერდიგვერდ</b><div class="small muted">შემოსავალი და ხარჯი კატეგორიებით</div></a>
+      <a class="card tile" href="#/forecast" style="text-decoration:none"><b>შემდეგი 30 დღე</b><div class="small muted">რა არის მისაღები და გადასახდელი</div></a>
       <a class="card tile" href="#/accounts" style="text-decoration:none"><b>ნაშთები და ანგარიშთა გეგმა</b><div class="small muted">ბალანსი ყველა ანგარიშზე</div></a>
       <a class="card tile" href="#/products" style="text-decoration:none"><b>პროდუქცია</b><div class="small muted">მოდელები, ფასები, თვითღირებულება</div></a>
       <a class="card tile" href="#/parties" style="text-decoration:none"><b>კონტრაგენტები</b><div class="small muted">მომწოდებლები და კლიენტები</div></a>
@@ -1127,14 +1177,15 @@ async function viewReports() {
   const qs = new URLSearchParams({ from, to });
   const [d, vat, { models }, { units }] = await Promise.all([api('/reports/statements?' + qs), api('/reports/vat?' + qs), api('/reports/models?' + qs), api('/reports/units?' + qs)]);
   if (!live()) return;
-  const rows = (list) => list.map((x) => `<tr><td>${esc(x.code)} ${esc(x.name)}</td><td class="num">${money(x.amount)}</td></tr>`).join('') || '<tr><td class="muted" colspan="2">—</td></tr>';
+  const acc = (x) => `<a href="#/account/${esc(x.code)}?from=${esc(from)}&to=${esc(to)}">${esc(x.code)} ${esc(x.name)}</a>`;
+  const rows = (list) => list.map((x) => `<tr><td>${acc(x)}</td><td class="num">${money(x.amount)}</td></tr>`).join('') || '<tr><td class="muted" colspan="2">—</td></tr>';
   const tot = (label, v, cls = '') => `<tr><th>${label}</th><th class="num ${cls}">${money(v)}</th></tr>`;
   const { pl, bs, prev } = d;
   // Both periods side by side: an account used in only one of them still gets its row.
   const both = (a, b) => {
     const m = new Map([...a.map((x) => [x.code, { ...x, was: 0 }])]);
     b.forEach((x) => m.set(x.code, { amount: 0, ...m.get(x.code), code: x.code, name: x.name, was: x.amount }));
-    return [...m.values()].sort((x, y) => x.code.localeCompare(y.code)).map((x) => `<tr><td>${esc(x.code)} ${esc(x.name)}</td><td class="num">${money(x.amount)}</td><td class="num muted">${money(x.was)}</td></tr>`).join('') || '<tr><td class="muted" colspan="3">—</td></tr>';
+    return [...m.values()].sort((x, y) => x.code.localeCompare(y.code)).map((x) => `<tr><td>${acc(x)}</td><td class="num">${money(x.amount)}</td><td class="num muted">${money(x.was)}</td></tr>`).join('') || '<tr><td class="muted" colspan="3">—</td></tr>';
   };
   const tot2 = (label, v, was, cls = '') => `<tr><th>${label}</th><th class="num ${cls}">${money(v)}</th><th class="num">${money(was)}</th></tr>`;
   const delta = pl.profit - prev.profit;
@@ -1142,6 +1193,7 @@ async function viewReports() {
   const m = t.slice(0, 7), y = t.slice(0, 4);
   const presets = [['ეს თვე', m + '-01', t], ['წინა თვე', shiftMonth(m, -1) + '-01', new Date(Date.parse(m + '-01') - 864e5).toISOString().slice(0, 10)], ['ეს წელი', y + '-01-01', t], ['წინა წელი', (y - 1) + '-01-01', (y - 1) + '-12-31']];
   app.innerHTML = `<h1>ფინანსური ანგარიშგება</h1>
+    <p class="small noprint"><a href="#/trend">თვეები გვერდიგვერდ →</a> · <a href="#/forecast">შემდეგი 30 დღე →</a></p>
     <form class="card row noprint" id="pf"><div><label>დან</label><input type="date" name="from" value="${esc(from)}" required></div><div><label>მდე</label><input type="date" name="to" value="${esc(to)}" required></div>
       <button class="btn">ჩვენება</button><button type="button" class="btn ghost" id="pr">🖨 ბეჭდვა / PDF</button>
       <div class="row" style="flex-basis:100%">${presets.map(([l, a, b]) => `<a class="btn ghost small" href="#/reports?from=${a}&to=${b}">${l}</a>`).join('')}</div></form>
@@ -1717,7 +1769,7 @@ async function viewAccounts() {
     const rows = balances.filter((b) => b.type === t);
     const sum = rows.reduce((s, b) => s + b.balance_gel, 0);
     return `<tr><th colspan="2">${TYPE[t]}</th><th class="num">${money(['asset', 'expense'].includes(t) ? sum : -sum)}</th><th></th></tr>` + rows.map((b) => `<tr class="${b.active ? '' : 'rev'}">
-      <td>${esc(b.code)}</td><td>${esc(b.name)}</td><td class="num">${money(['asset', 'expense'].includes(t) ? b.balance_gel : -b.balance_gel)}</td>
+      <td>${esc(b.code)}</td><td><a href="#/account/${esc(b.code)}">${esc(b.name)}</a></td><td class="num">${money(['asset', 'expense'].includes(t) ? b.balance_gel : -b.balance_gel)}</td>
       <td class="num"><button class="btn ghost small" data-edit="${esc(b.account_id)}">შეცვლა</button></td></tr>`).join('');
   }).join('');
   app.innerHTML = `<h1>ნაშთები ანგარიშებზე</h1>
@@ -1754,6 +1806,81 @@ async function viewAccounts() {
     if (!(await ask('დარწმუნებული ხართ? დახურულ პერიოდს ვეღარ შეცვლით.'))) return;
     try { await api('/settings/locked_until', { method: 'PUT', body: { date: lf.date.value } }); toast('პერიოდი დაიხურა'); } catch (er) { say(er.message); }
   };
+}
+
+/* ---------- one account in detail ---------- */
+async function viewAccount(code) {
+  const live = liveCheck();
+  const t = today(), q = new URLSearchParams(location.hash.split('?')[1] || '');
+  const from = q.get('from') || t.slice(0, 7) + '-01', to = q.get('to') || t;
+  const path = encodeURIComponent(code || ''), qs = new URLSearchParams({ from, to });
+  const d = await api(`/reports/account/${path}?${qs}`);
+  if (!live()) return;
+  const a = d.account, m = t.slice(0, 7), y = t.slice(0, 4), link = (f, u) => `#/account/${path}?from=${f}&to=${u}`;
+  app.innerHTML = `<p class="noprint"><a href="#/accounts">← ყველა ანგარიში</a></p><h1>${esc(a.code)} ${esc(a.name)}</h1>
+    <form class="card row noprint" id="pf"><div><label>დან</label><input type="date" name="from" value="${esc(from)}" required></div><div><label>მდე</label><input type="date" name="to" value="${esc(to)}" required></div>
+      <button class="btn">ჩვენება</button><a class="btn ghost" href="/api/fin/export/account/${path}?${esc(qs)}" download>⬇ Excel (CSV)</a>
+      <div class="row" style="flex-basis:100%">${[['ეს თვე', m + '-01', t], ['წინა თვე', shiftMonth(m, -1) + '-01', new Date(Date.parse(m + '-01') - 864e5).toISOString().slice(0, 10)], ['ეს წელი', y + '-01-01', t]].map(([l, f, u]) => `<a class="btn ghost small" href="${link(f, u)}">${l}</a>`).join('')}</div></form>
+    <div class="tiles" style="margin-top:16px">
+      <div class="card tile"><div class="small muted">ნაშთი ${esc(from)}-მდე</div><div class="big">${money(d.opening)} ₾</div></div>
+      <div class="card tile"><div class="small muted">${['asset', 'expense'].includes(a.type) ? 'მოიმატა' : 'მოაკლდა'}</div><div class="big">${money(d.debit)} ₾</div></div>
+      <div class="card tile"><div class="small muted">${['asset', 'expense'].includes(a.type) ? 'მოაკლდა' : 'მოიმატა'}</div><div class="big">${money(d.credit)} ₾</div></div>
+      <div class="card tile"><div class="small muted">ნაშთი ${esc(to)}</div><div class="big ${d.closing < 0 ? 'neg' : ''}">${money(d.closing)} ₾</div></div>
+    </div>
+    ${d.moves.length ? `<div class="card scroll" style="margin-top:16px"><table class="cards"><tr><th>თარიღი</th><th>აღწერა</th><th class="num">ცვლილება ₾</th><th class="num">ნაშთი ₾</th></tr>
+      ${d.moves.map((x) => { const v = (x.debit_gel - x.credit_gel) * (['asset', 'expense'].includes(a.type) ? 1 : -1); return `<tr class="${x.status === 'reversed' || x.reverses_id ? 'rev' : ''}"><td>${esc(x.date)}</td><td><div>${esc(x.memo || '—')}${x.reverses_id ? ' <span class="badge">შებრუნება</span>' : x.status === 'reversed' ? ' <span class="badge">შებრუნებულია</span>' : ''}${x.document_id ? ` <a class="small" href="#/doc/${esc(x.document_id)}">📎</a>` : ''}<div class="small muted">${esc(x.other || '')}${x.currency !== 'GEL' ? ` · ${money(x.amount_minor)} ${esc(x.currency)}` : ''}</div></div></td><td class="num ${v < 0 ? 'neg' : 'pos'}">${v > 0 ? '+' : ''}${money(v)}</td><td class="num">${money(x.balance)}</td></tr>`; }).join('')}</table>
+      ${d.total > d.moves.length ? `<p class="small muted">ნაჩვენებია ბოლო ${d.moves.length}, სულ ${d.total}. ყველა ჩანს Excel-ის ფაილში, ან შეამცირეთ პერიოდი.</p>` : ''}</div>`
+      : '<p class="muted">ამ პერიოდში მოძრაობა არ ყოფილა.</p>'}`;
+  $('#pf').onsubmit = (e) => { e.preventDefault(); const f = e.target; if (f.from.value > f.to.value) return say('„დან“ თარიღი „მდე“-ზე გვიან არის.'); location.hash = link(f.from.value, f.to.value); };
+}
+
+/* ---------- months side by side ---------- */
+async function viewTrend() {
+  const live = liveCheck();
+  const n = new URLSearchParams(location.hash.split('?')[1] || '').get('months') === '12' ? 12 : 6;
+  const d = await api('/reports/trend?months=' + n);
+  if (!live()) return;
+  const cur = d.months.length - 1, full = cur; // the current month is not over: averages use the finished ones
+  // Months before the first record would pull the average down.
+  const first = d.months.findIndex((_, i) => d.income_total[i] || d.expense_total[i]);
+  const avg = (v) => (first >= 0 && full > first ? Math.round(v.slice(first, full).reduce((a, b) => a + b, 0) / (full - first)) : null);
+  const cells = (v, cls = () => '') => v.map((x) => `<td class="num ${cls(x)}">${x ? money(x) : '<span class="muted">—</span>'}</td>`).join('') + `<td class="num"><b>${avg(v) === null ? '—' : money(avg(v))}</b></td>`;
+  const row = (r) => `<tr><td><a href="#/account/${esc(r.code)}?from=${d.months[0]}-01&to=${today()}">${esc(r.code)} ${esc(r.name)}</a></td>${cells(r.values)}</tr>`;
+  const head = (t) => `<tr><th>${t}</th><th colspan="${d.months.length + 1}"></th></tr>`;
+  app.innerHTML = `<h1>თვეები გვერდიგვერდ</h1>
+    <div class="row noprint" style="margin-bottom:12px"><a class="btn ${n === 6 ? '' : 'ghost'}" href="#/trend">6 თვე</a><a class="btn ${n === 12 ? '' : 'ghost'}" href="#/trend?months=12">12 თვე</a><a class="btn ghost" href="/api/fin/export/trend.csv?months=${n}" download>⬇ Excel (CSV)</a></div>
+    ${first < 0 ? empty('ამ თვეებში შემოსავალი და ხარჯი არ არის', 'ჩაწერეთ პირველი ხარჯი და აქ თვეების შედარება გამოჩნდება.', '#/quick/expense', '− ხარჯის ჩაწერა') : `<div class="card scroll trendbox"><table class="trend"><tr><th>ლარში</th>${d.months.map((m, i) => `<th class="num">${mLabel(m)}${i === cur ? '*' : ''}</th>`).join('')}<th class="num">საშუალო</th></tr>
+      ${head('შემოსავალი')}${d.income.map(row).join('')}<tr><td><b>სულ</b></td>${cells(d.income_total)}</tr>
+      ${head('ხარჯი')}${d.expense.map(row).join('')}<tr><td><b>სულ</b></td>${cells(d.expense_total)}</tr>
+      <tr><td><b>მოგება (ზარალი)</b></td>${cells(d.profit, (x) => (x < 0 ? 'neg' : x > 0 ? 'pos' : ''))}</tr></table></div>
+    <p class="small muted">* მიმდინარე თვე ჯერ არ დასრულებულა და საშუალოში არ ითვლება. საშუალო ითვლება პირველი ჩანაწერის თვიდან.</p>`}`;
+  const box = $('.scroll', app);
+  if (box) box.scrollLeft = box.scrollWidth; // the newest months first on a phone
+}
+
+/* ---------- what is known about the next 30 days ---------- */
+const FKIND = { sale: 'გაყიდვა', rent: 'ქირა', deposit: 'გირაოს დაბრუნება', recurring: 'ყოველთვიური', payroll: 'ხელფასი', purchase: 'შესყიდვა', debt: 'ვალი' };
+async function viewForecast() {
+  const live = liveCheck();
+  const d = await api('/reports/forecast');
+  if (!live()) return;
+  const sums = (o) => Object.entries(o).sort(([a], [b]) => (b === 'GEL') - (a === 'GEL')).map(([k, v]) => `${money(v)} ${k === 'GEL' ? '₾' : esc(k)}`).join(' · ') || '0,00 ₾';
+  const list = (rows, none) => rows.length ? `<table class="cards"><tr><th>რა</th><th>როდის</th><th class="num">თანხა</th></tr>${rows.map((x) => `<tr><td><a href="${esc(x.href)}">${esc(x.text)}</a><div class="small muted">${FKIND[x.kind]}</div></td><td>${x.when ? (x.when < d.today ? `<span class="neg">${esc(x.when)}</span>` : esc(x.when)) : '<span class="muted">თარიღი არ არის</span>'}</td><td class="num">${money(x.amount)} ${esc(x.currency)}</td></tr>`).join('')}</table>` : `<p class="muted">${none}</p>`;
+  const other = [...new Set([...Object.keys(d.in_total), ...Object.keys(d.out_total)])].some((k) => k !== 'GEL');
+  app.innerHTML = `<h1>შემდეგი 30 დღე</h1>
+    <p class="small muted">${esc(d.today)} — ${esc(d.until)}. მხოლოდ ის, რაც აპში უკვე წერია. ახალი გაყიდვები და მოულოდნელი ხარჯები აქ არ ჩანს.</p>
+    ${d.worst < 0 ? `<div class="card notice"><b class="neg">ფული შეიძლება არ გეყოთ.</b> თუ კლიენტებისგან არაფერი შემოვა და ყველაფერს გადაიხდით, დაგაკლდებათ ${money(-d.worst)} ₾.</div>` : ''}
+    <div class="tiles">
+      <div class="card tile"><div class="small muted">ფული ახლა</div><div class="big">${money(d.now)} ₾</div></div>
+      <div class="card tile"><div class="small muted">მისაღები</div><div class="big">${sums(d.in_total)}</div></div>
+      <div class="card tile"><div class="small muted">გადასახდელი</div><div class="big">${sums(d.out_total)}</div></div>
+      <div class="card tile"><div class="small muted">დარჩება, თუ არავინ გადაგიხდით</div><div class="big ${d.worst < 0 ? 'neg' : ''}">${money(d.worst)} ₾</div></div>
+      <div class="card tile"><div class="small muted">დარჩება, თუ ყველა გადაგიხდით</div><div class="big ${d.best < 0 ? 'neg' : ''}">${money(d.best)} ₾</div></div>
+    </div>
+    ${other ? '<p class="small muted">უცხოური ვალუტა ცალკე ჩანს და ლარის ნაშთებში არ ითვლება.</p>' : ''}
+    <div class="grid2" style="margin-top:16px"><div class="card"><h2 style="margin-top:0">მისაღები</h2>${list(d.ins, 'მისაღები თანხა არ არის.')}</div>
+      <div class="card"><h2 style="margin-top:0">გადასახდელი</h2>${list(d.outs, 'გადასახდელი არაფერია.')}</div></div>
+    <p class="small muted">სადაც თარიღი არ წერია, თანხა შეიძლება 30 დღეზე გვიანაც მოვიდეს ან გასაცემი გახდეს. ხელფასის უწყისი, რომელიც ჯერ მონახაზია, არ ითვლება.</p>`;
 }
 
 /* ---------- users ---------- */

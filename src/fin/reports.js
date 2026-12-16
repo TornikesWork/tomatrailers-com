@@ -7,7 +7,7 @@ import { openPeriods, closedByCost, oldestPeriod } from './recurring.js';
 const isMonth = (m) => /^\d{4}-(0[1-9]|1[0-2])$/.test(m || '');
 // Tbilisi is UTC+4 all year.
 const thisMonth = () => new Date(Date.now() + 4 * 3600e3).toISOString().slice(0, 7);
-function monthsBack(month, n) {
+export function monthsBack(month, n) {
   let [y, m] = month.split('-').map(Number);
   const out = [];
   for (let i = 0; i < n; i++) {
@@ -18,7 +18,7 @@ function monthsBack(month, n) {
 }
 
 // Cash, bank and card accounts: assets coded 1100–1299.
-const MONEY = "a.type = 'asset' AND a.code >= '1100' AND a.code < '1300'";
+export const MONEY = "a.type = 'asset' AND a.code >= '1100' AND a.code < '1300'";
 
 async function summary({ req, env }) {
   const u = new URL(req.url).searchParams;
@@ -123,7 +123,7 @@ function cell(v) {
   if (/^[=+\-@\t\r]/.test(s) && !/^-?\d+(\.\d+)?$/.test(s)) s = "'" + s; // keep Excel from running formulas
   return /[",\r\n']/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
 }
-const csv = (name, header, rows) =>
+export const csv = (name, header, rows) =>
   new Response('﻿' + [header, ...rows].map((r) => r.map(cell).join(',')).join('\r\n') + '\r\n', {
     headers: {
       'content-type': 'text/csv; charset=utf-8',
@@ -137,7 +137,7 @@ const ENTRY_KA = { posted: 'გატარებული', reversed: 'შე�
 const TYPE_KA = { asset: 'აქტივი', liability: 'ვალდებულება', equity: 'კაპიტალი', income: 'შემოსავალი', expense: 'ხარჯი' };
 const SALE_KA = { quote: 'შეთავაზება', reserved: 'დაჯავშნილი', delivered: 'მიწოდებული', cancelled: 'გაუქმებული' };
 
-function range(req) {
+export function range(req) {
   const u = new URL(req.url).searchParams;
   const from = u.get('from'), to = u.get('to');
   if (!isDate(from) || !isDate(to) || from > to) return null;

@@ -18,8 +18,9 @@ import { routes as productionRoutes } from './production.js';
 import { routes as confirmRoutes } from './confirm.js';
 import { routes as listingRoutes } from './listing.js';
 import { routes as backupRoutes } from './backup.js';
+import { routes as insightRoutes } from './insights.js';
 
-const ROUTES = [userRoutes, rateRoutes, ledgerRoutes, documentRoutes, aiRoutes, confirmRoutes, backupRoutes, listingRoutes, reportRoutes, purchaseRoutes, saleRoutes, rentalRoutes, intakeRoutes, payrollRoutes, recurringRoutes, searchRoutes, bankRoutes, productionRoutes].flat().map((r) => ({
+const ROUTES = [userRoutes, rateRoutes, ledgerRoutes, documentRoutes, aiRoutes, confirmRoutes, backupRoutes, insightRoutes, listingRoutes, reportRoutes, purchaseRoutes, saleRoutes, rentalRoutes, intakeRoutes, payrollRoutes, recurringRoutes, searchRoutes, bankRoutes, productionRoutes].flat().map((r) => ({
   ...r,
   re: new RegExp('^/api/fin' + r.path.replace(/:(\w+)/g, '(?<$1>[\\w-]+)') + '$'),
 }));

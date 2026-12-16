@@ -161,3 +161,7 @@ form.card+.list{margin-top:10px}
 .ask{width:min(420px,calc(100vw - 32px));color:var(--ink);margin:auto}.ask::backdrop{background:rgba(0,0,0,.55)}.ask label{font-size:16px;color:var(--ink);margin:0 0 12px;display:block}.ask .row{justify-content:flex-end;margin-top:16px}
 .lbar{margin-bottom:12px}.lbar input{flex:2 1 200px;width:auto}.lbar select{flex:1 1 130px;width:auto}h1:focus{outline:none}
 tr[hidden]{display:none!important}
+/* months side by side: the account name stays in place while the months scroll */
+.trendbox{padding-left:0}
+.trend td:first-child,.trend th:first-child{position:sticky;left:0;padding-left:16px;background:var(--panel);min-width:130px}
+@media (max-width:760px){.btn.small{min-height:40px}}

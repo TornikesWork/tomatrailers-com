@@ -88,3 +88,25 @@ test('reports page shows rent by unit, and nothing about rent when there is none
   assert.match(await render('#/reports', world([{ id: 'u', name: 'T1', bookings: 2, days: 4, income_gel: 40000 }])), /<td>T1<\/td><td class="num">2<\/td><td class="num">4<\/td><td class="num">400,00<\/td>/);
   assert.doesNotMatch(await render('#/reports', world([])), /ქირა ერთეულების/);
 });
+
+test('the 30-day page warns only when the money may not be enough, and keeps currencies apart', async () => {
+  const world = (worst) => ({ '/reports/forecast': { today: '2026-12-17', until: '2027-01-16', now: 100000, worst, best: 250000, in_total: { GEL: 200000 }, out_total: { USD: 5000, GEL: 50000 },
+    ins: [{ kind: 'sale', text: 'S-1 <b>', amount: 200000, currency: 'GEL', when: null, href: '#/sale/s1' }], outs: [{ kind: 'recurring', text: 'ქირა', amount: 50000, currency: 'GEL', when: '2026-12-10', href: '#/recurring' }] } });
+  const ok = await render('#/forecast', world(50000)), low = await render('#/forecast', world(-30000));
+  assert.doesNotMatch(ok, /არ გეყოთ/);
+  assert.match(low, /არ გეყოთ[\s\S]*300,00 ₾/);
+  assert.match(ok, /500,00 ₾ · 50,00 USD/);
+  assert.match(ok, /S-1 &lt;b&gt;/);
+});
+
+test('"repeat" is offered for an expense or a transfer, not for money from a customer or a reversed entry', async () => {
+  const line = (account_id, code, side) => ({ account_id, code, account_name: code, currency: 'GEL', amount_minor: 4550, rate_micro: 1e6, debit_gel: side === 'd' ? 4550 : 0, credit_gel: side === 'c' ? 4550 : 0 });
+  const entry = (lines, over = {}) => ({ id: 'e', date: '2026-12-01', memo: 'ჭანჭიკი', status: 'posted', reverses_id: null, lines, ...over });
+  const code = readFileSync(new URL('../../public/finance/app.js', import.meta.url), 'utf8');
+  const fn = vm.runInNewContext(code.match(/const dec = .*/)[0] + '\n' + code.match(/function repeatHref[\s\S]*?\n}/)[0] + '\nrepeatHref', { URLSearchParams });
+  const exp = [line('acc-7110', '7110', 'd'), line('acc-1210', '1210', 'c')];
+  assert.match(fn(entry(exp)), /^#\/quick\/expense\?amount=45\.50&currency=GEL&debit=acc-7110&credit=acc-1210/);
+  assert.match(fn(entry([line('acc-1110', '1110', 'd'), line('acc-1210', '1210', 'c')])), /quick\/transfer/);
+  assert.equal(fn(entry([line('acc-1210', '1210', 'd'), line('acc-6110', '6110', 'c')])), '');
+  assert.equal(fn(entry(exp, { status: 'reversed' })), '');
+});
