@@ -140,3 +140,9 @@ test('reminders', async () => {
   const html = await render('#/reminders', { '/reminders': { reminders: [r], done: [] } });
   assert.match(html, /class="neg">2020-01-01/); assert.match(html, /data-stop="r1"/);
 });
+
+test('a customer or supplier can be added from inside the form', async () => {
+  assert.match(await render('#/sale/s1', saleWorld(sale())), /data-addparty="customer"/);
+  assert.match(await render('#/booking/b1', { ...ACC, ...UNITS, '/parties': { parties: [] }, '/bookings/b1': booking() }), /data-addparty="customer"/);
+  assert.match(await render('#/purchase/new', { ...ACC, '/parties': { parties: [] }, '/next-number': { number: 'PO-1' } }), /data-addparty="supplier"/);
+});

@@ -165,3 +165,5 @@ tr[hidden]{display:none!important}
 .trendbox{padding-left:0}
 .trend td:first-child,.trend th:first-child{position:sticky;left:0;padding-left:16px;background:var(--panel);min-width:130px}
 @media (max-width:760px){.btn.small{min-height:40px}}
+.linkbtn{font:inherit;color:var(--ink);background:none;border:0;padding:6px 4px;margin:-6px 0;text-decoration:underline;cursor:pointer}
+@media (max-width:600px){#ents .entry>.row>div{flex-basis:100%}}

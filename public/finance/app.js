@@ -127,7 +127,7 @@ document.addEventListener('click', (e) => {
   if (!a || e.ctrlKey || e.metaKey || e.shiftKey || !unsaved()) return;
   e.preventDefault(); e.stopPropagation();
   const to = a.getAttribute('href');
-  mayLeave().then((ok) => { if (ok) { byLink = true; location.hash = to; setTimeout(() => { byLink = false; }, 100); } });
+  mayLeave().then((ok) => { if (ok) { watched = null; byLink = true; location.hash = to; setTimeout(() => { byLink = false; }, 100); } });
 }, true);
 window.addEventListener('beforeunload', (e) => { if (unsaved()) e.preventDefault(); });
 
@@ -170,6 +170,12 @@ function arrived(hash) {
 
 async function route(ev) {
   const moved = ev?.type === 'hashchange', viaLink = byLink;
+  if (moved && unsaved()) { // the browser's back button: return to the page first, then ask
+    const to = location.hash;
+    history.pushState(null, '', ev.oldURL);
+    mayLeave().then((ok) => { if (ok) { watched = null; location.hash = to; } });
+    return;
+  }
   if (moved) scrollPos.set(new URL(ev.oldURL).hash, scrollY);
   clearInterval(route.poll);
   const seq = (route.seq = (route.seq || 0) + 1);
@@ -663,6 +669,33 @@ const partyOpts = (list, id, name) => {
   const shown = list.filter((p) => p.active || p.id === id);
   return optList(id && !shown.some((p) => p.id === id) ? [{ id, name }, ...shown] : shown, id);
 };
+// "+ new" next to the list: adds a customer or supplier and chooses it, without leaving the half-filled form.
+const addPartyBtn = (kind) => `<button type="button" class="linkbtn" data-addparty="${kind}">+ ახალი</button>`;
+function bindAddParty(form, field) {
+  const b = form.querySelector('[data-addparty]');
+  b.onclick = () => {
+    const kind = b.dataset.addparty, d = document.createElement('dialog');
+    d.className = 'card ask';
+    d.innerHTML = `<form><h2 style="margin-top:0">${kind === 'customer' ? 'ახალი კლიენტი' : 'ახალი მომწოდებელი'}</h2>
+      <label for="np1">სახელი</label><input id="np1" name="name" required maxlength="200">
+      <label for="np2">კონტაქტი (ტელ., ელფოსტა, WeChat)</label><input id="np2" name="contact" maxlength="200">
+      <label for="np3">საიდენტიფიკაციო კოდი (თუ აქვს)</label><input id="np3" name="tax_id" maxlength="60">
+      <p class="err"></p><div class="row"><button type="button" class="btn ghost" data-no>დახურვა</button><button class="btn acc">დამატება</button></div></form>`;
+    document.body.append(d);
+    d.onclose = () => d.remove();
+    d.querySelector('[data-no]').onclick = () => d.close();
+    d.querySelector('form').onsubmit = async (e) => {
+      e.preventDefault();
+      const f = e.target;
+      try {
+        const { party } = await api('/parties', { method: 'POST', body: { kind, name: f.name.value, contact: f.contact.value, tax_id: f.tax_id.value } });
+        form[field].add(new Option(party.name, party.id, true, true));
+        d.close(); toast('დაემატა და არჩეულია');
+      } catch (er) { d.querySelector('.err').textContent = er.message; }
+    };
+    d.showModal();
+  };
+}
 const moneyAccountsOpts = async (extra = []) => {
   const accs = (await accounts()).filter((a) => a.active && (isMoney(a) || extra.includes(a.id)));
   return accs.map((a) => `<option value="${esc(a.id)}">${esc(a.code)} ${esc(a.name)}</option>`).join('');
@@ -789,7 +822,7 @@ async function viewPurchase(id) {
     ${old ? `<div class="card notice">პოზიციები და ფასები აღებულია შეკვეთიდან ${esc(old.purchase.number)}. გადაამოწმეთ ახალი ფასები და შეინახეთ.</div>` : ''}
     <form class="card" id="hf">
       <div class="row"><div style="flex:1"><label>შეკვეთის ნომერი</label><input name="number" required value="${esc(p.number)}" placeholder="PO-2026-01"></div>
-        <div style="flex:2"><label>მომწოდებელი · <a href="#/parties">დამატება</a></label><select name="supplier_id"><option value="">—</option>${partyOpts(parties, p.supplier_id, p.supplier_name)}</select></div></div>
+        <div style="flex:2"><label>მომწოდებელი · ${addPartyBtn('supplier')}</label><select name="supplier_id"><option value="">—</option>${partyOpts(parties, p.supplier_id, p.supplier_name)}</select></div></div>
       <div class="row"><div style="flex:1"><label>თარიღი</label><input type="date" name="date" required value="${esc(p.date)}"></div>
         <div style="flex:1"><label>ვალუტა</label><select name="currency">${CUR.map((c) => `<option ${c === p.currency ? 'selected' : ''}>${c}</option>`).join('')}</select></div>
         <div style="flex:1"><label>კურსი${p.rate_micro ? ' (ახლა ' + (p.rate_micro / 1e6).toFixed(4) + ')' : ''}</label><input name="rate" inputmode="decimal" placeholder="${p.rate_micro ? 'ცარიელი = არ იცვლება' : 'ცარიელი = ეროვნული ბანკი'}"></div></div>
@@ -831,6 +864,7 @@ async function viewPurchase(id) {
   tb.onclick = (e) => { if (e.target.dataset.del !== undefined) e.target.closest('tr').remove(); };
   const hf = $('#hf');
   watch(hf);
+  bindAddParty(hf, 'supplier_id');
   hf.onsubmit = async (e) => {
     e.preventDefault();
     const items = $$('tr', tb).map((tr) => Object.fromEntries($$('input', tr).map((i) => [i.name, i.value.trim()]))).filter((it) => it.name || it.qty || it.unit_price);
@@ -839,6 +873,7 @@ async function viewPurchase(id) {
     try {
       const r = isNew ? await api('/purchases', { method: 'POST', body }) : await api('/purchases/' + encodeURIComponent(id), { method: 'PUT', body });
       toast('შენახულია');
+      watched = null;
       if (isNew) location.hash = '#/purchase/' + r.purchase.id; else viewPurchase(id);
     } catch (er) { $('#he').textContent = er.message; }
   };
@@ -932,7 +967,7 @@ async function viewSale(id) {
     <form class="card" id="sf">
       <div class="row"><div style="flex:1"><label>ნომერი</label><input name="number" required value="${esc(s.number)}" placeholder="S-2026-01"></div>
         <div style="flex:1"><label>თარიღი</label><input type="date" name="date" required value="${esc(s.date)}"></div>
-        <div style="flex:2"><label>კლიენტი · <a href="#/parties">დამატება</a></label><select name="customer_id"><option value="">—</option>${partyOpts(parties, s.customer_id, s.customer_name)}</select></div></div>
+        <div style="flex:2"><label>კლიენტი · ${addPartyBtn('customer')}</label><select name="customer_id"><option value="">—</option>${partyOpts(parties, s.customer_id, s.customer_name)}</select></div></div>
       <div class="row"><div style="flex:2"><label>მოდელი · <a href="#/products">სია</a></label><select name="product_id"><option value="">—</option>${optList(products.filter((p) => p.active || p.id === s.product_id), s.product_id)}</select></div>
         <div style="flex:2"><label>დასახელება</label><input name="title" required value="${esc(s.title)}" placeholder="მაგ. Teardrop 750 #014"></div>
         <div style="flex:1"><label>სერიული / VIN</label><input name="serial" value="${esc(s.serial || '')}"></div></div>
@@ -966,6 +1001,7 @@ async function viewSale(id) {
     <p class="small muted">სხვა ვალუტით გადახდა ვალს გადახდის დღის კურსით ამცირებს. გადახდა მიწოდებამდე აღირიცხება ავანსად (კლიენტის ანგარიშზე, 1410). მიწოდებისას ჩაიწერება შემოსავალი (6110)${c.vat_gel ? ', დღგ (3410)' : ''} და ერთეულის თვითღირებულება (7010 ← 1610).</p>` : ''}`;
   const sf = $('#sf');
   watch(sf);
+  bindAddParty(sf, 'customer_id');
   if ($('#msg')) $('#msg').onclick = () => textFor((st) => offerText(d, st));
   if (sf.product_id) sf.product_id.onchange = () => {
     const p = products.find((x) => x.id === sf.product_id.value);
@@ -983,6 +1019,7 @@ async function viewSale(id) {
     try {
       const r = isNew ? await api('/sales', { method: 'POST', body }) : await api('/sales/' + encodeURIComponent(id), { method: 'PUT', body });
       toast('შენახულია');
+      watched = null;
       if (isNew) location.hash = '#/sale/' + r.sale.id; else viewSale(id);
     } catch (er) { $('#se').textContent = er.message; }
   };
@@ -1114,7 +1151,7 @@ async function viewBooking(arg) {
       <div class="row"><div style="flex:2"><label>ერთეული</label><select name="unit_id" required>${optList(active, k.unit_id)}</select></div>
         <div style="flex:1"><label>აღება</label><input type="date" name="start_date" required value="${esc(k.start_date)}"></div>
         <div style="flex:1"><label>დაბრუნება</label><input type="date" name="end_date" required value="${esc(k.end_date)}"></div></div>
-      <div class="row"><div style="flex:2"><label>კლიენტი (სიიდან)</label><select name="customer_id"><option value="">—</option>${partyOpts(parties, k.customer_id, k.party_name)}</select></div>
+      <div class="row"><div style="flex:2"><label>კლიენტი · ${addPartyBtn('customer')}</label><select name="customer_id"><option value="">—</option>${partyOpts(parties, k.customer_id, k.party_name)}</select></div>
         <div style="flex:2"><label>ან სახელი</label><input name="customer_name" value="${esc(k.customer_name)}"></div>
         <div style="flex:1"><label>ტელეფონი</label><input name="phone" value="${esc(k.phone || '')}" inputmode="tel"></div></div>
       <div class="row"><div style="flex:1"><label>ფასი ₾ <span id="calcd" class="muted"></span></label><input name="price" inputmode="decimal" value="${d ? dec(k.price_minor) : ''}" placeholder="ავტომატურად: დღე × ფასი"></div>
@@ -1135,6 +1172,7 @@ async function viewBooking(arg) {
       <p class="err" id="bpe"></p><button class="btn">ჩაწერა</button></form>`}` : ''}`;
   const f = $('#bf');
   watch(f);
+  bindAddParty(f, 'customer_id');
   if ($('#msg')) $('#msg').onclick = () => textFor((st) => bookingText(d, st));
   if ($('#step')) $('#step').onclick = async (e) => {
     const btn = e.currentTarget;
@@ -1158,6 +1196,7 @@ async function viewBooking(arg) {
     try {
       const r = isNew ? await api('/bookings', { method: 'POST', body }) : await api('/bookings/' + encodeURIComponent(id), { method: 'PUT', body });
       toast('შენახულია');
+      watched = null;
       if (isNew) location.hash = '#/booking/' + r.booking.id; else viewBooking(id);
     } catch (er) { $('#be').textContent = er.message; }
   };
@@ -1793,7 +1832,7 @@ async function viewRun(id) {
     <p class="small muted">${draft ? 'მონახაზი: თანხები შეგიძლიათ შეცვალოთ (პრემია, არასრული თვე).' : 'დარიცხულია ' + esc(run.date) + '.'} საშემოსავლო ${rules.income_tax / 100}%, საპენსიო ${rules.pension_employee / 100}% + ${rules.pension_employer / 100}%.</p>
     <div class="card scroll"><table class="cards"><tr><th>თანამშრომელი</th><th class="num">დარიცხული</th><th class="num">საპენსიო ${rules.pension_employee / 100}%</th><th class="num">საშემოსავლო</th><th class="num">ხელზე</th><th class="num">დამსაქმ. საპენსიო</th>${draft ? '<th></th>' : ''}</tr>
     ${lines.map((l) => `<tr><td>${esc(l.name)}</td><td class="num">${draft ? `<input class="num" style="width:110px" data-emp="${esc(l.employee_id)}" value="${dec(l.gross_minor)}" inputmode="decimal">` : money(l.gross_minor)}</td>
-      <td class="num">${money(l.pension_ee)}</td><td class="num">${money(l.income_tax)}</td><td class="num"><b>${money(l.net_minor)}</b></td><td class="num">${money(l.pension_er)}</td>${draft ? `<td><button class="btn ghost small" data-rm="${esc(l.employee_id)}">✕</button></td>` : ''}</tr>`).join('')}
+      <td class="num">${money(l.pension_ee)}</td><td class="num">${money(l.income_tax)}</td><td class="num"><b>${money(l.net_minor)}</b></td><td class="num">${money(l.pension_er)}</td>${draft ? `<td><button class="btn ghost small" aria-label="ამოღება: ${esc(l.name)}" data-rm="${esc(l.employee_id)}">✕</button></td>` : ''}</tr>`).join('')}
     <tr><th>ჯამი</th><th class="num">${money(t.gross)}</th><th class="num">${money(t.pension_ee)}</th><th class="num">${money(t.income_tax)}</th><th class="num">${money(t.net)}</th><th class="num">${money(t.pension_er)}</th>${draft ? '<th></th>' : ''}</tr></table></div>
     <div class="tiles"><div class="card tile"><div class="small muted">კომპანიის ხარჯი</div><b>${money(t.cost)} ₾</b></div><div class="card tile"><div class="small muted">თანამშრომლებს ხელზე</div><b>${money(t.net)} ₾</b></div><div class="card tile"><div class="small muted">ბიუჯეტს + საპენსიოს</div><b>${money(t.taxes_due)} ₾</b></div></div>
     ${v.missing.length ? `<form class="card row" id="addp"><div style="flex:1 1 220px"><label>უწყისში არ არის</label><select name="employee_id">${v.missing.map((e) => `<option value="${esc(e.id)}">${esc(e.name)} · ${money(e.base_salary_minor)} ₾</option>`).join('')}</select></div><button class="btn">+ დამატება</button></form>` : ''}

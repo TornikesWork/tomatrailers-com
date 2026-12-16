@@ -3,11 +3,10 @@
 Shared work list for every session, including the scheduled night runs. Top item first. Keep it short: move finished work to "Done" as one line, with the date.
 
 ## Next
-1. Pages can be looked at without a server: `node tests/ui/demo.mjs`, then open tests/ui/demo-built.html in the built-in browser (made-up answers; add answers for a new page in tests/ui/demo.html). Not looked at this way yet: payroll, bank, entries, rentals calendar.
+1. Pages can be looked at without a server: `node tests/ui/demo.mjs`, then open tests/ui/demo-built.html in the built-in browser (made-up answers; add answers for a new page in tests/ui/demo.html). Every page was looked at this way at 390px on 2026-12-17 except documents, print and users; clicks with real data still need the local server.
 2. Contrast: white text on the accent colour #ff4b2b is below 4.5:1. It is the brand colour, so wait for the owner's answer below.
 3. Keyboard-only pass through the main tasks; screen reader check of the stacked phone tables.
-4. The browser's own back button still leaves a page with unsaved changes without asking (links and buttons ask).
-5. Bank CSV import, low priority: the owner said on 2026-12-16 that the project is in test mode before launch and real bank files are not needed yet. Do not ask for them; made-up samples are enough.
+4. Bank CSV import, low priority: the owner said on 2026-12-16 that the project is in test mode before launch and real bank files are not needed yet. Do not ask for them; made-up samples are enough.
 
 Remember: D1 allows 50 queries per request on the free plan (a batch counts as one) and 100 bound values per query. Never query in a loop; pass lists with json_each. Never use LIKE for text the user types: patterns over 50 bytes (16 Georgian letters) fail. Use `contains` from listing.js.
 
@@ -34,3 +33,4 @@ Remember: D1 allows 50 queries per request on the free plan (a batch counts as o
 - 2026-12-17 Nothing owed on cancelled bookings and sales, also in the sales CSV; chosen customer or supplier survives a save after a type change; offers print as offers; report: rent and days by unit; purchase and settings pages read through
 - 2026-12-17 Next 30 days (money in, money out), months side by side, one account with running balance and CSV, "repeat" on an entry, warning before saving the same expense twice, reminder text for a customer (src/fin/insights.js). Bookings, entries and payroll looked at in a browser at 390px
 - 2026-12-17 The owner left the choice to us: a payment in another currency reduces the debt at the rate of the payment day (src/fin/paid.js, migration 0020). Reminders with a date (migration 0021). Warning before unsaved changes are lost. One-tap "taken" and "returned" on a booking, texts for the customer, the same parts ordered again, a finished work order ignores a late save
+- 2026-12-17 Add a customer or supplier from inside the sale, booking and purchase form; the back button also asks about unsaved changes; entries easier to read on a phone
