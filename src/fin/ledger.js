@@ -156,10 +156,12 @@ async function createAccount({ req, env, user }) {
   const code = String(b?.code || '').trim().slice(0, 20), name = String(b?.name || '').trim().slice(0, 120);
   if (!code || !name || !TYPES.includes(b?.type)) return bad('კოდი, სახელი და ტიპი სავალდებულოა');
   if (await env.DB.prepare('SELECT 1 FROM fin_accounts WHERE code = ?').bind(code).first()) return bad('ეს კოდი უკვე არსებობს', 409);
+  const currency = b.currency ? String(b.currency) : null;
+  if (currency && !CURRENCIES.includes(currency)) return bad('არასწორი ვალუტა');
   const id = crypto.randomUUID();
-  const acc = { id, code, name, type: b.type, active: 1 };
+  const acc = { id, code, name, type: b.type, active: 1, currency };
   await env.DB.batch([
-    env.DB.prepare('INSERT INTO fin_accounts (id, code, name, type, active) VALUES (?,?,?,?,1)').bind(id, code, name, b.type),
+    env.DB.prepare('INSERT INTO fin_accounts (id, code, name, type, active, currency) VALUES (?,?,?,?,1,?)').bind(id, code, name, b.type, currency),
     audit(env.DB, user.id, 'account.create', 'account', id, null, acc),
   ]);
   return json({ account: acc });
@@ -182,8 +184,12 @@ async function updateAccount({ req, env, user, params }) {
     next.type = b.type;
   }
   if (b.active !== undefined) next.active = b.active ? 1 : 0;
+  if (b.currency !== undefined) {
+    next.currency = b.currency ? String(b.currency) : null;
+    if (next.currency && !CURRENCIES.includes(next.currency)) return bad('არასწორი ვალუტა');
+  }
   await env.DB.batch([
-    env.DB.prepare('UPDATE fin_accounts SET code=?, name=?, type=?, active=? WHERE id=?').bind(next.code, next.name, next.type, next.active, params.id),
+    env.DB.prepare('UPDATE fin_accounts SET code=?, name=?, type=?, active=?, currency=? WHERE id=?').bind(next.code, next.name, next.type, next.active, next.currency ?? null, params.id),
     audit(env.DB, user.id, 'account.update', 'account', params.id, before, next),
   ]);
   return json({ account: next });

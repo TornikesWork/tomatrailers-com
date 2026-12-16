@@ -140,10 +140,17 @@ async function addMaterial({ req, env, user, params }) {
     if (!txt(b.name) || cost == null) return bad('მიუთითეთ დასახელება და ერთეულის ფასი');
     row = { purchase_item_id: null, name: txt(b.name), unit_cost_gel: cost };
   }
-  await db.batch([
-    db.prepare('INSERT INTO fin_wo_materials (wo_id, purchase_item_id, name, qty, unit_cost_gel, created) VALUES (?,?,?,?,?,?)').bind(wo.id, row.purchase_item_id, row.name, qty, row.unit_cost_gel, Date.now()),
+  // Re-checked inside the insert: the order is still open and (for stock items) enough is left, even with parallel requests.
+  const [ins] = await db.batch([
+    db.prepare(
+      `INSERT INTO fin_wo_materials (wo_id, purchase_item_id, name, qty, unit_cost_gel, created)
+       SELECT ?1, ?2, ?3, ?4, ?5, ?6 WHERE EXISTS (SELECT 1 FROM fin_work_orders WHERE id = ?1 AND status = 'open')
+         AND (?2 IS NULL OR ?4 <= (SELECT i.qty FROM fin_purchase_items i WHERE i.id = ?2) - (SELECT COALESCE(SUM(m.qty), 0) FROM fin_wo_materials m
+           JOIN fin_work_orders w ON w.id = m.wo_id WHERE m.purchase_item_id = ?2 AND w.status <> 'cancelled') + 1e-9)`
+    ).bind(wo.id, row.purchase_item_id, row.name, qty, row.unit_cost_gel, Date.now()),
     audit(db, user.id, 'wo.material', 'work_order', wo.id, null, { ...row, qty }),
   ]);
+  if (!ins.meta.changes) return bad('ვერ დაემატა: შეკვეთა დახურულია ან საწყობში საკმარისი აღარ არის', 409);
   return json(await view(db, wo.id));
 }
 async function removeMaterial({ env, user, params }) {
@@ -151,7 +158,7 @@ async function removeMaterial({ env, user, params }) {
   const wo = await db.prepare('SELECT status FROM fin_work_orders WHERE id = ?').bind(params.id).first();
   if (!wo) return bad('Not found', 404);
   if (wo.status !== 'open') return bad('შეკვეთა დახურულია', 409);
-  const r = await db.prepare('DELETE FROM fin_wo_materials WHERE id = ? AND wo_id = ?').bind(Number(params.mid), params.id).run();
+  const r = await db.prepare("DELETE FROM fin_wo_materials WHERE id = ?1 AND wo_id = ?2 AND EXISTS (SELECT 1 FROM fin_work_orders WHERE id = ?2 AND status = 'open')").bind(Number(params.mid), params.id).run();
   if (!r.meta.changes) return bad('Not found', 404);
   await audit(db, user.id, 'wo.material.remove', 'work_order', params.id, { material_id: params.mid }, null).run();
   return json(await view(db, params.id));
@@ -167,7 +174,7 @@ async function finish({ req, env, user, params }) {
   if (!isDate(date)) return bad('არასწორი თარიღი');
   const r = await db.batch([
     db.prepare("UPDATE fin_work_orders SET status = 'done', done_date = ? WHERE id = ? AND status = 'open'").bind(date, v.work_order.id),
-    ...v.materials.map((m) => db.prepare('UPDATE fin_wo_materials SET unit_cost_gel = ? WHERE id = ?').bind(m.unit_cost_gel, m.id)),
+    ...v.materials.map((m) => db.prepare("UPDATE fin_wo_materials SET unit_cost_gel = ? WHERE id = ? AND EXISTS (SELECT 1 FROM fin_work_orders WHERE id = ? AND done_date = ?)").bind(m.unit_cost_gel, m.id, v.work_order.id, date)),
     audit(db, user.id, 'wo.done', 'work_order', v.work_order.id, { status: 'open' }, { status: 'done', material_gel: v.material_gel }),
   ]);
   if (!r[0].meta.changes) return bad('უკვე დახურულია', 409);
@@ -179,7 +186,7 @@ async function cancel({ env, user, params }) {
   if (wo.sale_id) return bad('უკვე გაყიდვაზეა მიბმული', 409);
   if (wo.status === 'cancelled') return bad('უკვე გაუქმებულია', 409);
   await env.DB.batch([
-    env.DB.prepare("UPDATE fin_work_orders SET status = 'cancelled' WHERE id = ?").bind(wo.id),
+    env.DB.prepare("UPDATE fin_work_orders SET status = 'cancelled' WHERE id = ? AND sale_id IS NULL").bind(wo.id),
     audit(env.DB, user.id, 'wo.cancel', 'work_order', wo.id, { status: wo.status }, { status: 'cancelled' }),
   ]);
   return json(await view(env.DB, wo.id));

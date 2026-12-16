@@ -28,6 +28,7 @@ async function importLines({ req, env, user }) {
   if (!MONEY(acc)) return bad('აირჩიეთ საბანკო ანგარიში');
   const currency = b.currency || 'GEL';
   if (!CURRENCIES.includes(currency)) return bad('არასწორი ვალუტა');
+  if (acc.currency && acc.currency !== currency) return bad(`ანგარიში ${acc.code} არის ${acc.currency}-ში, ამონაწერი კი ${currency}-ში`);
   const seen = new Map(), stmts = [], errors = [];
   let valid = 0;
   for (const [i, r] of b.rows.entries()) {

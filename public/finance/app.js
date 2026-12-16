@@ -356,6 +356,7 @@ async function viewHome() {
       <div class="card tile"><div class="small muted">ფული სულ</div><div class="big">${money(total)} ₾</div></div>
       <div class="card tile"><div class="small muted">შემოსავალი · ${mLabel(cur.month)}</div><div class="big">${money(cur.income_gel)} ₾</div></div>
       <div class="card tile"><div class="small muted">ხარჯი · ${mLabel(cur.month)}</div><div class="big">${money(cur.expense_gel)} ₾</div></div>
+      ${td.production && (td.production.open || td.production.unsold || td.production.stock_value_gel) ? `<a class="card tile" href="#/production" style="text-decoration:none"><div class="small muted">წარმოება · საწყობი</div><div class="big">${td.production.open} მიმდინარე</div><div class="small muted">${td.production.unsold ? td.production.unsold + ' მზა, გასაყიდი · ' : ''}მარაგი ${money(td.production.stock_value_gel)} ₾</div></a>` : ''}
       <div class="card tile"><div class="small muted">შედეგი · ${mLabel(cur.month)}</div><div class="big ${res < 0 ? 'neg' : 'pos'}">${res < 0 ? '' : '+'}${money(res)} ₾</div></div>
     </div>
     <div class="grid2">
@@ -1194,6 +1195,8 @@ async function viewBank(tab) {
       ${tab === 'new' ? `<div class="row" style="margin-top:8px"><select data-cat style="flex:1;min-width:200px">${catOpts(l)}</select><button class="btn acc small" data-post>ჩაწერა</button><button class="btn ghost small" data-ign>იგნორი</button></div>`
         : tab === 'ignored' ? '<button class="btn ghost small" data-back>დაბრუნება</button>' : ''}</div>`).join('') || `<p class="muted">${tab === 'new' ? 'დასამუშავებელი არაფერია.' : 'ცარიელია.'}</p>`}</div>
     ${tab === 'new' && lines.length ? '<p class="small muted">კატეგორია: ხარჯისთვის ხარჯის ანგარიში (მაგ. 7510 მარკეტინგი), შემოსავლისთვის 6110/6120, კლიენტის გადახდისთვის 1410, მომწოდებლისთვის 3110, საკუთარ ანგარიშებს შორის გადარიცხვისთვის მეორე საბანკო ანგარიში. გაყიდვის ან ქირის გადახდა სჯობს თავად გაყიდვის/ჯავშნის გვერდზე ჩაწეროთ და აქ „იგნორი“ დააჭიროთ, რომ ორჯერ არ ჩაიწეროს.</p>' : ''}`;
+  const syncCur = () => { const a = accs.find((x) => x.id === $('#bacc').value); if (a?.currency) $('#bcur').value = a.currency; };
+  $('#bacc').onchange = syncCur; syncCur();
   $('#bfile').onchange = async (e) => {
     const f = e.target.files[0];
     if (!f) return;
@@ -1491,6 +1494,7 @@ async function viewAccounts() {
     <h2>ანგარიშის დამატება / შეცვლა</h2><form class="card" id="af"><input type="hidden" name="id">
       <div class="row"><div style="flex:1"><label>კოდი</label><input name="code" required></div><div style="flex:3"><label>სახელი</label><input name="name" required></div>
       <div style="flex:1"><label>ტიპი</label><select name="type">${Object.entries(TYPE).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></div>
+      <div style="flex:1"><label>ვალუტა</label><select name="currency"><option value="">ნებისმიერი</option>${CUR.map((c) => `<option>${c}</option>`).join('')}</select></div>
       <div><label>აქტიური</label><input type="checkbox" name="active" checked></div></div>
       <p class="err" id="ae"></p><button class="btn">შენახვა</button> <button type="reset" class="btn ghost">გასუფთავება</button></form>
     ${S.me.role === 'owner' ? `<h2>დახურული პერიოდი</h2><form class="card row" id="lf"><div><label>დახურულია ჩათვლით</label><input type="date" name="date" value="${locked_until === '0000-00-00' ? '' : esc(locked_until)}" required></div>
@@ -1499,13 +1503,13 @@ async function viewAccounts() {
   $('table').onclick = (e) => {
     const a = accs.find((x) => x.id === e.target.dataset.edit);
     if (!a) return;
-    af.id.value = a.id; af.code.value = a.code; af.name.value = a.name; af.type.value = a.type; af.active.checked = !!a.active;
+    af.id.value = a.id; af.code.value = a.code; af.name.value = a.name; af.type.value = a.type; af.currency.value = a.currency || ''; af.active.checked = !!a.active;
     af.scrollIntoView({ behavior: 'smooth' });
   };
   af.onreset = () => { af.id.value = ''; };
   af.onsubmit = async (e) => {
     e.preventDefault();
-    const body = { code: af.code.value, name: af.name.value, type: af.type.value, active: af.active.checked };
+    const body = { code: af.code.value, name: af.name.value, type: af.type.value, currency: af.currency.value || null, active: af.active.checked };
     try {
       if (af.id.value) await api('/accounts/' + encodeURIComponent(af.id.value), { method: 'PUT', body });
       else await api('/accounts', { method: 'POST', body });
