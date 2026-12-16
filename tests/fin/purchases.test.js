@@ -105,3 +105,15 @@ describe('purchases API', () => {
     expect(r.data.calc.goods_gel).toBe(135000);
   });
 });
+
+describe('company settings', () => {
+  it('owner saves details; IBAN is validated and normalised', async () => {
+    const c = await setupOwner();
+    const badIban = await call('/api/fin/settings/company', { method: 'PUT', cookie: c, body: { company_iban: 'GE12' } });
+    expect(badIban.status).toBe(400);
+    const ok = await call('/api/fin/settings/company', { method: 'PUT', cookie: c, body: { company_name: 'Toma Trailers LLC', company_iban: 'ge29 nb00 0000 0101 9049 17' } });
+    expect(ok.status).toBe(200);
+    const s = await call('/api/fin/settings', { cookie: c });
+    expect(s.data.settings.company_iban).toBe('GE29NB0000000101904917');
+  });
+});

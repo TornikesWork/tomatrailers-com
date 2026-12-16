@@ -140,10 +140,39 @@ async function trialBalance({ req, env }) {
     results.map((x) => [x.code, x.name, x.type, formatMinor(x.opening), formatMinor(x.debit), formatMinor(x.credit), formatMinor(x.opening + x.debit - x.credit)]));
 }
 
+
+// Profit & loss for a period and balance sheet at its end date, from the ledger.
+async function statements({ req, env }) {
+  const r = range(req);
+  if (!r) return bad('მიუთითეთ სწორი პერიოდი (from ≤ to)');
+  const { results } = await env.DB.prepare(
+    `SELECT a.code, a.name, a.type,
+       COALESCE(SUM(CASE WHEN e.date >= ?1 THEN l.debit_gel - l.credit_gel END), 0) AS period,
+       COALESCE(SUM(l.debit_gel - l.credit_gel), 0) AS closing
+     FROM fin_accounts a
+     LEFT JOIN fin_lines l ON l.account_id = a.id
+     LEFT JOIN fin_entries e ON e.id = l.entry_id
+     WHERE e.id IS NULL OR e.date <= ?2
+     GROUP BY a.id ORDER BY a.code`
+  ).bind(r.from, r.to).all();
+  const pick = (type, key, sign) => results.filter((x) => x.type === type && x[key]).map((x) => ({ code: x.code, name: x.name, amount: sign * x[key] }));
+  const total = (rows) => rows.reduce((t, x) => t + x.amount, 0);
+  const income = pick('income', 'period', -1), expense = pick('expense', 'period', 1);
+  const assets = pick('asset', 'closing', 1), liabilities = pick('liability', 'closing', -1), equity = pick('equity', 'closing', -1);
+  // All-time profit not yet closed into equity belongs on the equity side as retained earnings.
+  const retained = -results.filter((x) => x.type === 'income' || x.type === 'expense').reduce((t, x) => t + x.closing, 0);
+  return json({
+    ...r,
+    pl: { income, expense, income_total: total(income), expense_total: total(expense), profit: total(income) - total(expense) },
+    bs: { assets, liabilities, equity, retained, assets_total: total(assets), liabilities_total: total(liabilities), equity_total: total(equity) + retained },
+  });
+}
+
 const OA = ['owner', 'accountant'];
 export const routes = [
   { method: 'GET', path: '/reports/summary', roles: OA, handler: summary },
   { method: 'GET', path: '/reports/todo', roles: OA, handler: todo },
+  { method: 'GET', path: '/reports/statements', roles: OA, handler: statements },
   { method: 'GET', path: '/export/journal.csv', roles: OA, handler: journal },
   { method: 'GET', path: '/export/trial-balance.csv', roles: OA, handler: trialBalance },
 ];

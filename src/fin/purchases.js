@@ -294,6 +294,21 @@ async function setVatFrom({ req, env, user }) {
   ]);
   return json({ vat_from: v });
 }
+// Company details printed on invoices and rental agreements.
+export const COMPANY_KEYS = ['company_name', 'company_code', 'company_address', 'company_phone', 'company_bank', 'company_iban'];
+async function setCompany({ req, env, user }) {
+  const b = await readJson(req);
+  if (!b) return bad('Invalid request');
+  const vals = COMPANY_KEYS.map((k) => [k, String(b[k] ?? '').trim().slice(0, 200)]);
+  const iban = vals.find(([k]) => k === 'company_iban')[1].replace(/\s/g, '').toUpperCase();
+  if (iban && !/^GE\d{2}[A-Z]{2}\d{16}$/.test(iban)) return bad('IBAN უნდა იყოს ფორმატით GE00XX0000000000000000');
+  vals.find(([k]) => k === 'company_iban')[1] = iban;
+  await env.DB.batch([
+    ...vals.map(([k, v]) => env.DB.prepare('INSERT INTO fin_settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').bind(k, v)),
+    audit(env.DB, user.id, 'settings.company', 'settings', 'company', null, Object.fromEntries(vals)),
+  ]);
+  return json({ ok: true });
+}
 async function getSettings({ env }) {
   const { results } = await env.DB.prepare('SELECT key, value FROM fin_settings').all();
   return json({ settings: Object.fromEntries(results.map((r) => [r.key, r.value])) });
@@ -312,4 +327,5 @@ export const routes = [
   { method: 'POST', path: '/purchases/:id/costs/:cid/post', roles: OA, handler: postCostRoute },
   { method: 'GET', path: '/settings', roles: OA, handler: getSettings },
   { method: 'PUT', path: '/settings/vat_from', roles: ['owner'], handler: setVatFrom },
+  { method: 'PUT', path: '/settings/company', roles: ['owner'], handler: setCompany },
 ];

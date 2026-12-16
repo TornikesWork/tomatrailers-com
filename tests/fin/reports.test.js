@@ -92,3 +92,20 @@ describe('todo', () => {
     expect(t.data.payroll[0].paid).toBe(0);
   });
 });
+
+describe('statements', () => {
+  it('P&L for the period, balance sheet balances', async () => {
+    const c = await setupOwner();
+    await post(c, '2026-11-05', 'capital', [{ account_id: 'acc-1210', side: 'debit', amount: 5000, currency: 'GEL' }, { account_id: 'acc-5110', side: 'credit', amount: 5000, currency: 'GEL' }]);
+    await post(c, '2026-11-10', 'old sale', [{ account_id: 'acc-1210', side: 'debit', amount: 300, currency: 'GEL' }, { account_id: 'acc-6110', side: 'credit', amount: 300, currency: 'GEL' }]);
+    await post(c, '2026-12-02', 'sale', [{ account_id: 'acc-1210', side: 'debit', amount: 1000, currency: 'GEL' }, { account_id: 'acc-6110', side: 'credit', amount: 1000, currency: 'GEL' }]);
+    await post(c, '2026-12-03', 'rent', [{ account_id: 'acc-7310', side: 'debit', amount: 400, currency: 'GEL' }, { account_id: 'acc-3110', side: 'credit', amount: 400, currency: 'GEL' }]);
+    const r = await call('/api/fin/reports/statements?from=2026-12-01&to=2026-12-31', { cookie: c });
+    expect(r.status).toBe(200);
+    expect(r.data.pl).toMatchObject({ income_total: 100000, expense_total: 40000, profit: 60000 });
+    const b = r.data.bs;
+    expect(b.assets_total).toBe(630000);
+    expect(b.retained).toBe(90000);
+    expect(b.assets_total).toBe(b.liabilities_total + b.equity_total);
+  });
+});

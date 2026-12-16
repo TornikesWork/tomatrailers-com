@@ -54,18 +54,18 @@ function nav(route) {
 async function route() {
   clearInterval(route.poll);
   const seq = (route.seq = (route.seq || 0) + 1);
-  const [name, arg] = location.hash.replace(/^#\/?/, '').split('/');
+  const [name, arg, arg2] = location.hash.replace(/^#\/?/, '').split('?')[0].split('/');
   if (!S.me && name !== 'setup') {
     try { S.me = (await api('/me')).user; } catch { S.me = null; }
   }
   if (!S.me) { nav(); return name === 'setup' ? viewSetup() : viewLogin(); }
   const r = name || (isOA() ? 'home' : 'inbox');
-  const SECTION = { doc: 'inbox', quick: 'home', purchase: 'purchases', sale: 'sales', booking: 'rentals', accounts: 'more', parties: 'more', users: 'more', products: 'more', payroll: 'more', run: 'more' };
+  const SECTION = { doc: 'inbox', quick: 'home', purchase: 'purchases', sale: 'sales', booking: 'rentals', accounts: 'more', parties: 'more', users: 'more', products: 'more', payroll: 'more', run: 'more', reports: 'more', print: 'more' };
   nav(SECTION[r] || r);
   app.onclick = null;
   const views = {
     home: viewHome, quick: () => viewQuick(arg), inbox: viewInbox, doc: () => viewDoc(arg), entries: viewEntries,
-    purchases: viewPurchases, purchase: () => viewPurchase(arg), sales: viewSales, sale: () => viewSale(arg), rentals: () => viewRentals(arg), booking: () => viewBooking(arg), products: viewProducts, parties: viewParties, more: viewMore, accounts: viewAccounts, users: viewUsers, payroll: viewPayroll, run: () => viewRun(arg),
+    purchases: viewPurchases, purchase: () => viewPurchase(arg), sales: viewSales, sale: () => viewSale(arg), rentals: () => viewRentals(arg), booking: () => viewBooking(arg), products: viewProducts, parties: viewParties, more: viewMore, accounts: viewAccounts, users: viewUsers, payroll: viewPayroll, run: () => viewRun(arg), reports: viewReports, print: () => viewPrint(arg, arg2),
   };
   const v = views[r];
   if (!v || (!isOA() && !['inbox', 'doc', 'more'].includes(r)) || (r === 'users' && S.me.role !== 'owner')) { location.hash = isOA() ? '#/' : '#/inbox'; return; }
@@ -678,7 +678,7 @@ async function viewSale(id) {
   const s = d ? d.sale : { number: '', date: today(), currency: 'GEL', status: 'reserved', title: '', serial: '', note: '', price_minor: 0, cost_gel: 0 };
   const locked = !!s.revenue_entry_id, closed = s.status === 'cancelled';
   const c = d && d.calc;
-  app.innerHTML = `<p><a href="#/sales">← გაყიდვები</a></p><h1>${isNew ? 'ახალი გაყიდვა' : esc(s.number) + ' · ' + esc(s.title)} ${d ? `<span class="badge">${SSTATUS[s.status]}</span>` : ''}</h1>
+  app.innerHTML = `<p><a href="#/sales">← გაყიდვები</a>${d && !closed ? ` · <a href="#/print/sale/${esc(s.id)}">🖨 ინვოისი</a>` : ''}</p><h1>${isNew ? 'ახალი გაყიდვა' : esc(s.number) + ' · ' + esc(s.title)} ${d ? `<span class="badge">${SSTATUS[s.status]}</span>` : ''}</h1>
     <form class="card" id="sf">
       <div class="row"><div style="flex:1"><label>ნომერი</label><input name="number" required value="${esc(s.number)}" placeholder="S-2026-01"></div>
         <div style="flex:1"><label>თარიღი</label><input type="date" name="date" required value="${esc(s.date)}"></div>
@@ -825,7 +825,7 @@ async function viewBooking(arg) {
   const k = d ? d.booking : { unit_id: q.get('unit') || '', start_date: start, end_date: new Date(Date.parse(start) + 2 * 864e5).toISOString().slice(0, 10), customer_name: '', phone: '', note: '', status: 'booked' };
   const c = d && d.calc;
   const active = units.filter((u) => u.active || u.id === k.unit_id);
-  app.innerHTML = `<p><a href="#/rentals/${esc(k.start_date.slice(0, 7))}">← ქირა</a></p><h1>${isNew ? 'ახალი ჯავშანი' : 'ჯავშანი · ' + esc(k.unit_name)} ${d ? `<span class="badge">${BSTATUS[k.status]}</span>` : ''}</h1>
+  app.innerHTML = `<p><a href="#/rentals/${esc(k.start_date.slice(0, 7))}">← ქირა</a>${d ? ` · <a href="#/print/booking/${esc(k.id)}">🖨 დადასტურება</a>` : ''}</p><h1>${isNew ? 'ახალი ჯავშანი' : 'ჯავშანი · ' + esc(k.unit_name)} ${d ? `<span class="badge">${BSTATUS[k.status]}</span>` : ''}</h1>
     <form class="card" id="bf">
       <div class="row"><div style="flex:2"><label>ერთეული</label><select name="unit_id" required>${optList(active, k.unit_id)}</select></div>
         <div style="flex:1"><label>აღება</label><input type="date" name="start_date" required value="${esc(k.start_date)}"></div>
@@ -893,6 +893,7 @@ async function viewMore() {
   const owner = S.me.role === 'owner';
   app.innerHTML = `<h1>მეტი</h1>
     <div class="tiles">
+      <a class="card tile" href="#/reports" style="text-decoration:none"><b>ფინანსური ანგარიშგება</b><div class="small muted">მოგება-ზარალი და ბალანსი, ბეჭდვა</div></a>
       <a class="card tile" href="#/accounts" style="text-decoration:none"><b>ნაშთები და ანგარიშთა გეგმა</b><div class="small muted">ბალანსი ყველა ანგარიშზე</div></a>
       <a class="card tile" href="#/products" style="text-decoration:none"><b>პროდუქცია</b><div class="small muted">მოდელები, ფასები, თვითღირებულება</div></a>
       <a class="card tile" href="#/parties" style="text-decoration:none"><b>კონტრაგენტები</b><div class="small muted">მომწოდებლები და კლიენტები</div></a>
@@ -903,14 +904,96 @@ async function viewMore() {
       <p class="small muted">დღგ-ის გადამხდელად რეგისტრაციის თარიღი. ამ თარიღიდან იმპორტზე გადახდილი დღგ ჩასათვლელად (1810) აღირიცხება და თვითღირებულებაში აღარ შედის. ცარიელი = ჯერ არ ხართ რეგისტრირებული. ჩათვლის წესები გადაამოწმეთ rs.ge-ზე ან ბუღალტერთან.</p>
       <div class="row"><div><label>რეგისტრაციის თარიღი</label><input type="date" name="date" value="${esc(settings.vat_from || '')}" ${owner ? '' : 'disabled'}></div>
       ${owner ? '<button class="btn">შენახვა</button>' : ''}</div></form>
+    <h2>კომპანიის რეკვიზიტები</h2><form class="card" id="cf"><p class="small muted">იბეჭდება ინვოისზე და ქირის დადასტურებაზე.</p>
+      <div class="row"><div style="flex:2"><label>დასახელება</label><input name="company_name" value="${esc(settings.company_name || 'Toma Trailers LLC')}" ${owner ? '' : 'disabled'}></div><div><label>საიდენტიფიკაციო კოდი</label><input name="company_code" inputmode="numeric" value="${esc(settings.company_code || '')}" ${owner ? '' : 'disabled'}></div></div>
+      <div class="row"><div style="flex:2"><label>მისამართი</label><input name="company_address" value="${esc(settings.company_address || '')}" ${owner ? '' : 'disabled'}></div><div><label>ტელეფონი</label><input name="company_phone" value="${esc(settings.company_phone || '')}" ${owner ? '' : 'disabled'}></div></div>
+      <div class="row"><div><label>ბანკი</label><input name="company_bank" value="${esc(settings.company_bank || '')}" ${owner ? '' : 'disabled'}></div><div style="flex:2"><label>IBAN</label><input name="company_iban" value="${esc(settings.company_iban || '')}" placeholder="GE00TB0000000000000000" ${owner ? '' : 'disabled'}></div></div>
+      ${owner ? '<p class="err" id="cfe"></p><button class="btn">შენახვა</button>' : ''}</form>
     <h2>ქვითრების მიღება</h2><div id="intake"></div>`;
   $('#intake').innerHTML = await intakeHtml(owner);
   bindIntake(owner);
+  const cf = $('#cf');
+  if (owner) cf.onsubmit = async (e) => {
+    e.preventDefault();
+    try { await api('/settings/company', { method: 'PUT', body: Object.fromEntries(new FormData(cf)) }); toast('შენახულია'); viewMore(); } catch (er) { $('#cfe').textContent = er.message; }
+  };
   const vf = $('#vf');
   if (owner) vf.onsubmit = async (e) => {
     e.preventDefault();
     try { await api('/settings/vat_from', { method: 'PUT', body: { date: vf.date.value } }); toast('შენახულია'); } catch (er) { alert(er.message); }
   };
+}
+
+/* ---------- financial statements ---------- */
+async function viewReports() {
+  const live = liveCheck();
+  const t = today();
+  const q = new URLSearchParams(location.hash.split('?')[1] || '');
+  const from = q.get('from') || t.slice(0, 4) + '-01-01', to = q.get('to') || t;
+  const d = await api('/reports/statements?' + new URLSearchParams({ from, to }));
+  if (!live()) return;
+  const rows = (list) => list.map((x) => `<tr><td>${esc(x.code)} ${esc(x.name)}</td><td class="num">${money(x.amount)}</td></tr>`).join('') || '<tr><td class="muted" colspan="2">—</td></tr>';
+  const tot = (label, v, cls = '') => `<tr><th>${label}</th><th class="num ${cls}">${money(v)}</th></tr>`;
+  const { pl, bs } = d;
+  const diff = bs.assets_total - bs.liabilities_total - bs.equity_total;
+  const m = t.slice(0, 7), y = t.slice(0, 4);
+  const presets = [['ეს თვე', m + '-01', t], ['წინა თვე', shiftMonth(m, -1) + '-01', new Date(Date.parse(m + '-01') - 864e5).toISOString().slice(0, 10)], ['ეს წელი', y + '-01-01', t], ['წინა წელი', (y - 1) + '-01-01', (y - 1) + '-12-31']];
+  app.innerHTML = `<h1>ფინანსური ანგარიშგება</h1>
+    <form class="card row noprint" id="pf"><div><label>დან</label><input type="date" name="from" value="${esc(from)}" required></div><div><label>მდე</label><input type="date" name="to" value="${esc(to)}" required></div>
+      <button class="btn">ჩვენება</button><button type="button" class="btn ghost" id="pr">🖨 ბეჭდვა / PDF</button>
+      <div class="row" style="flex-basis:100%">${presets.map(([l, a, b]) => `<a class="btn ghost small" href="#/reports?from=${a}&to=${b}">${l}</a>`).join('')}</div></form>
+    <p class="small muted">Toma Trailers LLC · ${esc(from)} — ${esc(to)} · ლარში. ანგარიშგება აგებულია აპის ჩანაწერებზე და ოფიციალურ ანგარიშგებას არ ცვლის. ბუღალტერთან გადაამოწმეთ.</p>
+    <div class="grid2">
+      <div class="card"><h2 style="margin-top:0">მოგება-ზარალი</h2><table>
+        <tr><th colspan="2">შემოსავალი</th></tr>${rows(pl.income)}${tot('შემოსავალი სულ', pl.income_total)}
+        <tr><th colspan="2">ხარჯი</th></tr>${rows(pl.expense)}${tot('ხარჯი სულ', pl.expense_total)}
+        ${tot('წმინდა მოგება (ზარალი)', pl.profit, pl.profit < 0 ? 'neg' : 'pos')}</table>
+        ${pl.income_total ? `<p class="small muted">მოგების მარჟა: ${Math.round((pl.profit / pl.income_total) * 100)}%</p>` : ''}</div>
+      <div class="card"><h2 style="margin-top:0">ბალანსი · ${esc(to)}</h2><table>
+        <tr><th colspan="2">აქტივები</th></tr>${rows(bs.assets)}${tot('აქტივები სულ', bs.assets_total)}
+        <tr><th colspan="2">ვალდებულებები</th></tr>${rows(bs.liabilities)}${tot('ვალდებულებები სულ', bs.liabilities_total)}
+        <tr><th colspan="2">კაპიტალი</th></tr>${rows(bs.equity)}<tr><td>გაუნაწილებელი მოგება</td><td class="num">${money(bs.retained)}</td></tr>${tot('კაპიტალი სულ', bs.equity_total)}
+        ${tot('ვალდებულებები + კაპიტალი', bs.liabilities_total + bs.equity_total)}</table>
+        ${diff ? `<p class="err">ბალანსი არ ემთხვევა: ${money(diff)} ₾</p>` : '<p class="small pos">✓ ბალანსი ემთხვევა</p>'}</div>
+    </div>`;
+  $('#pf').onsubmit = (e) => { e.preventDefault(); const f = e.target; if (f.from.value > f.to.value) return alert('„დან“ თარიღი „მდე“-ზე გვიან არის.'); location.hash = `#/reports?from=${f.from.value}&to=${f.to.value}`; };
+  $('#pr').onclick = () => print();
+}
+
+/* ---------- printable invoice / rental confirmation ---------- */
+async function viewPrint(kind, id) {
+  const live = liveCheck();
+  const [{ settings: st }, { parties }, d] = await Promise.all([api('/settings'), api('/parties'), api((kind === 'sale' ? '/sales/' : '/bookings/') + encodeURIComponent(id))]);
+  if (!live()) return;
+  const co = (k) => esc(st['company_' + k] || '');
+  const head = `<div class="doc-head"><div><b style="font-size:1.3em">${co('name') || 'Toma Trailers LLC'}</b><div class="small">${co('code') ? 'ს/კ ' + co('code') + '<br>' : ''}${co('address')}${co('phone') ? '<br>' + co('phone') : ''}</div></div>`;
+  const bank = st.company_iban ? `<p class="small">გადახდა: ${co('bank')} · IBAN <b>${co('iban')}</b><br>დანიშნულება: ${kind === 'sale' ? 'ინვოისი ' + esc(d.sale.number) : 'ქირა ' + esc(d.booking.start_date)}</p>` : '<p class="small err noprint">ინვოისზე IBAN რომ დაიბეჭდოს, შეავსეთ რეკვიზიტები: „მეტი“ → „კომპანიის რეკვიზიტები“.</p>';
+  let body;
+  if (kind === 'sale') {
+    const { sale: s, calc: c } = d;
+    const p = parties.find((x) => x.id === s.customer_id);
+    const vat = c.vat_gel > 0;
+    body = `${head}<div style="text-align:right"><h1 style="margin:0">ინვოისი</h1><div>№ ${esc(s.number)}</div><div class="small">${esc(today())}</div></div></div>
+      <p><b>მყიდველი:</b> ${esc(p?.name || 'მითითებული არ არის')}${p?.tax_id ? ' · ს/კ ' + esc(p.tax_id) : ''}${p?.contact ? '<br>' + esc(p.contact) : ''}</p>
+      <table><tr><th>დასახელება</th><th class="num">რაოდ.</th><th class="num">თანხა ${esc(s.currency)}</th></tr>
+        <tr><td>${esc(s.title)}${s.serial ? '<br><span class="small">სერიული / VIN: ' + esc(s.serial) + '</span>' : ''}</td><td class="num">1</td><td class="num">${money(s.price_minor)}</td></tr>
+        ${vat && s.currency === 'GEL' ? `<tr><td colspan="2" class="num">მ.შ. დღგ 18%</td><td class="num">${money(c.vat_gel)}</td></tr>` : ''}
+        <tr><th colspan="2" class="num">სულ</th><th class="num">${money(s.price_minor)}</th></tr>
+        ${c.paid_minor ? `<tr><td colspan="2" class="num">გადახდილია</td><td class="num">${money(c.paid_minor)}</td></tr><tr><th colspan="2" class="num">გადასახდელი</th><th class="num">${money(c.balance_minor)}</th></tr>` : ''}</table>
+      ${bank}${vat ? '' : '<p class="small">კომპანია არ არის დღგ-ის გადამხდელი.</p>'}
+      <p class="small muted">ეს დოკუმენტი გადახდის მოთხოვნაა და არ არის საგადასახადო ანგარიშ-ფაქტურა. ანგარიშ-ფაქტურა, საჭიროების შემთხვევაში, rs.ge-ზე გამოიწერება.</p>`;
+  } else {
+    const { booking: k, calc: c } = d;
+    body = `${head}<div style="text-align:right"><h1 style="margin:0">ქირის დადასტურება</h1><div class="small">${esc(today())}</div></div></div>
+      <p><b>მოქირავნე:</b> ${esc(k.party_name || k.customer_name)}${k.phone ? ' · ' + esc(k.phone) : ''}</p>
+      <table><tr><td>ობიექტი</td><td>${esc(k.unit_name)}</td></tr><tr><td>აღება</td><td>${esc(k.start_date)}</td></tr><tr><td>დაბრუნება</td><td>${esc(k.end_date)}</td></tr><tr><td>დღეები</td><td>${c.days}</td></tr>
+        <tr><td>ქირა</td><td>${money(k.price_minor)} ₾</td></tr><tr><td>გადახდილი ქირა</td><td>${money(c.rent_paid)} ₾</td></tr><tr><th>დარჩენილი</th><th>${money(c.rent_due)} ₾</th></tr>
+        <tr><td>გირაო (დასაბრუნებელი)</td><td>${money(k.deposit_minor)} ₾ · შენახულია ${money(c.deposit_held)} ₾</td></tr></table>
+      ${k.note ? `<p class="small">${esc(k.note)}</p>` : ''}${bank}
+      <div class="row" style="margin-top:48px;justify-content:space-between"><div>გამქირავებელი: ____________</div><div>მოქირავნე: ____________</div></div>`;
+  }
+  app.innerHTML = `<div class="noprint row" style="margin-bottom:12px"><a href="#/${kind === 'sale' ? 'sale' : 'booking'}/${esc(id)}">← უკან</a><button class="btn acc" id="pr">🖨 ბეჭდვა / PDF</button></div><div class="card printdoc">${body}</div>`;
+  $('#pr').onclick = () => print();
 }
 
 /* ---------- payroll ---------- */
