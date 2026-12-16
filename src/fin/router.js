@@ -1,5 +1,37 @@
 import { bad } from './http.js';
+import { requireUser, requireRole } from './auth.js';
+import { routes as userRoutes } from './users.js';
+
+const ROUTES = [...userRoutes].map((r) => ({
+  ...r,
+  re: new RegExp('^/api/fin' + r.path.replace(/:(\w+)/g, '(?<$1>[\\w-]+)') + '$'),
+}));
+
+export function addRoutes(list) {
+  for (const r of list) ROUTES.push({ ...r, re: new RegExp('^/api/fin' + r.path.replace(/:(\w+)/g, '(?<$1>[\\w-]+)') + '$') });
+}
 
 export async function handleFinance(req, env, ctx) {
-  return bad('Not found', 404);
+  const p = new URL(req.url).pathname;
+  let pathMatched = false;
+  for (const r of ROUTES) {
+    const m = p.match(r.re);
+    if (!m) continue;
+    pathMatched = true;
+    if (r.method !== req.method) continue;
+    const c = { req, env, ctx, params: m.groups || {}, user: null };
+    if (!r.public) {
+      c.user = await requireUser(req, env);
+      if (!c.user) return bad('Unauthorized', 401);
+      if (r.roles && !requireRole(c.user, ...r.roles)) return bad('Forbidden', 403);
+    }
+    try {
+      return await r.handler(c);
+    } catch (e) {
+      if (e && e.status) return bad(e.message, e.status, e.extra || {});
+      console.error('finance error', e);
+      return bad('Server error', 500);
+    }
+  }
+  return bad(pathMatched ? 'Method not allowed' : 'Not found', pathMatched ? 405 : 404);
 }
