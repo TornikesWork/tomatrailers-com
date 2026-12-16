@@ -69,3 +69,5 @@ img.preview{min-height:0;object-fit:contain;max-height:80vh}
 .hbar{margin:8px 0}.track{height:8px;background:var(--soft);border-radius:4px;margin-top:4px}.track i{display:block;height:100%;border-radius:4px}
 .items input{min-width:70px;padding:7px 8px}.items td{padding:3px}.items td:first-child input{min-width:170px}
 form .row>div{min-width:130px}
+input:disabled,select:disabled{opacity:.55;cursor:not-allowed}
+@media (max-width:760px){nav{flex-wrap:nowrap;overflow-x:auto;width:100%;margin:0 0 6px;scrollbar-width:none}nav::-webkit-scrollbar{display:none}nav a,nav button{white-space:nowrap}}

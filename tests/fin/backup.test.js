@@ -13,7 +13,7 @@ it('writes a JSON dump without password data', async () => {
   expect(dump.version).toBe(1);
   expect(dump.tables.fin_entries.length).toBe(1);
   expect(dump.tables.fin_lines.length).toBe(2);
-  expect(dump.tables.fin_accounts.length).toBe(17);
+  expect(dump.tables.fin_accounts.length).toBe(19);
   expect(dump.tables.fin_purchases).toEqual([]);
   expect(dump.tables.fin_users[0].pw_hash).toBeUndefined();
   expect(dump.tables.fin_users[0].pw_salt).toBeUndefined();
