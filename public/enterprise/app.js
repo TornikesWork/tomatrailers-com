@@ -1,30 +1,19 @@
-'use strict';
 /* Toma Enterprise — Georgian UI, hash routing, no build step. */
-const $ = (s) => document.querySelector(s);
-const app = $('#app');
-const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const S = { me: null };
+import { $, app, S, api, esc, showError } from './ui.js';
+import { viewItems, viewItem, viewRates } from './items.js';
+
 const WHY = {
   pending: 'თქვენი მოთხოვნა მფლობელს გადაეცა. შესვლა მისი დადასტურების შემდეგ შეგეძლებათ.',
   blocked: 'ამ აპზე წვდომა არ გაქვთ.',
   failed: 'შესვლა ვერ მოხერხდა. სცადეთ თავიდან.',
   off: 'Google-ით შესვლა ჯერ არ არის ჩართული.',
 };
+const PAGES = { items: 'შესყიდვები', rates: 'კურსი' };
 
-async function api(path, { method = 'GET', body } = {}) {
-  let r;
-  try {
-    r = await fetch('/api/ent' + path, { method, credentials: 'same-origin', ...(body !== undefined && { body: JSON.stringify(body), headers: { 'content-type': 'application/json' } }) });
-  } catch { throw Object.assign(new Error('საიტს ვერ ვუკავშირდები. შეამოწმეთ ინტერნეტი და განაახლეთ გვერდი.'), { status: 0 }); }
-  const data = await r.json().catch(() => null);
-  if (!r.ok) throw Object.assign(new Error('შეცდომა ' + r.status), { status: r.status, data });
-  return data;
-}
-
-function nav() {
-  $('#nav').innerHTML = S.me ? `<button id="logout" title="${esc(S.me.email)}">გასვლა</button>` : '';
+function nav(page) {
+  $('#nav').innerHTML = S.me ? Object.entries(PAGES).map(([k, t]) => `<a href="#/${k}"${k === page ? ' class="on" aria-current="page"' : ''}>${t}</a>`).join('') + `<button id="logout" title="${esc(S.me.email)}">გასვლა</button>` : '';
   if (S.me) $('#logout').onclick = async () => {
-    try { await api('/logout', { method: 'POST' }); } catch (e) { if (e.status !== 401) return viewError(e); }
+    try { await api('/logout', { method: 'POST' }); } catch (e) { if (e.status !== 401) return showError(e); }
     S.me = null; location.hash = '#/login';
   };
 }
@@ -33,20 +22,23 @@ function viewLogin(why) {
     <p class="muted">საწარმოს დაგეგმვის აპი. შედით იმ Google ანგარიშით, რომელსაც წვდომა აქვს.</p>
     <a class="btn" href="/auth/start">Google-ით შესვლა</a></div>`;
 }
-function viewError(e) { app.innerHTML = `<div class="card"><p class="err" role="alert">${esc(e.message)}</p></div>`; }
-function viewHome() {
-  app.innerHTML = `<h1>საწარმო</h1><div class="card"><p>გამარჯობა, ${esc(S.me.name)}.</p>
-    <p class="muted">აქ გამოჩნდება შესყიდვები, სცენარები და საწარმოს ხედი.${S.me.owner ? '' : ' თქვენ შეგიძლიათ ნახვა; ცვლილება მხოლოდ მფლობელს შეუძლია.'}</p></div>`;
-}
 
+let turn = 0;
 async function route() {
+  const mine = ++turn, live = () => mine === turn; // a slow answer must not paint over a newer page
   const [name, arg] = location.hash.replace(/^#\/?/, '').split('/');
-  if (!S.me) {
-    try { S.me = (await api('/me')).user; } catch (e) { if (e.status !== 401) { nav(); return viewError(e); } }
-  }
-  nav();
-  if (!S.me) return viewLogin(name === 'login' ? arg : '');
-  viewHome();
+  try {
+    if (!S.me) {
+      try { S.me = (await api('/me')).user; } catch (e) { if (e.status !== 401) throw e; }
+      if (!live()) return;
+    }
+    nav(name === 'rates' ? 'rates' : 'items');
+    if (!S.me) return viewLogin(name === 'login' ? arg : '');
+    if (name === 'item' && arg) await viewItem(live, arg);
+    else if (name === 'rates') await viewRates(live);
+    else await viewItems(live);
+    if (live()) scrollTo(0, 0);
+  } catch (e) { if (live()) showError(e); }
 }
 window.addEventListener('hashchange', route);
 route();
