@@ -1,7 +1,7 @@
 import { allowed, financeGoogle } from '../site/access.js';
 const enc = new TextEncoder();
 export const COOKIE = 'toma_fin';
-export const SESSION_HOURS = 7 * 24; // 7 days; Cloudflare Access adds its own login in front
+export const SESSION_HOURS = 7 * 24; // 7 days; Google sign-in and the site's people list are checked too
 const ITERATIONS = 100000; // Workers maximum for PBKDF2
 const MAX_FAILS = 10;
 const FAIL_WINDOW_MS = 15 * 60 * 1000;

@@ -119,7 +119,7 @@ export async function reverseEntry(env, user, entryId, memo) {
     db.prepare("UPDATE fin_payroll_runs SET status = 'draft', entry_id = NULL WHERE entry_id = ?").bind(entryId),
     db.prepare('UPDATE fin_payroll_runs SET paid_entry_id = NULL WHERE paid_entry_id = ?').bind(entryId),
     db.prepare('UPDATE fin_payroll_runs SET tax_entry_id = NULL WHERE tax_entry_id = ?').bind(entryId),
-    db.prepare('UPDATE fin_recurring SET last_period = (SELECT MAX(period) FROM fin_recurring_posts p WHERE p.recurring_id = fin_recurring.id AND p.entry_id <> ?1) WHERE id IN (SELECT recurring_id FROM fin_recurring_posts WHERE entry_id = ?1)').bind(entryId),
+    db.prepare("UPDATE fin_recurring SET last_period = (SELECT MAX(period) FROM fin_recurring_posts p WHERE p.recurring_id = fin_recurring.id AND p.entry_id NOT IN (?1, 'skipped')) WHERE id IN (SELECT recurring_id FROM fin_recurring_posts WHERE entry_id = ?1)").bind(entryId),
     db.prepare('DELETE FROM fin_recurring_posts WHERE entry_id = ?').bind(entryId),
     db.prepare("UPDATE fin_bank_lines SET status = 'new', entry_id = NULL, category_id = NULL WHERE entry_id = ?").bind(entryId),
   ];

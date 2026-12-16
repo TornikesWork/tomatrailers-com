@@ -3,6 +3,7 @@ import { parseAmount } from './money.js';
 import { isDate } from './rates.js';
 import { LedgerError } from './ledger.js';
 import { audit } from './audit.js';
+import { listQuery } from './listing.js';
 import { landed, loadMany, vatFromSetting } from './purchases.js';
 
 // Production work orders. Materials stay in 1610 until the camper is sold: the sale's delivery
@@ -112,11 +113,13 @@ function header(b, base) {
   if (!isDate(w.start_date)) throw new LedgerError('არასწორი თარიღი');
   return w;
 }
-async function list({ env }) {
-  return json({ work_orders: (await env.DB.prepare(
+async function list({ req, env }) {
+  const f = listQuery(req, { statusCol: 'w.status', statuses: ['open', 'done', 'cancelled'], special: { unsold: "(w.status = 'done' AND w.sale_id IS NULL)" }, text: ['w.number', 'w.title', 'w.serial', 'w.note', 's.number'] });
+  const p = f.page((await env.DB.prepare(
     `SELECT w.*, s.number AS sale_number, (SELECT COALESCE(SUM(ROUND(qty * unit_cost_gel)), 0) FROM fin_wo_materials m WHERE m.wo_id = w.id) AS material_gel
-     FROM fin_work_orders w LEFT JOIN fin_sales s ON s.id = w.sale_id ORDER BY w.status = 'open' DESC, w.start_date DESC LIMIT 300`
-  ).all()).results });
+     FROM fin_work_orders w LEFT JOIN fin_sales s ON s.id = w.sale_id ${f.where} ORDER BY w.status = 'open' DESC, w.start_date DESC, w.created DESC, w.id LIMIT ? OFFSET ?`
+  ).bind(...f.binds).all()).results);
+  return json({ work_orders: p.rows, more: p.more });
 }
 async function create({ req, env, user }) {
   const b = await readJson(req);

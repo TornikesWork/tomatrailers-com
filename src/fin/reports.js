@@ -2,6 +2,7 @@ import { json, bad } from './http.js';
 import { formatMinor } from './money.js';
 import { isDate } from './rates.js';
 import { stock, stockGroups } from './production.js';
+import { openPeriods, closedByCost, oldestPeriod } from './recurring.js';
 
 const isMonth = (m) => /^\d{4}-(0[1-9]|1[0-2])$/.test(m || '');
 // Tbilisi is UTC+4 all year.
@@ -64,7 +65,7 @@ async function todo({ env }) {
   const db = env.DB;
   const day = todayTbs();
   const soon = new Date(Date.parse(day) + 3 * 864e5).toISOString().slice(0, 10);
-  const [owed, pickups, returns, payroll, transit, recurring, bank, wo, owedTotals, unsettled] = await db.batch([
+  const [owed, pickups, returns, payroll, transit, recurring, bank, wo, owedTotals, unsettled, recPosts] = await db.batch([
     db.prepare(
       `SELECT s.id, s.number, s.title, s.currency, s.status, s.price_minor - COALESCE(SUM(CASE WHEN p.currency = s.currency THEN p.amount_minor END), 0) AS balance_minor
        FROM fin_sales s LEFT JOIN fin_sale_payments p ON p.sale_id = s.id
@@ -85,8 +86,7 @@ async function todo({ env }) {
        FROM fin_payroll_runs r WHERE r.status = 'posted' AND (r.paid_entry_id IS NULL OR r.tax_entry_id IS NULL) ORDER BY r.period`
     ),
     db.prepare("SELECT id, number, date FROM fin_purchases WHERE status IN ('ordered','shipped') ORDER BY date LIMIT 20"),
-    db.prepare("SELECT id, name, amount_minor, day FROM fin_recurring r WHERE active = 1 AND NOT EXISTS (SELECT 1 FROM fin_recurring_posts p WHERE p.recurring_id = r.id AND p.period = ?) AND day <= ? ORDER BY day")
-      .bind(day.slice(0, 7), Number(soon.slice(0, 7) > day.slice(0, 7) ? 28 : soon.slice(8, 10))),
+    db.prepare('SELECT id, name, amount_minor, day, created FROM fin_recurring WHERE active = 1 ORDER BY day'),
     db.prepare("SELECT COUNT(*) AS n FROM fin_bank_lines WHERE status = 'new'"),
     db.prepare("SELECT SUM(status = 'open') AS open, SUM(status = 'done' AND sale_id IS NULL) AS unsold FROM fin_work_orders"),
     // Every unpaid sale, not only the 20 listed above; currencies are never added together.
@@ -105,11 +105,16 @@ async function todo({ env }) {
        FROM fin_bookings b JOIN fin_rental_units u ON u.id = b.unit_id LEFT JOIN fin_parties c ON c.id = b.customer_id WHERE b.status = 'returned')
        WHERE rent_due > 0 OR deposit_held > 0 ORDER BY end_date LIMIT 20`
     ),
+    db.prepare('SELECT recurring_id, period FROM fin_recurring_posts WHERE period >= ?').bind(oldestPeriod(day.slice(0, 7))),
   ]);
+  const closed = closedByCost(recPosts.results), month = day.slice(0, 7);
+  const recurringDue = recurring.results.flatMap(({ created, ...r }) => openPeriods({ created }, closed.get(r.id) || new Set(), month)
+    .filter((p) => p < month || `${p}-${String(r.day).padStart(2, '0')}` <= soon).map((period) => ({ ...r, period, late: period < month })))
+    .sort((a, b) => a.period.localeCompare(b.period) || a.day - b.day);
   const st = await stock(db);
   const stock_value_gel = st.reduce((t, i) => t + Math.round(Math.max(0, i.left) * i.unit_cost_gel), 0);
   const low_stock = (await stockGroups(db, st)).filter((g) => g.low);
-  return json({ today: day, low_stock, owed: owed.results, owed_totals: owedTotals.results, pickups: pickups.results, returns: returns.results, unsettled: unsettled.results, payroll: payroll.results, transit: transit.results, recurring: recurring.results, bank_new: bank.results[0].n, production: { open: wo.results[0].open || 0, unsold: wo.results[0].unsold || 0, stock_value_gel } });
+  return json({ today: day, low_stock, owed: owed.results, owed_totals: owedTotals.results, pickups: pickups.results, returns: returns.results, unsettled: unsettled.results, payroll: payroll.results, transit: transit.results, recurring: recurringDue, bank_new: bank.results[0].n, production: { open: wo.results[0].open || 0, unsold: wo.results[0].unsold || 0, stock_value_gel } });
 }
 
 /* ---------- CSV ---------- */
@@ -172,11 +177,28 @@ async function trialBalance({ req, env }) {
 }
 
 
+// The period to compare with. Whole months from the 1st step back by as many months (a month to date → the same days
+// of the month before, a year to date → the same days last year); any other range → as many days just before it.
+export function previousRange(from, to) {
+  const iso = (t) => new Date(t).toISOString().slice(0, 10);
+  if (from.endsWith('-01')) {
+    const [y, m] = from.split('-').map(Number), [ty, tm, td] = to.split('-').map(Number);
+    const n = (ty - y) * 12 + tm - m + 1;
+    const lastDay = (yy, mm) => new Date(Date.UTC(yy, mm, 0)).getUTCDate();
+    const end = new Date(Date.UTC(ty, tm - 1 - n, 1)), max = lastDay(end.getUTCFullYear(), end.getUTCMonth() + 1);
+    const day = td === lastDay(ty, tm) ? max : Math.min(td, max);
+    return { from: iso(Date.UTC(y, m - 1 - n, 1)), to: iso(Date.UTC(end.getUTCFullYear(), end.getUTCMonth(), day)) };
+  }
+  const days = Math.round((Date.parse(to) - Date.parse(from)) / 864e5) + 1;
+  return { from: iso(Date.parse(from) - days * 864e5), to: iso(Date.parse(from) - 864e5) };
+}
+
 // Profit & loss for a period and balance sheet at its end date, from the ledger.
 async function statements({ req, env }) {
   const r = range(req);
   if (!r) return bad('მიუთითეთ სწორი პერიოდი (from ≤ to)');
-  const { results } = await env.DB.prepare(
+  const prev = previousRange(r.from, r.to);
+  const [{ results }, before] = await env.DB.batch([env.DB.prepare(
     `SELECT a.code, a.name, a.type,
        COALESCE(SUM(CASE WHEN e.date >= ?1 THEN l.debit_gel - l.credit_gel END), 0) AS period,
        COALESCE(SUM(l.debit_gel - l.credit_gel), 0) AS closing
@@ -185,15 +207,21 @@ async function statements({ req, env }) {
      LEFT JOIN fin_entries e ON e.id = l.entry_id
      WHERE e.id IS NULL OR e.date <= ?2
      GROUP BY a.id ORDER BY a.code`
-  ).bind(r.from, r.to).all();
-  const pick = (type, key, sign) => results.filter((x) => x.type === type && x[key]).map((x) => ({ code: x.code, name: x.name, amount: sign * x[key] }));
+  ).bind(r.from, r.to), env.DB.prepare(
+    `SELECT a.code, a.name, a.type, SUM(l.debit_gel - l.credit_gel) AS period
+     FROM fin_lines l JOIN fin_entries e ON e.id = l.entry_id JOIN fin_accounts a ON a.id = l.account_id
+     WHERE a.type IN ('income','expense') AND e.date >= ? AND e.date <= ? GROUP BY a.id ORDER BY a.code`
+  ).bind(prev.from, prev.to)]);
+  const pick = (type, key, sign, list = results) => list.filter((x) => x.type === type && x[key]).map((x) => ({ code: x.code, name: x.name, amount: sign * x[key] }));
   const total = (rows) => rows.reduce((t, x) => t + x.amount, 0);
   const income = pick('income', 'period', -1), expense = pick('expense', 'period', 1);
+  const prevIncome = pick('income', 'period', -1, before.results), prevExpense = pick('expense', 'period', 1, before.results);
   const assets = pick('asset', 'closing', 1), liabilities = pick('liability', 'closing', -1), equity = pick('equity', 'closing', -1);
   // All-time profit not yet closed into equity belongs on the equity side as retained earnings.
   const retained = -results.filter((x) => x.type === 'income' || x.type === 'expense').reduce((t, x) => t + x.closing, 0);
   return json({
     ...r,
+    prev: { ...prev, income: prevIncome, expense: prevExpense, income_total: total(prevIncome), expense_total: total(prevExpense), profit: total(prevIncome) - total(prevExpense) },
     pl: { income, expense, income_total: total(income), expense_total: total(expense), profit: total(income) - total(expense) },
     bs: { assets, liabilities, equity, retained, assets_total: total(assets), liabilities_total: total(liabilities), equity_total: total(equity) + retained },
   });

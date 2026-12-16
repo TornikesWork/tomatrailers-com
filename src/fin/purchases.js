@@ -3,6 +3,7 @@ import { parseAmount, toGelMinor, CURRENCIES } from './money.js';
 import { isDate, getRate, parseRateMicro } from './rates.js';
 import { postEntry, LedgerError } from './ledger.js';
 import { audit } from './audit.js';
+import { listQuery } from './listing.js';
 
 const OA = ['owner', 'accountant'];
 const txt = (v, n = 200) => String(v ?? '').trim().slice(0, n);
@@ -197,14 +198,15 @@ const itemStmts = (db, pid, items) => [
 ];
 
 async function listPurchases({ req, env }) {
-  const status = new URL(req.url).searchParams.get('status');
+  const f = listQuery(req, { statusCol: 'p.status', statuses: STATUSES, text: ['p.number', 'p.note', 's.name',
+    "(SELECT group_concat(i.name || ' ' || COALESCE(i.sku, ''), ' | ') FROM fin_purchase_items i WHERE i.purchase_id = p.id)"] });
   const q = `SELECT p.*, s.name AS supplier_name,
       (SELECT COALESCE(SUM(ROUND(qty * unit_price_minor)), 0) FROM fin_purchase_items i WHERE i.purchase_id = p.id) AS goods_minor,
       (SELECT COUNT(*) FROM fin_purchase_items i WHERE i.purchase_id = p.id) AS item_count
     FROM fin_purchases p LEFT JOIN fin_parties s ON s.id = p.supplier_id
-    ${STATUSES.includes(status) ? 'WHERE p.status = ?' : ''} ORDER BY p.date DESC, p.created DESC LIMIT 300`;
-  const stmt = env.DB.prepare(q);
-  return json({ purchases: (await (STATUSES.includes(status) ? stmt.bind(status) : stmt).all()).results });
+    ${f.where} ORDER BY p.date DESC, p.created DESC, p.id LIMIT ? OFFSET ?`;
+  const p = f.page((await env.DB.prepare(q).bind(...f.binds).all()).results);
+  return json({ purchases: p.rows, more: p.more });
 }
 export async function createPurchase({ req, env, user }, fetchFn = fetch) {
   const b = await readJson(req);

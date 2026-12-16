@@ -4,6 +4,7 @@ import { isDate } from './rates.js';
 import { postEntry, LedgerError } from './ledger.js';
 import { resolveRate } from './purchases.js';
 import { audit } from './audit.js';
+import { listQuery } from './listing.js';
 import { materialCost } from './production.js';
 
 const OA = ['owner', 'accountant'];
@@ -110,15 +111,17 @@ async function fields(db, b, base, fetchFn) {
   return s;
 }
 
+const PAID = '(SELECT COALESCE(SUM(amount_minor), 0) FROM fin_sale_payments p WHERE p.sale_id = s.id AND p.currency = s.currency)';
+const UNPAID = `(s.status IN ('reserved','delivered') AND s.price_minor > ${PAID})`;
 async function listSales({ req, env }) {
-  const status = new URL(req.url).searchParams.get('status');
-  const where = STATUSES.includes(status) ? 'WHERE s.status = ?' : '';
-  const stmt = env.DB.prepare(
-    `SELECT s.*, c.name AS customer_name,
-       (SELECT COALESCE(SUM(amount_minor), 0) FROM fin_sale_payments p WHERE p.sale_id = s.id AND p.currency = s.currency) AS paid_minor
-     FROM fin_sales s LEFT JOIN fin_parties c ON c.id = s.customer_id ${where} ORDER BY s.date DESC, s.created DESC LIMIT 300`
-  );
-  return json({ sales: (await (where ? stmt.bind(status) : stmt).all()).results });
+  const f = listQuery(req, { statusCol: 's.status', statuses: STATUSES, special: { unpaid: UNPAID }, text: ['s.number', 's.title', 's.serial', 's.note', 'c.name'] });
+  const [rows, unpaid] = await env.DB.batch([
+    env.DB.prepare(`SELECT s.*, c.name AS customer_name, ${PAID} AS paid_minor
+      FROM fin_sales s LEFT JOIN fin_parties c ON c.id = s.customer_id ${f.where} ORDER BY s.date DESC, s.created DESC, s.id LIMIT ? OFFSET ?`).bind(...f.binds),
+    env.DB.prepare(`SELECT COUNT(*) AS n FROM fin_sales s WHERE ${UNPAID}`),
+  ]);
+  const p = f.page(rows.results);
+  return json({ sales: p.rows, more: p.more, unpaid: unpaid.results[0].n });
 }
 export async function createSale({ req, env, user }, fetchFn = fetch) {
   const b = await readJson(req);

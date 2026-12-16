@@ -3,14 +3,13 @@
 Shared work list for every session, including the scheduled night runs. Top item first. Keep it short: move finished work to "Done" as one line, with the date.
 
 ## Next
-1. Recurring costs: a month that was never posted disappears from "to do" when the next month starts. Keep reminding, and let it be posted for that month.
-2. Sales, purchases and production lists: filter by text and status; they stop at 300 rows without saying so.
-3. Accessibility: labels tied to inputs, keyboard use, focus after navigation, contrast in light and dark.
-4. Bank CSV import, low priority: the owner said on 2026-12-16 that the project is in test mode before launch and real bank files are not needed yet. Do not ask for them; made-up samples are enough.
-5. P&L: compare with the previous period.
-6. Suggested numbers (WO-, S-, PO-) come from the list length: they repeat after a long history. Use the highest number.
-7. Not yet audited line by line: ai.js, users.js, intake.js (Telegram, email), the print pages, most of public/finance/app.js.
-8. Speed with a few hundred records on every page.
+1. Filters or paging for the other long lists: parties, stock, bank lines (stops at 300), rentals history.
+2. Contrast: white text on the accent colour #ff4b2b is below 4.5:1. It is the brand colour, so ask the owner before changing it.
+3. Keyboard-only pass through the main tasks; screen reader check of the stacked phone tables.
+4. Re-reading a receipt by hand: a failed or out-of-quota retry turns an already read receipt into "failed". Keep the earlier result.
+5. Large files: check the real request size limit of the Gemini API against the 20 MB upload limit (base64 adds a third).
+6. Not yet audited line by line: the rest of public/finance/app.js (purchase, rental, payroll and settings pages).
+7. Bank CSV import, low priority: the owner said on 2026-12-16 that the project is in test mode before launch and real bank files are not needed yet. Do not ask for them; made-up samples are enough.
 
 Remember: D1 allows 50 queries per request on the free plan (a batch counts as one) and 100 bound values per query. Never query in a loop; pass lists with json_each.
 
@@ -27,3 +26,4 @@ Remember: D1 allows 50 queries per request on the free plan (a batch counts as o
 ## Done
 - 2026-12-16 Reorder alerts, Georgian CSV headers, debts in every currency, helpful empty screens
 - 2026-12-16 Audit of ledger, sales, rentals, purchases, production, bank, recurring, reports, search: query limits, simultaneous edits of a sale, purchase status while parts are in use, rates for future days, returned rentals with open money, undo of a rejected receipt, search in purchases and production, Georgian dialogs, double-tap protection
+- 2026-12-16 Recurring costs of earlier months stay in "to do" until posted or skipped; filter, search and paging on sales, purchases and production; next number suggested; P&L next to the previous period; labels tied to fields, page titles, focus, scroll position; read through ai.js, users.js, intake.js and the print pages

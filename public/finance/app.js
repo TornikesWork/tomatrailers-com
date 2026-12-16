@@ -53,6 +53,17 @@ function labelCells() {
     }));
   });
 }
+// Ties every label to the field right after it, so tapping the label and screen readers work.
+let fieldNo = 0;
+function tieLabels() {
+  $$('label:not([for])', app).forEach((l) => {
+    const el = l.nextElementSibling;
+    if (l.querySelector('input,select,textarea') || !el || !el.matches('input,select,textarea')) return;
+    if (!el.id) el.id = 'fld-' + (++fieldNo);
+    l.htmlFor = el.id;
+  });
+}
+new MutationObserver(tieLabels).observe(app, { childList: true, subtree: true });
 new MutationObserver(labelCells).observe(app, { childList: true, subtree: true });
 window.addEventListener('unhandledrejection', (e) => toast(e.reason?.message || 'შეცდომა'));
 
@@ -68,12 +79,12 @@ async function request(path, { method = 'GET', body, raw, headers = {} } = {}) {
   const opt = { method, headers: { ...headers }, credentials: 'same-origin' };
   if (raw !== undefined) opt.body = raw;
   else if (body !== undefined) { opt.body = JSON.stringify(body); opt.headers['content-type'] = 'application/json'; }
-  opt.redirect = 'manual'; // Cloudflare Access redirects to its login page when its session expires
+  opt.redirect = 'manual'; // a redirect means a sign-in page, never data
   let r;
   try { r = await fetch('/api/fin' + path, opt); }
   catch { const e = new Error('საიტს ვერ ვუკავშირდები. შეამოწმეთ ინტერნეტი ან განაახლეთ გვერდი.'); e.status = 0; throw e; }
   if (r.type === 'opaqueredirect' || r.status === 0) {
-    const e = new Error('შესვლის ვადა გავიდა. განაახლეთ გვერდი და ელფოსტის კოდით თავიდან შედით.'); e.status = 0; throw e;
+    const e = new Error('შესვლის ვადა გავიდა. განაახლეთ გვერდი და თავიდან შედით.'); e.status = 0; throw e;
   }
   const data = (r.headers.get('content-type') || '').includes('json') ? await r.json() : null;
   if (!r.ok) { const e = new Error((data && (ERR_KA[data.error] || data.error)) || 'შეცდომა ' + r.status); e.status = r.status; e.data = data; throw e; }
@@ -89,7 +100,7 @@ async function accounts(force) {
 function nav(route) {
   const items = isOA() ? [['home', 'მთავარი'], ['inbox', 'შემოსულები'], ['sales', 'გაყიდვები'], ['production', 'წარმოება'], ['rentals', 'ქირა'], ['purchases', 'შესყიდვები'], ['entries', 'ჩანაწერები'], ['more', 'მეტი'], ['search', '🔍']] : [['inbox', 'შემოსულები'], ['more', 'მეტი']];
   $('#nav').innerHTML = S.me
-    ? items.map(([k, t]) => `<a href="#/${k}" class="${route === k ? 'on' : ''}">${t}</a>`).join('') + `<button id="logout" title="${esc(S.me.email)}">გასვლა</button>`
+    ? items.map(([k, t]) => `<a href="#/${k}" class="${route === k ? 'on' : ''}" ${route === k ? 'aria-current="page"' : ''} ${k === 'search' ? 'aria-label="ძიება"' : ''}>${t}</a>`).join('') + `<button id="logout" title="${esc(S.me.email)}">გასვლა</button>`
     : '';
   const on = $('#nav a.on');
   if (on && on.scrollIntoView) on.scrollIntoView({ inline: 'center', block: 'nearest' });
@@ -97,7 +108,22 @@ function nav(route) {
   if (lo) lo.onclick = async () => { await api('/logout', { method: 'POST' }).catch(() => {}); S.me = null; S.accounts = null; location.hash = '#/login'; };
 }
 
-async function route() {
+// A new page opens at its top; going back returns to where the list was left.
+const scrollPos = new Map();
+let byLink = false;
+document.addEventListener('click', (e) => { byLink = !!e.target.closest?.('a[href^="#"]'); setTimeout(() => { byLink = false; }, 100); }, true);
+function arrived(hash) {
+  scrollTo(0, hash ? 0 : scrollPos.get(location.hash) || 0);
+  const h = $('h1', app);
+  if (!h) return;
+  document.title = `${(h.firstChild?.textContent || h.textContent).trim()} · Toma Finance`;
+  // Screen readers announce the new page; a page that focuses its own field keeps it.
+  if (!app.contains(document.activeElement)) { h.tabIndex = -1; h.focus({ preventScroll: true }); }
+}
+
+async function route(ev) {
+  const moved = ev?.type === 'hashchange', viaLink = byLink;
+  if (moved) scrollPos.set(new URL(ev.oldURL).hash, scrollY);
   clearInterval(route.poll);
   const seq = (route.seq = (route.seq || 0) + 1);
   const [name, arg, arg2] = location.hash.replace(/^#\/?/, '').split('?')[0].split('/');
@@ -115,7 +141,7 @@ async function route() {
   };
   const v = views[r];
   if (!v || (!isOA() && !['inbox', 'doc', 'more', 'help'].includes(r)) || (r === 'users' && S.me.role !== 'owner')) { location.hash = isOA() ? '#/' : '#/inbox'; return; }
-  try { await v(); } catch (e) { if (seq === route.seq) app.innerHTML = `<p class="err">${esc(e.message)}</p>`; }
+  try { await v(); if (moved && seq === route.seq) arrived(viaLink); } catch (e) { if (seq === route.seq) app.innerHTML = `<p class="err">${esc(e.message)}</p>`; }
 }
 window.addEventListener('hashchange', route);
 
@@ -216,7 +242,7 @@ async function viewInbox() {
     <div class="row" style="margin-top:8px"><label class="row small" style="margin:0"><input type="checkbox" id="noai"> AI-ს გარეშე (ხელით შევიყვან)</label></div>
     <div id="prog" class="prog"></div>
     <div class="row" style="justify-content:space-between;margin-top:20px"><h2 style="margin:0">დოკუმენტები</h2>
-      <select id="flt" style="width:auto"><option value="">ყველა</option>${Object.entries(STATUS).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></div>
+      <select id="flt" aria-label="სტატუსი" style="width:auto"><option value="">ყველა</option>${Object.entries(STATUS).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></div>
     <div class="card list" id="list" style="padding:0;margin-top:10px"></div>`;
   const drop = $('#drop'), file = $('#file');
   file.onchange = () => { uploadFiles([...file.files], $('#noai').checked); file.value = ''; };
@@ -364,7 +390,7 @@ async function viewDoc(id) {
 async function viewEntries() {
   const m = today().slice(0, 7);
   app.innerHTML = `<h1>ჩანაწერები</h1><form class="row" id="flt">
-    <input type="date" name="from" value="${m}-01" style="width:auto"><input type="date" name="to" value="${today()}" style="width:auto">
+    <input type="date" name="from" aria-label="დან" value="${m}-01" style="width:auto"><input type="date" name="to" aria-label="მდე" value="${today()}" style="width:auto">
     <button class="btn ghost">ჩვენება</button></form><div id="ents" class="card" style="margin-top:12px"></div>`;
   const live = liveCheck();
   const PAGE = 100;
@@ -435,7 +461,7 @@ async function viewHome() {
       <p class="small muted">თუ ბანკში ან სალაროში ფული უკვე გაქვთ, საწყისი ნაშთი ბუღალტერთან ერთად შეიტანეთ. შემოსავლად ნუ ჩაწერთ: მოგება გაიზრდება.</p></div>` : ''}
     <div class="tiles">
       <div class="card tile"><div class="small muted">ფული სულ</div><div class="big">${money(total)} ₾</div></div>
-      ${owed.length ? `<a class="card tile" href="#/sales" style="text-decoration:none"><div class="small muted">მოსაკრები კლიენტებისგან</div>${owed.map((x) => `<div class="big">${money(x.balance_minor)} ${x.currency === 'GEL' ? '₾' : esc(x.currency)}</div>`).join('')}<div class="small muted">${owedN} გაყიდვა</div></a>` : ''}
+      ${owed.length ? `<a class="card tile" href="#/sales?status=unpaid" style="text-decoration:none"><div class="small muted">მოსაკრები კლიენტებისგან</div>${owed.map((x) => `<div class="big">${money(x.balance_minor)} ${x.currency === 'GEL' ? '₾' : esc(x.currency)}</div>`).join('')}<div class="small muted">${owedN} გაყიდვა</div></a>` : ''}
       <div class="card tile"><div class="small muted">შემოსავალი · ${mLabel(cur.month)}</div><div class="big">${money(cur.income_gel)} ₾</div></div>
       <div class="card tile"><div class="small muted">ხარჯი · ${mLabel(cur.month)}</div><div class="big">${money(cur.expense_gel)} ₾</div></div>
       ${td.production && (td.production.open || td.production.unsold || td.production.stock_value_gel) ? `<a class="card tile" href="#/production" style="text-decoration:none"><div class="small muted">წარმოება · საწყობი</div><div class="big">${td.production.open} მიმდინარე</div><div class="small muted">${td.production.unsold ? td.production.unsold + ' მზა, გასაყიდი · ' : ''}მარაგი ${money(td.production.stock_value_gel)} ₾</div></a>` : ''}
@@ -488,7 +514,7 @@ function todoHtml(t) {
     ...t.payroll.map((r) => li('#/run/' + esc(r.id), `💼 ხელფასი ${esc(r.period)}: ${[!r.paid && 'გასაცემია', !r.taxes_paid && 'საშემოსავლო/საპენსიო გადასახდელია (15 რიცხვამდე)'].filter(Boolean).join(', ')}`)),
     ...t.owed.map((s) => li('#/sale/' + esc(s.id), `💰 ${esc(s.number)} ${esc(s.title)}: ${s.status === 'delivered' ? 'მიწოდებულია, ' : ''}დარჩა ${money(s.balance_minor)} ${esc(s.currency)}`)),
     ...(t.bank_new ? [li('#/bank', `🏦 საბანკო ამონაწერში დასამუშავებელია ${t.bank_new} სტრიქონი`)] : []),
-    ...(t.recurring || []).map((r) => li('#/recurring', `🧾 ყოველთვიური: ${esc(r.name)} · ${money(r.amount_minor)} ₾ (${r.day} რიცხვი)`)),
+    ...(t.recurring || []).map((r) => li('#/recurring', `🧾 ${r.late ? '<b class="neg">გამორჩენილი</b> ' : ''}ყოველთვიური: ${esc(r.name)} · ${money(r.amount_minor)} ₾ (${r.late ? mLabel(r.period) : r.day + ' რიცხვი'})`)),
     ...(t.low_stock || []).slice(0, 10).map((g) => li('#/stock', `📦 მთავრდება: ${esc(g.name)} · დარჩა ${g.left} (მინიმუმი ${g.min_qty})`)),
     ...t.transit.map((p) => li('#/purchase/' + esc(p.id), `🚢 შესყიდვა ${esc(p.number)} (${esc(p.date)}) ჯერ არ მიგიღიათ`)),
   ];
@@ -600,34 +626,67 @@ async function viewParties() {
 const PSTATUS = { draft: 'მონახაზი', ordered: 'შეკვეთილი', shipped: 'გზაშია', received: 'მიღებული', closed: 'დახურული' };
 const CKIND = { payment: 'გადახდა მომწოდებელს', freight: 'ტრანსპორტი / ფორვარდერი', customs: 'ბაჟი', vat: 'იმპორტის დღგ', other: 'სხვა ხარჯი' };
 
-async function viewPurchases() {
+// Long lists: text and status filter kept in the address, 50 rows at a time.
+async function filteredList({ page, path, key, statuses, hint, card, none }) {
+  const PAGE = 50, box = $('#lrows'), bar = $('#lbar');
+  const q0 = new URLSearchParams(location.hash.split('?')[1] || '');
+  bar.innerHTML = `<input type="search" id="lq" placeholder="${hint}" aria-label="ძიება სიაში" value="${esc(q0.get('q') || '')}">
+    <select id="ls" aria-label="სტატუსი"><option value="">ყველა</option>${Object.entries(statuses).map(([k, v]) => `<option value="${k}" ${k === q0.get('status') ? 'selected' : ''}>${v}</option>`).join('')}</select>`;
   const live = liveCheck();
-  const { purchases } = await api('/purchases');
-  if (!live()) return;
+  let n = 0, t;
+  const load = async (offset = 0) => {
+    const my = ++n, f = new URLSearchParams();
+    if ($('#lq').value.trim()) f.set('q', $('#lq').value.trim());
+    if ($('#ls').value) f.set('status', $('#ls').value);
+    const filtered = !!f.toString();
+    history.replaceState(null, '', `#/${page}${filtered ? '?' + f : ''}`);
+    f.set('limit', PAGE); f.set('offset', offset);
+    const d = await api(`${path}?${f}`);
+    if (!live() || my !== n) return d;
+    $('#lmore')?.remove();
+    const html = d[key].map(card).join('');
+    if (offset) box.insertAdjacentHTML('beforeend', html); else box.innerHTML = html || (filtered ? '<p class="muted">ამ ფილტრით ვერაფერი მოიძებნა.</p>' : none);
+    bar.style.display = !filtered && !offset && !d[key].length ? 'none' : '';
+    if (d.more) {
+      box.insertAdjacentHTML('beforeend', '<button class="btn ghost" id="lmore">მეტის ჩვენება</button>');
+      $('#lmore').onclick = (e) => { e.target.disabled = true; again(offset + PAGE); };
+    }
+    return d;
+  };
+  const again = (offset) => load(offset).catch((e) => { if (live()) { box.innerHTML = `<p class="err">${esc(e.message)}</p>`; } });
+  $('#lq').oninput = () => { clearTimeout(t); t = setTimeout(() => live() && again(0), 300); };
+  $('#ls').onchange = () => again(0);
+  return load();
+}
+
+async function viewPurchases() {
   app.innerHTML = `<div class="row" style="justify-content:space-between"><h1>შესყიდვები</h1><a class="btn acc" href="#/purchase/new">+ ახალი შესყიდვა</a></div>
     <p class="small muted">შეკვეთა მომწოდებელთან → გადახდები → ტრანსპორტი, ბაჟი, დღგ → ნაწილის საბოლოო თვითღირებულება.</p>
-    <div class="list">${purchases.map((p) => `<a class="card entry" href="#/purchase/${esc(p.id)}" style="display:block;text-decoration:none;margin-bottom:8px">
+    <div class="row lbar" id="lbar"></div><div class="list" id="lrows"><p class="muted">იტვირთება…</p></div>`;
+  await filteredList({ page: 'purchases', path: '/purchases', key: 'purchases', statuses: PSTATUS, hint: 'ნომერი, მომწოდებელი, ნაწილი…',
+    card: (p) => `<a class="card entry" href="#/purchase/${esc(p.id)}" style="display:block;text-decoration:none;margin-bottom:8px">
       <div class="row" style="justify-content:space-between"><b>${esc(p.number)}</b><span class="badge">${PSTATUS[p.status]}</span></div>
       <div class="small muted">${esc(p.date)} · ${esc(p.supplier_name || 'მომწოდებელი არ არის მითითებული')} · ${p.item_count} პოზიცია</div>
-      <div>${money(p.goods_minor)} ${esc(p.currency)}</div></a>`).join('') || empty('შესყიდვები ჯერ არ არის', 'დაამატეთ შეკვეთა მომწოდებელთან. მერე მიუწერეთ ტრანსპორტი და ბაჟი, და აპი გამოთვლის, რეალურად რა დაგიჯდათ თითო ნაწილი.', '#/purchase/new', '+ პირველი შესყიდვა')}</div>`;
+      <div>${money(p.goods_minor)} ${esc(p.currency)}</div></a>`,
+    none: empty('შესყიდვები ჯერ არ არის', 'დაამატეთ შეკვეთა მომწოდებელთან. მერე მიუწერეთ ტრანსპორტი და ბაჟი, და აპი გამოთვლის, რეალურად რა დაგიჯდათ თითო ნაწილი.', '#/purchase/new', '+ პირველი შესყიდვა') });
 }
 
 const itemRow = (it = {}) => `<tr>
-  <td><input name="name" value="${esc(it.name || '')}" placeholder="მაგ. ღერძი 750 კგ"></td>
-  <td data-l="კოდი"><input name="sku" value="${esc(it.sku || '')}" placeholder="კოდი"></td>
-  <td data-l="რაოდენობა"><input name="qty" inputmode="decimal" value="${it.qty ?? ''}" placeholder="რაოდ."></td>
-  <td data-l="ერთ. ფასი"><input name="unit_price" inputmode="decimal" value="${it.unit_price_minor != null ? dec(it.unit_price_minor) : ''}" placeholder="ერთ. ფასი"></td>
-  <td data-l="ერთ. წონა, კგ"><input name="unit_weight_kg" inputmode="decimal" value="${it.unit_weight_g ? it.unit_weight_g / 1000 : ''}" placeholder="წონა, კგ"></td>
-  <td><button type="button" class="btn danger small" data-del>✕</button></td></tr>`;
+  <td><input name="name" aria-label="დასახელება" value="${esc(it.name || '')}" placeholder="მაგ. ღერძი 750 კგ"></td>
+  <td data-l="კოდი"><input name="sku" aria-label="კოდი" value="${esc(it.sku || '')}" placeholder="კოდი"></td>
+  <td data-l="რაოდენობა"><input name="qty" aria-label="რაოდენობა" inputmode="decimal" value="${it.qty ?? ''}" placeholder="რაოდ."></td>
+  <td data-l="ერთ. ფასი"><input name="unit_price" aria-label="ერთეულის ფასი" inputmode="decimal" value="${it.unit_price_minor != null ? dec(it.unit_price_minor) : ''}" placeholder="ერთ. ფასი"></td>
+  <td data-l="ერთ. წონა, კგ"><input name="unit_weight_kg" aria-label="ერთეულის წონა, კგ" inputmode="decimal" value="${it.unit_weight_g ? it.unit_weight_g / 1000 : ''}" placeholder="წონა, კგ"></td>
+  <td><button type="button" class="btn danger small" data-del aria-label="სტრიქონის წაშლა">✕</button></td></tr>`;
 
 async function viewPurchase(id) {
   const live = liveCheck();
   const isNew = id === 'new';
-  const [{ parties }, d, srcOpts] = await Promise.all([
-    api('/parties?kind=supplier'), isNew ? null : api('/purchases/' + encodeURIComponent(id)), moneyAccountsOpts(['acc-3110']),
+  const [{ parties }, d, srcOpts, next] = await Promise.all([
+    api('/parties?kind=supplier'), isNew ? null : api('/purchases/' + encodeURIComponent(id)), moneyAccountsOpts(['acc-3110']), isNew ? api('/next-number?kind=purchase') : null,
   ]);
   if (!live()) return;
-  const p = d ? d.purchase : { number: '', date: today(), currency: 'USD', status: 'ordered', alloc: 'value', note: '' };
+  const p = d ? d.purchase : { number: next.number, date: today(), currency: 'USD', status: 'ordered', alloc: 'value', note: '' };
   const calc = d && d.calc;
   app.innerHTML = `<p><a href="#/purchases">← შესყიდვები</a></p><h1>${isNew ? 'ახალი შესყიდვა' : 'შესყიდვა ' + esc(p.number)}</h1>
     <form class="card" id="hf">
@@ -744,27 +803,27 @@ async function viewProducts() {
 const SSTATUS = { quote: 'შეთავაზება', reserved: 'დაჯავშნილი', delivered: 'მიწოდებული', cancelled: 'გაუქმებული' };
 async function viewSales() {
   const live = liveCheck();
-  const { sales } = await api('/sales');
-  if (!live()) return;
-  const open = sales.filter((s) => s.status === 'reserved' || s.status === 'delivered').filter((s) => s.price_minor - s.paid_minor > 0);
   app.innerHTML = `<div class="row" style="justify-content:space-between"><h1>გაყიდვები</h1><a class="btn acc" href="#/sale/new">+ ახალი გაყიდვა</a></div>
-    ${open.length ? `<div class="card notice">გადაუხდელი ნაშთი ${open.length} გაყიდვაზე</div>` : ''}
-    <div class="list">${sales.map((s) => `<a class="card entry ${s.status === 'cancelled' ? 'rev' : ''}" href="#/sale/${esc(s.id)}" style="display:block;text-decoration:none;margin-bottom:8px">
+    <div id="unpaid"></div><div class="row lbar" id="lbar"></div><div class="list" id="lrows"><p class="muted">იტვირთება…</p></div>`;
+  const d = await filteredList({ page: 'sales', path: '/sales', key: 'sales', statuses: { unpaid: 'გადაუხდელი', ...SSTATUS }, hint: 'ნომერი, კლიენტი, VIN…',
+    card: (s) => `<a class="card entry ${s.status === 'cancelled' ? 'rev' : ''}" href="#/sale/${esc(s.id)}" style="display:block;text-decoration:none;margin-bottom:8px">
       <div class="row" style="justify-content:space-between"><b>${esc(s.number)} · ${esc(s.title)}</b><span class="badge">${SSTATUS[s.status]}</span></div>
       <div class="small muted">${esc(s.date)} · ${esc(s.customer_name || 'კლიენტი არ არის მითითებული')}</div>
-      <div>${money(s.price_minor)} ${esc(s.currency)}${s.status !== 'cancelled' && s.price_minor - s.paid_minor > 0 ? ` · <span class="neg">დარჩა ${money(s.price_minor - s.paid_minor)}</span>` : s.status !== 'cancelled' ? ' · <span class="pos">გადახდილია</span>' : ''}</div></a>`).join('') || empty('გაყიდვები ჯერ არ არის', 'ჩაწერეთ კლიენტი, ფასი და ავანსი. აპი გაჩვენებთ, რამდენი დარჩა გადასახდელი და რა მოგება გაქვთ.', '#/sale/new', '+ პირველი გაყიდვა')}</div>`;
+      <div>${money(s.price_minor)} ${esc(s.currency)}${s.status !== 'cancelled' && s.price_minor - s.paid_minor > 0 ? ` · <span class="neg">დარჩა ${money(s.price_minor - s.paid_minor)}</span>` : s.status !== 'cancelled' ? ' · <span class="pos">გადახდილია</span>' : ''}</div></a>`,
+    none: empty('გაყიდვები ჯერ არ არის', 'ჩაწერეთ კლიენტი, ფასი და ავანსი. აპი გაჩვენებთ, რამდენი დარჩა გადასახდელი და რა მოგება გაქვთ.', '#/sale/new', '+ პირველი გაყიდვა') });
+  if (live() && d.unpaid && $('#ls').value !== 'unpaid') $('#unpaid').innerHTML = `<a class="card notice" href="#/sales?status=unpaid">გადაუხდელი ნაშთი ${d.unpaid} გაყიდვაზე →</a>`;
 }
 
 async function viewSale(id) {
   const live = liveCheck();
   const isNew = id === 'new';
-  const [{ parties }, { products }, d, srcOpts] = await Promise.all([
-    api('/parties?kind=customer'), api('/products'), isNew ? null : api('/sales/' + encodeURIComponent(id)), moneyAccountsOpts(),
+  const [{ parties }, { products }, d, srcOpts, next] = await Promise.all([
+    api('/parties?kind=customer'), api('/products'), isNew ? null : api('/sales/' + encodeURIComponent(id)), moneyAccountsOpts(), isNew ? api('/next-number?kind=sale') : null,
   ]);
   const woId = isNew ? new URLSearchParams(location.hash.split('?')[1] || '').get('wo') : null;
   const wo = woId ? await api('/work-orders/' + encodeURIComponent(woId)) : null;
   if (!live()) return;
-  const s = d ? d.sale : { number: '', date: today(), currency: 'GEL', status: 'reserved', title: wo ? wo.work_order.title : '', serial: wo?.work_order.serial || '', note: '', price_minor: 0, cost_gel: wo ? wo.material_gel : 0, product_id: wo?.work_order.product_id || null };
+  const s = d ? d.sale : { number: next.number, date: today(), currency: 'GEL', status: 'reserved', title: wo ? wo.work_order.title : '', serial: wo?.work_order.serial || '', note: '', price_minor: 0, cost_gel: wo ? wo.material_gel : 0, product_id: wo?.work_order.product_id || null };
   const locked = !!s.revenue_entry_id, closed = s.status === 'cancelled';
   const c = d && d.calc;
   app.innerHTML = `<p><a href="#/sales">← გაყიდვები</a>${d && !closed ? ` · <a href="#/print/sale/${esc(s.id)}">🖨 ინვოისი</a>` : ''}</p>${wo ? `<div class="card notice">წარმოების შეკვეთა ${esc(wo.work_order.number)}: თვითღირებულება = მასალა ${money(wo.material_gel)} ₾</div>` : ''}<h1>${isNew ? 'ახალი გაყიდვა' : esc(s.number) + ' · ' + esc(s.title)} ${d ? `<span class="badge">${SSTATUS[s.status]}</span>` : ''}</h1>
@@ -1035,7 +1094,15 @@ async function viewReports() {
   if (!live()) return;
   const rows = (list) => list.map((x) => `<tr><td>${esc(x.code)} ${esc(x.name)}</td><td class="num">${money(x.amount)}</td></tr>`).join('') || '<tr><td class="muted" colspan="2">—</td></tr>';
   const tot = (label, v, cls = '') => `<tr><th>${label}</th><th class="num ${cls}">${money(v)}</th></tr>`;
-  const { pl, bs } = d;
+  const { pl, bs, prev } = d;
+  // Both periods side by side: an account used in only one of them still gets its row.
+  const both = (a, b) => {
+    const m = new Map([...a.map((x) => [x.code, { ...x, was: 0 }])]);
+    b.forEach((x) => m.set(x.code, { amount: 0, ...m.get(x.code), code: x.code, name: x.name, was: x.amount }));
+    return [...m.values()].sort((x, y) => x.code.localeCompare(y.code)).map((x) => `<tr><td>${esc(x.code)} ${esc(x.name)}</td><td class="num">${money(x.amount)}</td><td class="num muted">${money(x.was)}</td></tr>`).join('') || '<tr><td class="muted" colspan="3">—</td></tr>';
+  };
+  const tot2 = (label, v, was, cls = '') => `<tr><th>${label}</th><th class="num ${cls}">${money(v)}</th><th class="num">${money(was)}</th></tr>`;
+  const delta = pl.profit - prev.profit;
   const diff = bs.assets_total - bs.liabilities_total - bs.equity_total;
   const m = t.slice(0, 7), y = t.slice(0, 4);
   const presets = [['ეს თვე', m + '-01', t], ['წინა თვე', shiftMonth(m, -1) + '-01', new Date(Date.parse(m + '-01') - 864e5).toISOString().slice(0, 10)], ['ეს წელი', y + '-01-01', t], ['წინა წელი', (y - 1) + '-01-01', (y - 1) + '-12-31']];
@@ -1046,9 +1113,10 @@ async function viewReports() {
     <p class="small muted">Toma Trailers LLC · ${esc(from)} — ${esc(to)} · ლარში. ანგარიშგება აგებულია აპის ჩანაწერებზე და ოფიციალურ ანგარიშგებას არ ცვლის. ბუღალტერთან გადაამოწმეთ.</p>
     <div class="grid2">
       <div class="card"><h2 style="margin-top:0">მოგება-ზარალი</h2><table>
-        <tr><th colspan="2">შემოსავალი</th></tr>${rows(pl.income)}${tot('შემოსავალი სულ', pl.income_total)}
-        <tr><th colspan="2">ხარჯი</th></tr>${rows(pl.expense)}${tot('ხარჯი სულ', pl.expense_total)}
-        ${tot('წმინდა მოგება (ზარალი)', pl.profit, pl.profit < 0 ? 'neg' : 'pos')}</table>
+        <tr><th>შემოსავალი</th><th class="num">ეს პერიოდი</th><th class="num">წინა</th></tr>${both(pl.income, prev.income)}${tot2('შემოსავალი სულ', pl.income_total, prev.income_total)}
+        <tr><th colspan="3">ხარჯი</th></tr>${both(pl.expense, prev.expense)}${tot2('ხარჯი სულ', pl.expense_total, prev.expense_total)}
+        ${tot2('წმინდა მოგება (ზარალი)', pl.profit, prev.profit, pl.profit < 0 ? 'neg' : 'pos')}</table>
+        <p class="small muted">წინა პერიოდი: ${esc(prev.from)} — ${esc(prev.to)}. ${delta ? `შედეგი ${money(Math.abs(delta))} ₾-ით ${delta > 0 ? 'უკეთესია' : 'უარესია'}.` : 'შედეგი იგივეა.'}</p>
         ${pl.income_total ? `<p class="small muted">მოგების მარჟა: ${Math.round((pl.profit / pl.income_total) * 100)}%</p>` : ''}</div>
       <div class="card"><h2 style="margin-top:0">ბალანსი · ${esc(to)}</h2><table>
         <tr><th colspan="2">აქტივები</th></tr>${rows(bs.assets)}${tot('აქტივები სულ', bs.assets_total)}
@@ -1114,7 +1182,8 @@ async function viewRecurring() {
     <div class="list">${items.map((r) => `<div class="card entry ${r.active ? '' : 'rev'}" style="margin-bottom:8px">
       <div class="row" style="justify-content:space-between"><b>${esc(r.name)}</b><span>${money(r.amount_minor)} ₾</span></div>
       <div class="small muted">ყოველი თვის ${r.day} · ${esc(r.exp_code)} ${esc(r.exp_name)} ← ${esc(r.pay_code)} ${esc(r.pay_name)} · ბოლოს: ${esc(r.last_period || '—')}</div>
-      <div class="row" style="margin-top:6px">${r.due ? `<button class="btn acc small" data-post="${esc(r.id)}" data-amt="${dec(r.amount_minor)}">გატარება (${esc(period)})</button>` : r.active ? '<span class="pos small">✓ ამ თვეს გატარებულია</span>' : ''}
+      <div class="row" style="margin-top:6px">${r.open.map((p) => `<span class="nw"><button class="btn ${p === period ? 'acc' : ''} small" data-post="${esc(r.id)}" data-period="${esc(p)}" data-amt="${dec(r.amount_minor)}">გატარება (${mLabel(p)})</button> <button class="btn ghost small" data-skip="${esc(r.id)}" data-period="${esc(p)}" aria-label="გამოტოვება: ${mLabel(p)}">გამოტოვება</button></span>`).join('')}${r.active && !r.due ? `<span class="pos small">✓ ${r.skipped.includes(period) ? 'ამ თვეს გამოტოვებულია' : 'ამ თვეს გატარებულია'}</span>` : ''}
+        ${r.skipped.map((p) => `<button class="btn ghost small" data-unskip="${esc(r.id)}" data-period="${esc(p)}">↩ ${mLabel(p)}: გამოტოვების გაუქმება</button>`).join('')}
         <button class="btn ghost small" data-edit="${esc(r.id)}">შეცვლა</button></div></div>`).join('') || empty('ყოველთვიური ხარჯი ჯერ არ არის', 'დაამატეთ ქვემოთ, მაგალითად ქირა ან ინტერნეტი. ვადის მოახლოებისას „მთავარზე“ შეგახსენებთ.')}</div>
     <h2>დამატება / შეცვლა</h2><form class="card" id="rf"><input type="hidden" name="id">
       <div class="row"><div style="flex:2"><label>დასახელება</label><input name="name" required maxlength="120" placeholder="მაგ. სახელოსნოს ქირა"></div><div><label>თანხა ₾</label><input name="amount" inputmode="decimal" required></div><div><label>რიცხვი (1–28)</label><input name="day" type="number" min="1" max="28" value="1" required></div></div>
@@ -1125,10 +1194,13 @@ async function viewRecurring() {
   app.onclick = async (e) => {
     const t = e.target;
     if (t.dataset.post) {
-      const amt = await ask('თანხა ამ თვისთვის ₾', { input: { value: t.dataset.amt, mode: 'decimal', required: true }, ok: 'გატარება' });
+      const amt = await ask(`თანხა ₾ · ${mLabel(t.dataset.period)}`, { input: { value: t.dataset.amt, mode: 'decimal', required: true }, ok: 'გატარება' });
       if (amt === null) return;
       t.disabled = true;
-      try { await api(`/recurring/${encodeURIComponent(t.dataset.post)}/post`, { method: 'POST', body: { amount: amt } }); toast('გატარებულია'); viewRecurring(); } catch (er) { say(er.message); t.disabled = false; }
+      try { await api(`/recurring/${encodeURIComponent(t.dataset.post)}/post`, { method: 'POST', body: { amount: amt, period: t.dataset.period } }); toast('გატარებულია'); viewRecurring(); } catch (er) { say(er.message); t.disabled = false; }
+    } else if (t.dataset.skip || t.dataset.unskip) {
+      if (t.dataset.skip && !(await ask(`${mLabel(t.dataset.period)}: ხარჯი არ ყოფილა? ეს თვე აღარ შეგახსენებთ და ბუღალტერიაში არაფერი ჩაიწერება.`, { ok: 'გამოტოვება' }))) return;
+      try { await api(`/recurring/${encodeURIComponent(t.dataset.skip || t.dataset.unskip)}/skip`, { method: 'POST', body: { period: t.dataset.period, undo: !!t.dataset.unskip } }); viewRecurring(); } catch (er) { say(er.message); }
     } else if (t.dataset.edit) {
       const r = items.find((x) => x.id === t.dataset.edit);
       f.id.value = r.id; f.name.value = r.name; f.amount.value = dec(r.amount_minor); f.day.value = r.day;
@@ -1292,7 +1364,7 @@ async function viewBank(tab) {
     <div class="list">${lines.map((l) => `<div class="card entry" style="margin-bottom:8px" data-id="${esc(l.id)}">
       <div class="row" style="justify-content:space-between"><b>${esc(l.date)}</b><b class="${l.amount_minor < 0 ? 'neg' : 'pos'}">${l.amount_minor < 0 ? '−' : '+'}${money(Math.abs(l.amount_minor))} ${esc(l.currency)}</b></div>
       <div class="small">${esc(l.description) || '<span class="muted">აღწერის გარეშე</span>'}</div><div class="small muted">${esc(l.acc_code)} ${esc(l.acc_name)}</div>
-      ${tab === 'new' ? `<div class="row" style="margin-top:8px"><select data-cat style="flex:1;min-width:200px">${catOpts(l)}</select><button class="btn acc small" data-post>ჩაწერა</button><button class="btn ghost small" data-ign>გამოტოვება</button></div>`
+      ${tab === 'new' ? `<div class="row" style="margin-top:8px"><select data-cat aria-label="კატეგორია" style="flex:1;min-width:200px">${catOpts(l)}</select><button class="btn acc small" data-post>ჩაწერა</button><button class="btn ghost small" data-ign>გამოტოვება</button></div>`
         : tab === 'ignored' ? '<button class="btn ghost small" data-back>დაბრუნება</button>' : ''}</div>`).join('') || `<p class="muted">${tab === 'new' ? 'დასამუშავებელი არაფერია. ახალი ამონაწერი ზემოთ ატვირთეთ.' : 'აქ ჯერ არაფერია.'}</p>`}</div>
     ${tab === 'new' && lines.length ? '<p class="small muted">კატეგორია: ხარჯისთვის ხარჯის ანგარიში (მაგ. 7510 მარკეტინგი), შემოსავლისთვის 6110/6120, კლიენტის გადახდისთვის 1410, მომწოდებლისთვის 3110, საკუთარ ანგარიშებს შორის გადარიცხვისთვის მეორე საბანკო ანგარიში. გაყიდვის ან ქირის გადახდა სჯობს თავად გაყიდვის/ჯავშნის გვერდზე ჩაწეროთ და აქ „გამოტოვება“ დააჭიროთ, რომ ორჯერ არ ჩაიწეროს.</p>' : ''}`;
   const syncCur = () => { const a = accs.find((x) => x.id === $('#bacc').value); if (a?.currency) $('#bcur').value = a.currency; };
@@ -1363,24 +1435,26 @@ async function viewBank(tab) {
 const WSTATUS = { open: 'მიმდინარე', done: 'დასრულებული', cancelled: 'გაუქმებული' };
 async function viewProduction() {
   const live = liveCheck();
-  const [{ work_orders: list }, { products }] = await Promise.all([api('/work-orders'), api('/products')]);
+  const [{ number: next }, { products }] = await Promise.all([api('/next-number?kind=wo'), api('/products')]);
   if (!live()) return;
-  const next = 'WO-' + String(list.length + 1).padStart(3, '0');
   app.innerHTML = `<div class="row" style="justify-content:space-between"><h1>წარმოება</h1><a class="btn ghost" href="#/stock">📦 საწყობი</a></div>
     <p class="small muted">თითო კემპერზე/მისაბმელზე ერთი შეკვეთა. მასალა აიღეთ მიღებული შესყიდვებიდან: ფასი ავტომატურად ითვლება ტრანსპორტისა და ბაჟის ჩათვლით. დასრულების შემდეგ „გაყიდვა“: თვითღირებულება თავად ჩაჯდება.</p>
-    <div class="list">${list.map((w) => `<a class="card entry ${w.status === 'cancelled' ? 'rev' : ''}" href="#/wo/${esc(w.id)}" style="display:block;text-decoration:none;margin-bottom:8px">
-      <div class="row" style="justify-content:space-between"><b>${esc(w.number)} · ${esc(w.title)}</b><span class="badge">${WSTATUS[w.status]}</span></div>
-      <div class="small muted">${esc(w.start_date)}${w.serial ? ' · ' + esc(w.serial) : ''} · მასალა ${money(w.material_gel)} ₾${w.sale_number ? ' · გაყიდვა ' + esc(w.sale_number) : ''}</div></a>`).join('') || empty('წარმოებაში ჯერ არაფერია', 'შეავსეთ ფორმა ქვემოთ: ერთი შეკვეთა ერთ კემპერზე ან მისაბმელზე.')}</div>
+    <div class="row lbar" id="lbar"></div><div class="list" id="lrows"><p class="muted">იტვირთება…</p></div>
     <h2>ახალი შეკვეთა</h2><form class="card" id="wf">
-      <div class="row"><div><label>ნომერი</label><input name="number" required value="${next}"></div><div style="flex:2"><label>დასახელება</label><input name="title" required placeholder="მაგ. Teardrop 750 #014"></div></div>
+      <div class="row"><div><label>ნომერი</label><input name="number" required value="${esc(next)}"></div><div style="flex:2"><label>დასახელება</label><input name="title" required placeholder="მაგ. Teardrop 750 #014"></div></div>
       <div class="row"><div><label>მოდელი</label><select name="product_id"><option value="">—</option>${optList(products.filter((p) => p.active))}</select></div><div><label>სერიული / VIN</label><input name="serial"></div><div><label>დაწყება</label><input type="date" name="start_date" value="${today()}" required></div></div>
       <p class="err" id="wfe"></p><button class="btn acc">შექმნა</button></form>`;
+  const card = (w) => `<a class="card entry ${w.status === 'cancelled' ? 'rev' : ''}" href="#/wo/${esc(w.id)}" style="display:block;text-decoration:none;margin-bottom:8px">
+      <div class="row" style="justify-content:space-between"><b>${esc(w.number)} · ${esc(w.title)}</b><span class="badge">${WSTATUS[w.status]}</span></div>
+      <div class="small muted">${esc(w.start_date)}${w.serial ? ' · ' + esc(w.serial) : ''} · მასალა ${money(w.material_gel)} ₾${w.sale_number ? ' · გაყიდვა ' + esc(w.sale_number) : ''}</div></a>`;
   const f = $('#wf');
   f.product_id.onchange = () => { const p = products.find((x) => x.id === f.product_id.value); if (p && !f.title.value) f.title.value = p.name; };
   f.onsubmit = async (e) => {
     e.preventDefault();
     try { const r = await api('/work-orders', { method: 'POST', body: Object.fromEntries(new FormData(f)) }); location.hash = '#/wo/' + r.work_order.id; } catch (er) { $('#wfe').textContent = er.message; }
   };
+  await filteredList({ page: 'production', path: '/work-orders', key: 'work_orders', statuses: { unsold: 'მზა, გასაყიდი', ...WSTATUS }, hint: 'ნომერი, დასახელება, VIN…', card,
+    none: empty('წარმოებაში ჯერ არაფერია', 'შეავსეთ ფორმა ქვემოთ: ერთი შეკვეთა ერთ კემპერზე ან მისაბმელზე.') });
 }
 
 async function viewWorkOrder(id) {
