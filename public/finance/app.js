@@ -22,7 +22,13 @@ async function api(path, { method = 'GET', body, raw, headers = {} } = {}) {
   const opt = { method, headers: { ...headers }, credentials: 'same-origin' };
   if (raw !== undefined) opt.body = raw;
   else if (body !== undefined) { opt.body = JSON.stringify(body); opt.headers['content-type'] = 'application/json'; }
-  const r = await fetch('/api/fin' + path, opt);
+  opt.redirect = 'manual'; // Cloudflare Access redirects to its login page when its session expires
+  let r;
+  try { r = await fetch('/api/fin' + path, opt); }
+  catch { const e = new Error('საიტს ვერ ვუკავშირდები. შეამოწმე ინტერნეტი, ან განაახლე გვერდი.'); e.status = 0; throw e; }
+  if (r.type === 'opaqueredirect' || r.status === 0) {
+    const e = new Error('შესვლის ვადა გავიდა. განაახლე გვერდი და ელფოსტის კოდით თავიდან შედი.'); e.status = 0; throw e;
+  }
   const data = (r.headers.get('content-type') || '').includes('json') ? await r.json() : null;
   if (!r.ok) { const e = new Error((data && data.error) || 'შეცდომა ' + r.status); e.status = r.status; e.data = data; throw e; }
   return data;
