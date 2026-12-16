@@ -333,7 +333,7 @@ const isMoney = (a) => a.type === 'asset' && a.code >= '1100' && a.code < '1300'
 
 async function viewHome() {
   const live = liveCheck();
-  const d = await api('/reports/summary?months=6');
+  const [d, td] = await Promise.all([api('/reports/summary?months=6'), api('/reports/todo')]);
   if (!live()) return;
   const cur = d.months[d.months.length - 1];
   const res = cur.income_gel - cur.expense_gel;
@@ -351,6 +351,7 @@ async function viewHome() {
     </div>
     ${pending ? `<a class="card notice" href="#/inbox">შემოსულებში დასამუშავებელია: <b>${pending}</b>
       ${d.inbox.extracted ? ` · ამოკითხული, დასადასტურებელი ${d.inbox.extracted}` : ''}${d.inbox.failed ? ` · შეცდომით ${d.inbox.failed}` : ''} →</a>` : ''}
+    ${todoHtml(td)}
     <div class="tiles">
       <div class="card tile"><div class="small muted">ფული სულ</div><div class="big">${money(total)} ₾</div></div>
       <div class="card tile"><div class="small muted">შემოსავალი · ${mLabel(cur.month)}</div><div class="big">${money(cur.income_gel)} ₾</div></div>
@@ -393,6 +394,18 @@ async function viewHome() {
     if (f.from.value > f.to.value) return alert('„დან“ თარიღი „მდე“-ზე გვიან არის.');
     location.href = `/api/fin/export/${b.dataset.x}.csv?` + new URLSearchParams({ from: f.from.value, to: f.to.value });
   }));
+}
+
+function todoHtml(t) {
+  const li = (href, text, cls = '') => `<li><a href="${href}" class="${cls}">${text}</a></li>`;
+  const items = [
+    ...t.returns.map((b) => li('#/booking/' + esc(b.id), `🔁 ${b.end_date < t.today ? '<b class="neg">დაგვიანებული</b> ' : ''}დასაბრუნებელია ${esc(b.end_date)}: ${esc(b.unit)} — ${esc(b.customer_name)}`)),
+    ...t.pickups.map((b) => li('#/booking/' + esc(b.id), `🚐 გასატანია ${esc(b.start_date)}: ${esc(b.unit)} — ${esc(b.customer_name)}`)),
+    ...t.payroll.map((r) => li('#/run/' + esc(r.id), `💼 ხელფასი ${esc(r.period)}: ${[!r.paid && 'გასაცემია', !r.taxes_paid && 'საშემოსავლო/საპენსიო გადასახდელია (15 რიცხვამდე)'].filter(Boolean).join(', ')}`)),
+    ...t.owed.map((s) => li('#/sale/' + esc(s.id), `💰 ${esc(s.number)} ${esc(s.title)}: ${s.status === 'delivered' ? 'მიწოდებულია, ' : ''}დარჩა ${money(s.balance_minor)} ${esc(s.currency)}`)),
+    ...t.transit.map((p) => li('#/purchase/' + esc(p.id), `🚢 შესყიდვა ${esc(p.number)} (${esc(p.date)}) ჯერ არ მიგიღიათ`)),
+  ];
+  return items.length ? `<div class="card todo"><h2 style="margin-top:0">მისახედი</h2><ul>${items.join('')}</ul></div>` : '';
 }
 
 /* ---------- quick entry: expense / income / transfer ---------- */

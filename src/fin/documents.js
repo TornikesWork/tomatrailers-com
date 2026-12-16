@@ -20,6 +20,9 @@ export async function loadDocument(db, user, id) {
   return d;
 }
 
+// Staff only see their own documents, so the existing id is shared only with someone who can open it.
+const dupError = (user, d) => bad('ეს დოკუმენტი უკვე ატვირთულია', 409, user.role !== 'staff' || d.uploaded_by === user.id ? { id: d.id } : {});
+
 // Stores bytes and creates the document row. Used by upload route (and later by email/Telegram intake).
 export async function storeDocument(env, ctx, user, { bytes, mime, filename, source = 'upload', noAi = false }) {
   const db = env.DB;
@@ -27,8 +30,8 @@ export async function storeDocument(env, ctx, user, { bytes, mime, filename, sou
   if (!bytes.byteLength) return { error: bad('ცარიელი ფაილი') };
   if (bytes.byteLength > MAX_BYTES) return { error: bad('ფაილი ძალიან დიდია (მაქს. 20 MB)', 413) };
   const hash = await sha256(bytes);
-  const dup = await db.prepare('SELECT id FROM fin_documents WHERE sha256 = ?').bind(hash).first();
-  if (dup) return { error: bad('ეს დოკუმენტი უკვე ატვირთულია', 409, { id: dup.id }) };
+  const dup = await db.prepare('SELECT id, uploaded_by FROM fin_documents WHERE sha256 = ?').bind(hash).first();
+  if (dup) return { error: dupError(user, dup) };
   const id = crypto.randomUUID(), now = new Date();
   const key = `docs/${now.getUTCFullYear()}/${String(now.getUTCMonth() + 1).padStart(2, '0')}/${id}`;
   const status = noAi || !user.ai_consent_at ? 'skipped' : 'new';
@@ -41,8 +44,8 @@ export async function storeDocument(env, ctx, user, { bytes, mime, filename, sou
     ]);
   } catch (e) {
     await env.DOCS.delete(key);
-    const again = await db.prepare('SELECT id FROM fin_documents WHERE sha256 = ?').bind(hash).first();
-    if (again) return { error: bad('ეს დოკუმენტი უკვე ატვირთულია', 409, { id: again.id }) };
+    const again = await db.prepare('SELECT id, uploaded_by FROM fin_documents WHERE sha256 = ?').bind(hash).first();
+    if (again) return { error: dupError(user, again) };
     throw e;
   }
   if (status === 'new' && ctx?.waitUntil) ctx.waitUntil(extractDocument(env, id).catch((e) => console.error('extract failed', e)));

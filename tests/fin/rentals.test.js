@@ -44,7 +44,10 @@ describe('rentals', () => {
     expect((await pay('rent', '450')).status).toBe(200);
     expect((await pay('deposit', '500')).status).toBe(200);
     expect((await pay('deposit_return', '600')).status).toBe(400);
-    const r = await pay('deposit_return', '500');
+    // two returns of the full deposit at once: only one goes through, nothing half-posted
+    const [r1, r2] = await Promise.all([pay('deposit_return', '500'), pay('deposit_return', '500')]);
+    expect([r1.status, r2.status].filter((x) => x === 200)).toHaveLength(1);
+    const r = (r1.status === 200 ? r1 : r2);
     expect(r.data.calc).toMatchObject({ rent_paid: 45000, rent_due: 0, deposit_held: 0 });
     expect(await bal('acc-6120')).toBe(-45000);
     expect(await bal('acc-3320')).toBe(0);

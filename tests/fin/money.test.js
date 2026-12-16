@@ -31,3 +31,11 @@ it('formatMinor and CURRENCIES', () => {
   expect(formatMinor(5)).toBe('0.05');
   expect(CURRENCIES).toEqual(['GEL', 'USD', 'EUR', 'CNY']);
 });
+
+describe('parseAmount cap', () => {
+  it('rejects absurd amounts', () => {
+    expect(parseAmount('10000000000')).toBe(1e12);
+    expect(parseAmount('10000000001')).toBeNull();
+    expect(parseAmount(1e15)).toBeNull();
+  });
+});

@@ -56,6 +56,36 @@ async function summary({ req, env }) {
   });
 }
 
+
+// What needs attention today: money owed by customers, rentals going out or due back, payroll and goods on the way.
+const todayTbs = () => new Date(Date.now() + 4 * 3600e3).toISOString().slice(0, 10);
+async function todo({ env }) {
+  const db = env.DB;
+  const day = todayTbs();
+  const soon = new Date(Date.parse(day) + 3 * 864e5).toISOString().slice(0, 10);
+  const [owed, pickups, returns, payroll, transit] = await db.batch([
+    db.prepare(
+      `SELECT s.id, s.number, s.title, s.currency, s.status, s.price_minor - COALESCE(SUM(CASE WHEN p.currency = s.currency THEN p.amount_minor END), 0) AS balance_minor
+       FROM fin_sales s LEFT JOIN fin_sale_payments p ON p.sale_id = s.id
+       WHERE s.status IN ('reserved','delivered') GROUP BY s.id HAVING balance_minor > 0 ORDER BY s.status DESC, s.date LIMIT 20`
+    ),
+    db.prepare(
+      `SELECT b.id, b.start_date, b.customer_name, u.name AS unit FROM fin_bookings b JOIN fin_rental_units u ON u.id = b.unit_id
+       WHERE b.status = 'booked' AND b.start_date <= ? ORDER BY b.start_date LIMIT 20`
+    ).bind(soon),
+    db.prepare(
+      `SELECT b.id, b.end_date, b.customer_name, u.name AS unit FROM fin_bookings b JOIN fin_rental_units u ON u.id = b.unit_id
+       WHERE b.status = 'active' AND b.end_date <= ? ORDER BY b.end_date LIMIT 20`
+    ).bind(soon),
+    db.prepare(
+      `SELECT r.id, r.period, r.paid_entry_id IS NOT NULL AS paid, r.tax_entry_id IS NOT NULL AS taxes_paid
+       FROM fin_payroll_runs r WHERE r.status = 'posted' AND (r.paid_entry_id IS NULL OR r.tax_entry_id IS NULL) ORDER BY r.period`
+    ),
+    db.prepare("SELECT id, number, date FROM fin_purchases WHERE status IN ('ordered','shipped') ORDER BY date LIMIT 20"),
+  ]);
+  return json({ today: day, owed: owed.results, pickups: pickups.results, returns: returns.results, payroll: payroll.results, transit: transit.results });
+}
+
 /* ---------- CSV ---------- */
 function cell(v) {
   let s = v == null ? '' : String(v);
@@ -113,6 +143,7 @@ async function trialBalance({ req, env }) {
 const OA = ['owner', 'accountant'];
 export const routes = [
   { method: 'GET', path: '/reports/summary', roles: OA, handler: summary },
+  { method: 'GET', path: '/reports/todo', roles: OA, handler: todo },
   { method: 'GET', path: '/export/journal.csv', roles: OA, handler: journal },
   { method: 'GET', path: '/export/trial-balance.csv', roles: OA, handler: trialBalance },
 ];

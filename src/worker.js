@@ -160,7 +160,9 @@ export default {
     if (!p.startsWith('/api/')) return env.ASSETS.fetch(req);
     if (method !== 'GET' && method !== 'HEAD') {
       const origin = req.headers.get('origin');
-      if (origin && new URL(origin).host !== url.host) return bad('Forbidden', 403);
+      let ok = !origin;
+      try { ok = ok || new URL(origin).host === url.host; } catch { ok = false; } // "null" origin and junk are refused
+      if (!ok) return bad('Forbidden', 403);
     }
     if (p.startsWith('/api/fin/')) return handleFinance(req, env, ctx);
     await init(env.DB);

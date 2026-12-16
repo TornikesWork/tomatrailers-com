@@ -76,3 +76,19 @@ describe('csv export', () => {
     expect((await call('/api/fin/export/journal.csv?from=2026-12-31&to=2026-12-01', { cookie: c })).status).toBe(400);
   });
 });
+
+describe('todo', () => {
+  it('lists unpaid sales and unpaid payroll', async () => {
+    const c = await setupOwner();
+    await call('/api/fin/sales', { method: 'POST', cookie: c, body: { number: 'S-9', date: '2026-12-01', title: 'Trailer', currency: 'GEL', price: '3000', cost: '0' } });
+    await call('/api/fin/employees', { method: 'POST', cookie: c, body: { name: 'ნიკა', salary: '1000' } });
+    const r = await call('/api/fin/payroll', { method: 'POST', cookie: c, body: { period: '2026-11' } });
+    await call(`/api/fin/payroll/${r.data.run.id}/post`, { method: 'POST', cookie: c });
+    const t = await call('/api/fin/reports/todo', { cookie: c });
+    expect(t.status).toBe(200);
+    expect(t.data.owed).toHaveLength(1);
+    expect(t.data.owed[0].balance_minor).toBe(300000);
+    expect(t.data.payroll).toHaveLength(1);
+    expect(t.data.payroll[0].paid).toBe(0);
+  });
+});

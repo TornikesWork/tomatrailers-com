@@ -5,8 +5,13 @@ const validThousands = (s, sep) => {
   return /^\d{1,3}$/.test(g[0]) && g.slice(1).every((x) => /^\d{3}$/.test(x));
 };
 
-// Returns minor units (2 decimals) or null.
+// Returns minor units (2 decimals) or null. Anything over 10 billion is treated as a typo.
+const MAX_MINOR = 1e12;
 export function parseAmount(input) {
+  const v = parseRaw(input);
+  return v == null || v > MAX_MINOR ? null : v;
+}
+function parseRaw(input) {
   if (typeof input === 'number') {
     if (!Number.isFinite(input) || input < 0) return null;
     return Math.round(input * 100);

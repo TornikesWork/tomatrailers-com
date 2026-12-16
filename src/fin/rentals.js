@@ -194,9 +194,16 @@ async function addPayment({ req, env, user, params }) {
   await postEntry(env, user, {
     date: b.date, memo: `ქირა ${k.unit_name} ${k.start_date}→${k.end_date}: ${label}${note ? ' — ' + note : ''}`, lines,
   }, fetch, (entryId) => [
-    env.DB.prepare('INSERT INTO fin_booking_payments (id, booking_id, kind, date, amount_minor, account_id, entry_id, note, created) VALUES (?,?,?,?,?,?,?,?,?)')
-      .bind(id, k.id, b.kind, b.date, amount, account_id, entryId, note, Date.now()),
-  ]);
+    // For a deposit return the held amount is re-checked inside the batch: an invalid kind fails the CHECK and rolls everything back.
+    env.DB.prepare(
+      `INSERT INTO fin_booking_payments (id, booking_id, kind, date, amount_minor, account_id, entry_id, note, created)
+       SELECT ?1, ?2, CASE WHEN ?3 <> 'deposit_return' OR ?5 <= (SELECT COALESCE(SUM(CASE kind WHEN 'deposit' THEN amount_minor WHEN 'deposit_return' THEN -amount_minor ELSE 0 END), 0)
+         FROM fin_booking_payments WHERE booking_id = ?2) THEN ?3 ELSE 'over_return' END, ?4, ?5, ?6, ?7, ?8, ?9`
+    ).bind(id, k.id, b.kind, b.date, amount, account_id, entryId, note, Date.now()),
+  ]).catch((e) => {
+    if (/CHECK constraint/i.test(String(e?.message))) throw new LedgerError('დასაბრუნებელი თანხა აღემატება შენახულ გირაოს', 409);
+    throw e;
+  });
   return json(await view(env.DB, k.id));
 }
 
