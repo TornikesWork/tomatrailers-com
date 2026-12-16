@@ -52,18 +52,30 @@ describe('extractDocument', () => {
     expect([x.doc_date, x.currency, x.suggested_account_code, x.total]).toEqual([null, null, null, null]);
     expect(x.confidence).toBe(1);
   });
-  it('429 marks failed; retryPending stops after 5 attempts', async () => {
-    const { id } = await newDoc();
+  it('429 (free quota) marks failed without using attempts, and retry batch stops early', async () => {
+    const a = await newDoc();
+    const b = await newDoc();
     const f = gem(null, 429);
-    await extractDocument(env, id, f);
-    let d = await doc(id);
+    expect(await extractDocument(env, a.id, f)).toBe('quota');
+    let d = await doc(a.id);
     expect(d.status).toBe('failed');
-    expect(d.ai_error).toContain('429');
-    expect(d.ai_attempts).toBe(1);
+    expect(d.ai_error).toContain('ლიმიტი');
+    expect(d.ai_attempts).toBe(0);
+    f.calls.length = 0;
     for (let i = 0; i < 6; i++) await retryPending(env, f);
-    d = await doc(id);
-    expect(d.ai_attempts).toBe(5);
-    expect(f.calls.length).toBe(10); // main + fallback model per attempt
+    expect((await doc(a.id)).ai_attempts).toBe(0);
+    expect((await doc(b.id)).ai_attempts).toBe(0);
+    expect(f.calls.length).toBe(12); // one doc per run (main + fallback), then stop
+    // a later working key (e.g. a paid one) picks them up
+    await retryPending(env, gem(good));
+    expect((await doc(a.id)).status).toBe('extracted');
+    expect((await doc(b.id)).status).toBe('extracted');
+  });
+  it('other HTTP errors still count attempts; retryPending stops after 5', async () => {
+    const { id } = await newDoc();
+    const f = gem(null, 500);
+    for (let i = 0; i < 7; i++) await retryPending(env, f);
+    expect((await doc(id)).ai_attempts).toBe(5);
   });
   it('non-JSON answer and network error mark failed', async () => {
     const { id } = await newDoc();

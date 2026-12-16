@@ -61,8 +61,9 @@ Choose suggested_account_code from this chart of accounts (code — name), or nu
 ${accounts.map((a) => `${a.code} — ${a.name} (${a.type})`).join('\n')}
 confidence: 0..1, how sure you are about total and date. Use null for anything not visible.`;
 
-async function markFailed(db, id, msg) {
-  await db.prepare("UPDATE fin_documents SET status = 'failed', ai_error = ?, ai_attempts = ai_attempts + 1 WHERE id = ? AND status IN ('new','failed','extracted')").bind(String(msg).slice(0, 300), id).run();
+// count=false: the failure is not the document's fault (free-tier quota), so it is retried later without using up its attempts.
+async function markFailed(db, id, msg, count = true) {
+  await db.prepare(`UPDATE fin_documents SET status = 'failed', ai_error = ?, ai_attempts = ai_attempts + ${count ? 1 : 0} WHERE id = ? AND status IN ('new','failed','extracted')`).bind(String(msg).slice(0, 300), id).run();
 }
 
 const models = (env) => [...new Set([env.GEMINI_MODEL || 'gemini-flash-latest',
@@ -103,7 +104,11 @@ export async function extractDocument(env, docId, fetchFn = fetch, { force = fal
       const t = await r.text().catch(() => '');
       let m = t;
       try { m = JSON.parse(t)?.error?.message || t; } catch {}
-      return markFailed(db, d.id, r.status === 429 ? '429 limit — სცადეთ მოგვიანებით' : `${r.status} ${String(m).slice(0, 290)}`);
+      if (r.status === 429) {
+        await markFailed(db, d.id, 'Gemini-ს უფასო ლიმიტი ამოიწურა — ავტომატურად ვცდი ხელახლა მოგვიანებით', false);
+        return 'quota';
+      }
+      return markFailed(db, d.id, `${r.status} ${String(m).slice(0, 290)}`);
     }
     const data = await r.json();
     const text = (data?.candidates?.[0]?.content?.parts || []).map((p) => p.text || '').join('');
@@ -121,7 +126,10 @@ export async function retryPending(env, fetchFn = fetch) {
   const { results } = await env.DB.prepare(
     "SELECT id FROM fin_documents WHERE status IN ('new','failed') AND ai_attempts < ? ORDER BY created LIMIT 10"
   ).bind(MAX_ATTEMPTS).all();
-  for (const r of results) await extractDocument(env, r.id, fetchFn);
+  for (const r of results) {
+    // Out of free quota: stop here instead of spending more calls; the next run (every 15 min) tries again.
+    if ((await extractDocument(env, r.id, fetchFn)) === 'quota') break;
+  }
 }
 
 async function extractRoute({ env, user, params }) {
