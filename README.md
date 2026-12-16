@@ -43,7 +43,7 @@ npm run dev
 2. **საიდუმლო გასაღებები:**
    - `npx wrangler secret put FIN_SETUP_TOKEN` — ნებისმიერი გრძელი შემთხვევითი ტექსტი, მფლობელის ანგარიშის შესაქმნელად.
    - `npx wrangler secret put GEMINI_API_KEY` — გასაღები Google AI Studio-დან.
-3. **Gemini მოდელი:** `wrangler.jsonc`-ში `GEMINI_MODEL` (ახლა `gemini-2.5-flash`). გაშვებამდე შეამოწმეთ, რომ ეს მოდელი ჯერ კიდევ ხელმისაწვდომია ai.google.dev-ზე.
+3. **Gemini მოდელი:** `wrangler.jsonc`-ში `GEMINI_MODEL` (ახლა `gemini-flash-latest`, Google-ის ფსევდონიმი, რომელიც ყოველთვის ახალ Flash მოდელზე მიუთითებს). ხელმისაწვდომი მოდელების სია: `/api/fin/ai/models` (მხოლოდ მფლობელი).
 4. **ბაზის ცხრილები:** `npx wrangler d1 migrations apply tomatrailers-com-db --remote`
 5. **გაშვება:** `npm run deploy`
 6. **მფლობელის ანგარიში:** გახსენით `https://finance.tomatrailers.com/#/setup`, ჩაწერეთ `FIN_SETUP_TOKEN`, სახელი, ელფოსტა და პაროლი (მინ. 10 სიმბოლო). ეს მხოლოდ ერთხელ მუშაობს.

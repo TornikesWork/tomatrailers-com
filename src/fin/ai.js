@@ -84,7 +84,7 @@ export async function extractDocument(env, docId, fetchFn = fetch, { force = fal
     if (!obj) return markFailed(db, d.id, 'ფაილი ვერ მოიძებნა');
     const bytes = new Uint8Array(await obj.arrayBuffer());
     const accounts = (await db.prepare("SELECT code, name, type FROM fin_accounts WHERE active = 1 ORDER BY code").all()).results;
-    const r = await fetchFn(API + encodeURIComponent(env.GEMINI_MODEL || 'gemini-2.5-flash') + ':generateContent', {
+    const r = await fetchFn(API + encodeURIComponent(env.GEMINI_MODEL || 'gemini-flash-latest') + ':generateContent', {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY },
       body: JSON.stringify({
@@ -135,7 +135,7 @@ export async function listModels(env, fetchFn = fetch) {
   const models = (data.models || [])
     .filter((m) => (m.supportedGenerationMethods || []).includes('generateContent'))
     .map((m) => String(m.name).replace(/^models\//, ''));
-  return { current: env.GEMINI_MODEL || 'gemini-2.5-flash', models };
+  return { current: env.GEMINI_MODEL || 'gemini-flash-latest', models };
 }
 
 async function modelsRoute({ env }) {

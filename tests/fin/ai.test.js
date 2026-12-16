@@ -130,7 +130,7 @@ describe('gemini errors and model list', () => {
       ] }), { headers: { 'content-type': 'application/json' } });
     };
     const r = await listModels(env, f);
-    expect(r).toEqual({ current: env.GEMINI_MODEL || 'gemini-2.5-flash', models: ['gemini-9-flash'] });
+    expect(r).toEqual({ current: env.GEMINI_MODEL || 'gemini-flash-latest', models: ['gemini-9-flash'] });
   });
   it('model list route is owner-only', async () => {
     const c = await setupOwner();
