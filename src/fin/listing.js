@@ -1,5 +1,8 @@
 import { json, bad } from './http.js';
 
+// "Column contains the text", with any sign taken literally. Not LIKE: D1 refuses patterns over 50 bytes, which is only 16 Georgian letters.
+export const contains = (col, value = '?') => `instr(lower(${col}), lower(${value})) > 0`;
+
 // Filters of the long lists: ?q= text, ?status=, ?limit=, ?offset=. Asks for one row more than the limit to know if there is a next page.
 export function listQuery(req, { statusCol, statuses, special = {}, text }) {
   const u = new URL(req.url).searchParams;
@@ -11,9 +14,8 @@ export function listQuery(req, { statusCol, statuses, special = {}, text }) {
   else if (statuses.includes(status)) { where.push(`${statusCol} = ?`); binds.push(status); }
   const q = (u.get('q') || '').trim().slice(0, 100);
   if (q) {
-    const like = '%' + q.replace(/[\\%_]/g, '\\$&') + '%';
-    where.push('(' + text.map((c) => `${c} LIKE ? ESCAPE '\\'`).join(' OR ') + ')');
-    binds.push(...text.map(() => like));
+    where.push('(' + text.map((c) => contains(c)).join(' OR ') + ')');
+    binds.push(...text.map(() => q));
   }
   return { where: where.length ? 'WHERE ' + where.join(' AND ') : '', binds: [...binds, limit + 1, offset], page: (rows) => ({ rows: rows.slice(0, limit), more: rows.length > limit }) };
 }
