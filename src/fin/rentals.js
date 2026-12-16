@@ -230,7 +230,31 @@ async function addPayment({ req, env, user, params }) {
   return json(await view(env.DB, k.id));
 }
 
+// What each unit brought in: rent received in the period exactly as posted to rent income (6120, so without VAT), and its booked days inside the period.
+async function unitReport({ req, env }) {
+  const u = new URL(req.url).searchParams, from = u.get('from'), to = u.get('to');
+  if (!isDate(from) || !isDate(to) || from > to) return bad('მიუთითეთ სწორი პერიოდი (from ≤ to)');
+  const end = addDays(to, 1); // the return day itself is not a rented day
+  const [stays, income] = await env.DB.batch([
+    env.DB.prepare(
+      `SELECT unit_id, COUNT(*) AS bookings, SUM(CAST(julianday(MIN(end_date, ?2)) - julianday(MAX(start_date, ?1)) AS INTEGER)) AS days
+       FROM fin_bookings WHERE status <> 'cancelled' AND start_date < ?2 AND end_date > ?1 GROUP BY unit_id`
+    ).bind(from, end),
+    env.DB.prepare(
+      `SELECT b.unit_id, SUM(l.credit_gel - l.debit_gel) AS income_gel FROM fin_booking_payments p JOIN fin_bookings b ON b.id = p.booking_id
+       JOIN fin_lines l ON l.entry_id = p.entry_id AND l.account_id = 'acc-6120'
+       WHERE p.kind = 'rent' AND p.date >= ? AND p.date <= ? GROUP BY b.unit_id`
+    ).bind(from, to),
+  ]);
+  const { results: units } = await env.DB.prepare('SELECT id, name FROM fin_rental_units ORDER BY name').all();
+  const s = new Map(stays.results.map((x) => [x.unit_id, x])), i = new Map(income.results.map((x) => [x.unit_id, x.income_gel]));
+  return json({ units: units.filter((x) => s.has(x.id) || i.has(x.id))
+    .map((x) => ({ ...x, bookings: s.get(x.id)?.bookings || 0, days: s.get(x.id)?.days || 0, income_gel: i.get(x.id) || 0 }))
+    .sort((a, b) => b.income_gel - a.income_gel) });
+}
+
 export const routes = [
+  { method: 'GET', path: '/reports/units', roles: OA, handler: unitReport },
   { method: 'GET', path: '/rental-units', roles: OA, handler: listUnits },
   { method: 'POST', path: '/rental-units', roles: OA, handler: createUnit },
   { method: 'PUT', path: '/rental-units/:id', roles: OA, handler: updateUnit },

@@ -1125,7 +1125,7 @@ async function viewReports() {
   const q = new URLSearchParams(location.hash.split('?')[1] || '');
   const from = q.get('from') || t.slice(0, 4) + '-01-01', to = q.get('to') || t;
   const qs = new URLSearchParams({ from, to });
-  const [d, vat, { models }] = await Promise.all([api('/reports/statements?' + qs), api('/reports/vat?' + qs), api('/reports/models?' + qs)]);
+  const [d, vat, { models }, { units }] = await Promise.all([api('/reports/statements?' + qs), api('/reports/vat?' + qs), api('/reports/models?' + qs), api('/reports/units?' + qs)]);
   if (!live()) return;
   const rows = (list) => list.map((x) => `<tr><td>${esc(x.code)} ${esc(x.name)}</td><td class="num">${money(x.amount)}</td></tr>`).join('') || '<tr><td class="muted" colspan="2">—</td></tr>';
   const tot = (label, v, cls = '') => `<tr><th>${label}</th><th class="num ${cls}">${money(v)}</th></tr>`;
@@ -1163,6 +1163,9 @@ async function viewReports() {
     ${models.length ? `<div class="card scroll" style="margin:16px 0"><h2 style="margin-top:0">მოგება მოდელების მიხედვით</h2><table class="cards"><tr><th>მოდელი</th><th class="num">მიწოდებული</th><th class="num">შემოსავალი ₾</th><th class="num">თვითღირებულება ₾</th><th class="num">მოგება ₾</th><th class="num">საშუალოდ ერთზე ₾</th></tr>
       ${models.map((m) => `<tr><td>${m.name ? esc(m.name) : 'მოდელის გარეშე'}</td><td class="num">${m.units}</td><td class="num">${money(m.net_gel)}</td><td class="num">${money(m.cost_gel)}</td><td class="num ${m.profit_gel < 0 ? 'neg' : 'pos'}">${money(m.profit_gel)}</td><td class="num">${money(Math.round(m.profit_gel / m.units))}</td></tr>`).join('')}</table>
       <p class="small muted">მხოლოდ ამ პერიოდში მიწოდებული გაყიდვები, დღგ-ის გარეშე. საერთო ხარჯები (ქირა, მარკეტინგი, ხელფასი) აქ არ აკლდება.</p></div>` : ''}
+    ${units.length ? `<div class="card scroll" style="margin:16px 0"><h2 style="margin-top:0">ქირა ერთეულების მიხედვით</h2><table class="cards"><tr><th>ერთეული</th><th class="num">ჯავშანი</th><th class="num">გაქირავებული დღე</th><th class="num">მიღებული ქირა ₾</th></tr>
+      ${units.map((u) => `<tr><td>${esc(u.name)}</td><td class="num">${u.bookings}</td><td class="num">${u.days}</td><td class="num">${money(u.income_gel)}</td></tr>`).join('')}</table>
+      <p class="small muted">ქირა ჩათვლილია გადახდის დღით, დღგ-ის და გირაოს გარეშე. დღეები: ამ პერიოდში მოხვედრილი ჯავშნები, გაუქმებულის გარდა.</p></div>` : ''}
     <div class="card"><h2 style="margin-top:0">დღგ პერიოდში</h2><table>
       <tr><td>გადასახდელი დღგ (გაყიდვები)</td><td class="num">${money(vat.output_vat)}</td></tr>
       <tr><td>ჩასათვლელი დღგ (შესყიდვები)</td><td class="num">${money(vat.input_vat)}</td></tr>

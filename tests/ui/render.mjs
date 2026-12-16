@@ -80,3 +80,11 @@ test('an offer prints as an offer, not as a demand for payment', async () => {
   assert.match(invoice, /IBAN/);
   assert.match(await render('#/sale/s1', saleWorld(sale({ status: 'quote' }))), /🖨 შეთავაზება/);
 });
+
+test('reports page shows rent by unit, and nothing about rent when there is none', async () => {
+  const side = { income: [], expense: [], income_total: 0, expense_total: 0, profit: 0 };
+  const world = (units) => ({ '/reports/statements': { pl: side, prev: { ...side, from: '2025-01-01', to: '2025-12-31' }, bs: { assets: [], liabilities: [], equity: [], retained: 0, assets_total: 0, liabilities_total: 0, equity_total: 0 } },
+    '/reports/vat': { output_vat: 0, input_vat: 0, payable: 0 }, '/reports/models': { models: [] }, '/reports/units': { units } });
+  assert.match(await render('#/reports', world([{ id: 'u', name: 'T1', bookings: 2, days: 4, income_gel: 40000 }])), /<td>T1<\/td><td class="num">2<\/td><td class="num">4<\/td><td class="num">400,00<\/td>/);
+  assert.doesNotMatch(await render('#/reports', world([])), /ქირა ერთეულების/);
+});

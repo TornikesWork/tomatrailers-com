@@ -27,3 +27,29 @@ describe('nothing is owed on what was cancelled', () => {
     expect([left('S-X'), left('S-Q'), left('S-R')]).toEqual(['0.00', '0.00', '1000.00']);
   });
 });
+
+it('report: rent received and days rented for each unit', async () => {
+  const c = await setupOwner();
+  const unit = async (name) => (await post(c, '/rental-units', { name, daily_rate: '100', deposit: '50' })).data.unit.id;
+  const a = await unit('A'), b = await unit('B'); await unit('C');
+  const book = async (unit_id, start_date, end_date) => (await post(c, '/bookings', { unit_id, start_date, end_date, customer_name: 'ნინო' })).data.booking.id;
+  const pay = (id, kind, date, amount) => post(c, `/bookings/${id}/payments`, { kind, date, amount, account_id: 'acc-1110' });
+  const a1 = await book(a, '2026-10-30', '2026-11-03'); // 2 of its 4 days are in November
+  const a2 = await book(a, '2026-11-29', '2026-12-02'); // 2 of its 3 days
+  const gone = await book(b, '2026-11-05', '2026-11-09');
+  await put(c, `/bookings/${gone}`, { status: 'cancelled' });
+  await pay(a1, 'rent', '2026-11-01', '400'); await pay(a1, 'deposit', '2026-11-01', '50');
+  await pay(a2, 'rent', '2026-12-01', '300');
+  const r = async (from, to) => (await get(c, `/reports/units?from=${from}&to=${to}`)).units;
+  expect(await r('2026-11-01', '2026-11-30')).toEqual([{ id: a, name: 'A', bookings: 2, days: 4, income_gel: 40000 }]);
+  // Registered for VAT: the report equals what was posted to rent income (6120).
+  await put(c, '/settings/vat_from', { date: '2026-12-01' });
+  const b2 = await book(b, '2026-12-10', '2026-12-11');
+  await pay(b2, 'rent', '2026-12-10', '118');
+  const units = await r('2026-11-01', '2026-12-31');
+  expect(units.map((x) => [x.name, x.days, x.income_gel])).toEqual([['A', 5, 40000 + 30000], ['B', 1, 10000]]);
+  const pl = (await get(c, '/reports/statements?from=2026-11-01&to=2026-12-31')).pl.income.find((x) => x.code === '6120');
+  expect(units.reduce((t, x) => t + x.income_gel, 0)).toBe(pl.amount);
+  expect((await call(F + '/reports/units?from=2026-12-31&to=2026-01-01', { cookie: c })).status).toBe(400);
+  expect((await call(F + '/reports/units?from=2026-01-01&to=2026-12-31')).status).toBe(401);
+});
