@@ -3,6 +3,7 @@ import { currentUser, endSession, sessionCookie } from './auth.js';
 import { routes as rateRoutes } from './rates.js';
 import { routes as itemRoutes } from './items.js';
 import { routes as planRoutes } from './planning.js';
+import { routes as historyRoutes } from './history.js';
 
 const routes = [
   { method: 'GET', path: '/me', handler: ({ user }) => json({ user: { email: user.email, name: user.name, owner: user.owner } }) },
@@ -10,7 +11,7 @@ const routes = [
     await endSession(req, env.DB);
     return json({ ok: true }, 200, { 'set-cookie': sessionCookie('') });
   } },
-  ...rateRoutes, ...itemRoutes, ...planRoutes,
+  ...rateRoutes, ...itemRoutes, ...planRoutes, ...historyRoutes,
 ];
 const ROUTES = routes.map((r) => ({ ...r, re: new RegExp('^/api/ent' + r.path.replace(/:(\w+)/g, '(?<$1>[\\w-]+)') + '$') }));
 

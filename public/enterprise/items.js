@@ -18,10 +18,27 @@ const visible = (r) => !!r.archived === !!F.archived && r.scenario <= Number(F.s
   && (!F.status || r.status === F.status) && (!F.doubt || r.cost.missing.length || r.price_status === 'unverified')
   && (!F.q || `${r.name} ${r.spec} ${r.note}`.toLowerCase().includes(F.q.toLowerCase()));
 
+/** How much of the visible list is bought, on its way, and still to pay. */
+function progress(list) {
+  const of = (...st) => { const l = list.filter((r) => st.includes(r.status)); return [l.length, sum(l.reduce((s, r) => s + r.cost.total, 0), l.filter((r) => r.cost.missing.length).length)]; };
+  const [a, b, c] = [of('received'), of('ordered', 'transit'), of('planned')];
+  return `<p class="small muted">მიღებული: ${a[0]} ხაზი${a[0] ? `, ${a[1]}` : ''} · შეკვეთილი და გზაში: ${b[0]}${b[0] ? `, ${b[1]}` : ''} · საყიდელი: ${c[0]}${c[0] ? `, <b>${c[1]}</b>` : ''}</p>`;
+}
+
+/** The visible list as a file for Excel: ; and a decimal comma, as Georgian settings expect. */
+function download(items) {
+  const cell = (v) => { const s = String(v ?? ''), safe = /^[=+\-@\t\r]/.test(s) ? "'" + s : s; return /[";\n\r]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe; };
+  const head = ['დასახელება', 'სპეციფიკაცია', 'რაოდენობა', 'ერთეული', 'ზონა', 'წყარო', 'ერთეულის ფასი', 'ვალუტა', 'სულ, ₾', 'აკლია', 'ფასის სტატუსი', 'სტატუსი', 'ფასის წყარო'];
+  const lines = items.filter(visible).map((r) => [r.name, r.spec, plain(r.qty), r.unit, ZONE[r.zone], SOURCE[r.source], plain(r.price_minor, 100), r.currency, r.cost.missing.length && !r.cost.total ? '' : plain(r.cost.total, 100), r.cost.missing.map((m) => MISSING[m]).join(', '), PRICE[r.price_status], STATUS[r.status], r.price_source]);
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob(['\ufeff' + [head, ...lines].map((l) => l.map(cell).join(';')).join('\r\n')], { type: 'text/csv' }));
+  a.download = `toma-shopping-${today()}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
 function rows(items) {
   const list = items.filter(visible), open = list.filter((r) => r.cost.missing.length).length;
   if (!list.length) return '<div class="card"><p class="muted">ამ ფილტრით ნივთი არ არის.</p></div>';
-  return `<p><b>${list.length} ხაზი · ${sum(list.reduce((s, r) => s + r.cost.total, 0), open)}</b>${open ? ` <span class="muted">(${open} ხაზს მონაცემი აკლია)</span>` : ''}</p>
+  return `<p><b>${list.length} ხაზი · ${sum(list.reduce((s, r) => s + r.cost.total, 0), open)}</b>${open ? ` <span class="muted">(${open} ხაზს მონაცემი აკლია)</span>` : ''}</p>${progress(list)}
     <div class="card list">${list.map((r) => `<a class="item" href="#/item/${esc(r.id)}">
       <span class="grow"><b>${esc(r.name)}</b><small>${[r.spec, `${plain(r.qty)} ${r.unit}`, ZONE[r.zone], SOURCE[r.source]].filter(Boolean).map(esc).join(' · ')}</small>${doubts(r)}</span>
       <span class="right"><b>${r.cost.total || !r.cost.missing.length ? sum(r.cost.total, r.cost.missing.length) : '—'}</b><span class="tag s-${r.status}">${STATUS[r.status]}</span></span></a>`).join('')}</div>`;
@@ -31,7 +48,7 @@ export async function viewItems(live) {
   const { items, summary } = await api('/items');
   if (!live()) return;
   const pick = (name, label, map) => `<label>${label}<select name="${name}">${options(map, F[name])}</select></label>`;
-  app.innerHTML = `<div class="head"><h1>შესყიდვები</h1>${S.me.owner ? '<a class="btn" href="#/item/new">ნივთის დამატება</a>' : ''}</div>
+  app.innerHTML = `<div class="head"><h1>შესყიდვები</h1><div class="row"><a class="btn ghost" href="#/history">ისტორია</a><button class="btn ghost" id="csv">Excel</button>${S.me.owner ? '<a class="btn" href="#/item/new">ნივთის დამატება</a>' : ''}</div></div>
     <div class="tiles">${[50, 75, 100].map((t) => { const s = summary[t]; return `<div class="card"><small>${t} ათასის სცენარი</small><b class="big">${sum(s.total, s.incomplete)}</b>
       <small>${s.lines} ხაზი · ${s.incomplete} არასრული · ${s.unverified} გადასამოწმებელი</small></div>`; }).join('')}</div>
     <p class="muted">ეს მხოლოდ ნივთებია. ქირა, ხელფასი, მასალა და რეზერვი <a href="#/plan">სცენარებშია</a>.</p>
@@ -41,6 +58,7 @@ export async function viewItems(live) {
       <label class="tick"><input type="checkbox" name="doubt"${F.doubt ? ' checked' : ''}> მხოლოდ დასაზუსტებელი</label>
       <label class="tick"><input type="checkbox" name="archived"${F.archived ? ' checked' : ''}> არქივი</label></form>
     <div id="rows">${rows(items)}</div>`;
+  $('#csv').onclick = () => download(items);
   const form = $('#filters');
   form.onsubmit = (e) => e.preventDefault();
   form.oninput = () => { for (const k of Object.keys(F)) F[k] = form[k].type === 'checkbox' ? (form[k].checked ? '1' : '') : form[k].value; $('#rows').innerHTML = rows(items); };
