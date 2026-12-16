@@ -1,0 +1,383 @@
+'use strict';
+/* Toma Finance — Georgian UI, hash routing, no build step. */
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const app = $('#app');
+const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const money = (m) => { const n = Math.abs(m || 0); const s = Math.floor(n / 100).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + ',' + String(n % 100).padStart(2, '0'); return (m < 0 ? '−' : '') + s; };
+const today = () => new Date().toISOString().slice(0, 10);
+const dt = (ms) => new Date(ms).toLocaleString('ka-GE', { dateStyle: 'short', timeStyle: 'short' });
+const S = { me: null, accounts: null };
+const ROLE = { owner: 'მფლობელი', accountant: 'ბუღალტერი', staff: 'თანამშრომელი' };
+const TYPE = { asset: 'აქტივი', liability: 'ვალდებულება', equity: 'კაპიტალი', income: 'შემოსავალი', expense: 'ხარჯი' };
+const STATUS = { new: 'ახალი', extracted: 'ამოკითხული', failed: 'შეცდომა', confirmed: 'დადასტურებული', rejected: 'უარყოფილი', skipped: 'AI-ს გარეშე' };
+const CUR = ['GEL', 'USD', 'EUR', 'CNY'];
+const isOA = () => S.me && (S.me.role === 'owner' || S.me.role === 'accountant');
+const liveCheck = () => { const my = route.seq; return () => my === route.seq; };
+const badge = (s) => `<span class="badge b-${esc(s)}">${esc(STATUS[s] || s)}</span>`;
+
+function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), 2600); }
+
+async function api(path, { method = 'GET', body, raw, headers = {} } = {}) {
+  const opt = { method, headers: { ...headers }, credentials: 'same-origin' };
+  if (raw !== undefined) opt.body = raw;
+  else if (body !== undefined) { opt.body = JSON.stringify(body); opt.headers['content-type'] = 'application/json'; }
+  const r = await fetch('/api/fin' + path, opt);
+  const data = (r.headers.get('content-type') || '').includes('json') ? await r.json() : null;
+  if (!r.ok) { const e = new Error((data && data.error) || 'შეცდომა ' + r.status); e.status = r.status; e.data = data; throw e; }
+  return data;
+}
+
+async function accounts(force) {
+  if (!S.accounts || force) S.accounts = (await api('/accounts')).accounts;
+  return S.accounts;
+}
+
+/* ---------- nav & router ---------- */
+function nav(route) {
+  const items = [['inbox', 'შემოსულები']];
+  if (isOA()) items.push(['entries', 'ჩანაწერები'], ['accounts', 'ნაშთები']);
+  if (S.me && S.me.role === 'owner') items.push(['users', 'მომხმარებლები']);
+  $('#nav').innerHTML = S.me
+    ? items.map(([k, t]) => `<a href="#/${k}" class="${route === k ? 'on' : ''}">${t}</a>`).join('') + `<button id="logout" title="${esc(S.me.email)}">გასვლა</button>`
+    : '';
+  const lo = $('#logout');
+  if (lo) lo.onclick = async () => { await api('/logout', { method: 'POST' }).catch(() => {}); S.me = null; S.accounts = null; location.hash = '#/login'; };
+}
+
+async function route() {
+  clearInterval(route.poll);
+  const seq = (route.seq = (route.seq || 0) + 1);
+  const [name, arg] = location.hash.replace(/^#\/?/, '').split('/');
+  if (!S.me && name !== 'setup') {
+    try { S.me = (await api('/me')).user; } catch { S.me = null; }
+  }
+  if (!S.me) { nav(); return name === 'setup' ? viewSetup() : viewLogin(); }
+  const r = name || 'inbox';
+  nav(r === 'doc' ? 'inbox' : r);
+  const views = { inbox: viewInbox, doc: () => viewDoc(arg), entries: viewEntries, accounts: viewAccounts, users: viewUsers };
+  const v = views[r];
+  if (!v || (!isOA() && r !== 'inbox' && r !== 'doc') || (r === 'users' && S.me.role !== 'owner')) { location.hash = '#/inbox'; return; }
+  try { await v(); } catch (e) { if (seq === route.seq) app.innerHTML = `<p class="err">${esc(e.message)}</p>`; }
+}
+window.addEventListener('hashchange', route);
+
+/* ---------- auth ---------- */
+function viewLogin() {
+  app.innerHTML = `<div class="auth card"><h1>შესვლა</h1>
+    <form id="f"><label>ელფოსტა</label><input name="email" type="email" autocomplete="username" required>
+    <label>პაროლი</label><input name="password" type="password" autocomplete="current-password" required>
+    <p class="err" id="e"></p><button class="btn acc">შესვლა</button></form>
+    <p class="small muted">პირველი გაშვება? <a href="#/setup">მფლობელის ანგარიშის შექმნა</a></p></div>`;
+  $('#f').onsubmit = async (ev) => {
+    ev.preventDefault();
+    const f = Object.fromEntries(new FormData(ev.target));
+    try { await api('/login', { method: 'POST', body: f }); S.me = null; location.hash = '#/inbox'; route(); } catch (e) { $('#e').textContent = e.message; }
+  };
+}
+
+function viewSetup() {
+  app.innerHTML = `<div class="auth card"><h1>მფლობელის ანგარიში</h1>
+    <p class="small muted">ერთჯერადი. საჭიროა FIN_SETUP_TOKEN, რომელიც Cloudflare-ში დააყენეთ.</p>
+    <form id="f"><label>Setup token</label><input name="token" required>
+    <label>სახელი</label><input name="name" required>
+    <label>ელფოსტა</label><input name="email" type="email" required>
+    <label>პაროლი (მინ. 10 სიმბოლო)</label><input name="password" type="password" minlength="10" autocomplete="new-password" required>
+    <p class="err" id="e"></p><button class="btn acc">შექმნა</button></form></div>`;
+  $('#f').onsubmit = async (ev) => {
+    ev.preventDefault();
+    const f = Object.fromEntries(new FormData(ev.target));
+    try {
+      await api('/setup', { method: 'POST', body: f });
+      await api('/login', { method: 'POST', body: { email: f.email, password: f.password } });
+      location.hash = '#/inbox';
+    } catch (e) { $('#e').textContent = e.status === 403 ? 'არასწორი token, ან მფლობელი უკვე შექმნილია.' : e.message; }
+  };
+}
+
+/* ---------- inbox ---------- */
+const EXT_MIME = { heic: 'image/heic', heif: 'image/heif', pdf: 'application/pdf', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp' };
+const mimeOf = (f) => f.type || EXT_MIME[(f.name.split('.').pop() || '').toLowerCase()] || '';
+
+async function uploadFiles(files, noAi) {
+  const out = $('#prog');
+  for (const f of files) {
+    const line = document.createElement('div');
+    line.textContent = `⏳ ${f.name}`;
+    out.prepend(line);
+    try {
+      const r = await api('/documents', { method: 'POST', raw: f, headers: { 'content-type': mimeOf(f), 'x-filename': encodeURIComponent(f.name), ...(noAi ? { 'x-no-ai': '1' } : {}) } });
+      line.innerHTML = `✅ <a href="#/doc/${esc(r.document.id)}">${esc(f.name)}</a>`;
+    } catch (e) {
+      line.innerHTML = e.status === 409 && e.data && e.data.id
+        ? `↩️ ${esc(f.name)}: ეს დოკუმენტი უკვე ატვირთულია — <a href="#/doc/${esc(e.data.id)}">ნახვა</a>`
+        : `❌ ${esc(f.name)}: ${esc(e.message)}`;
+    }
+  }
+  loadList();
+}
+
+async function loadList() {
+  const st = $('#flt') ? $('#flt').value : '';
+  const live = liveCheck();
+  const { documents } = await api('/documents' + (st ? '?status=' + st : ''));
+  const box = $('#list');
+  if (!live()) return;
+  if (!box) return;
+  box.innerHTML = documents.length
+    ? documents.map((d) => {
+        const x = d.extracted || {};
+        const sub = [x.vendor_name, x.total && `${x.total} ${x.currency || ''}`, x.doc_date].filter(Boolean).join(' · ');
+        return `<a class="item" href="#/doc/${esc(d.id)}"><div><b>${esc(d.filename)}</b><div class="small muted">${esc(sub || dt(d.created))}${isOA() ? ' · ' + esc(d.uploaded_by_name || '') : ''}</div></div>${badge(d.status)}</a>`;
+      }).join('')
+    : '<p class="muted pad">დოკუმენტები ჯერ არ არის.</p>';
+  clearInterval(route.poll);
+  if (documents.some((d) => d.status === 'new')) route.poll = setInterval(loadList, 8000);
+}
+
+async function viewInbox() {
+  app.innerHTML = `<h1>შემოსულები</h1>
+    <label class="drop" id="drop"><strong>ჩეკის ან ინვოისის ატვირთვა</strong><span class="muted small">ფოტო ან PDF · ჩააგდეთ აქ ან დააჭირეთ · მაქს. 20 MB</span>
+      <input type="file" id="file" accept="image/*,application/pdf,.heic,.heif" multiple hidden></label>
+    <div class="row" style="margin-top:8px"><label class="row small" style="margin:0"><input type="checkbox" id="noai"> AI-ს გარეშე (ხელით შევიყვან)</label></div>
+    <div id="prog" class="prog"></div>
+    <div class="row" style="justify-content:space-between;margin-top:20px"><h2 style="margin:0">დოკუმენტები</h2>
+      <select id="flt" style="width:auto"><option value="">ყველა</option>${Object.entries(STATUS).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></div>
+    <div class="card list" id="list" style="padding:0;margin-top:10px"></div>`;
+  const drop = $('#drop'), file = $('#file');
+  file.onchange = () => { uploadFiles([...file.files], $('#noai').checked); file.value = ''; };
+  drop.ondragover = (e) => { e.preventDefault(); drop.classList.add('over'); };
+  drop.ondragleave = () => drop.classList.remove('over');
+  drop.ondrop = (e) => { e.preventDefault(); drop.classList.remove('over'); uploadFiles([...e.dataTransfer.files], $('#noai').checked); };
+  $('#flt').onchange = loadList;
+  await loadList();
+}
+
+/* ---------- document ---------- */
+function preview(d) {
+  const src = `/api/fin/documents/${encodeURIComponent(d.id)}/file`;
+  if (/^image\/(jpeg|png|webp)$/.test(d.mime)) return `<img class="preview" src="${src}" alt="">`;
+  if (d.mime === 'application/pdf') return `<iframe class="preview" src="${src}" title="PDF"></iframe>`;
+  return `<div class="card"><p>ამ ფორმატის (${esc(d.mime)}) ჩვენება ბრაუზერში შეიძლება არ მუშაობდეს.</p><a class="btn ghost" href="${src}" target="_blank" rel="noopener">ფაილის გახსნა / ჩამოტვირთვა</a></div>`;
+}
+
+const accOpts = (accs, sel, filter = () => true) =>
+  accs.filter((a) => a.active && filter(a)).map((a) => `<option value="${esc(a.id)}" ${a.id === sel ? 'selected' : ''}>${esc(a.code)} ${esc(a.name)}</option>`).join('');
+
+function lineRow(accs, l = {}) {
+  return `<div class="ln">
+    <select data-k="account_id" aria-label="ანგარიში">${accOpts(accs, l.account_id)}</select>
+    <select data-k="side" aria-label="მხარე"><option value="debit" ${l.side !== 'credit' ? 'selected' : ''}>დებეტი</option><option value="credit" ${l.side === 'credit' ? 'selected' : ''}>კრედიტი</option></select>
+    <input data-k="amount" inputmode="decimal" placeholder="თანხა" value="${esc(l.amount || '')}" aria-label="თანხა">
+    <select data-k="currency" aria-label="ვალუტა">${CUR.map((c) => `<option ${c === (l.currency || 'GEL') ? 'selected' : ''}>${c}</option>`).join('')}</select>
+    <input data-k="rate" inputmode="decimal" placeholder="კურსი (NBG)" value="${esc(l.rate || '')}" aria-label="კურსი">
+    <button type="button" class="btn danger" data-del title="წაშლა">✕</button></div>`;
+}
+
+function readLines() {
+  return $$('.lines .ln').map((row) => {
+    const o = {};
+    $$('[data-k]', row).forEach((el) => { o[el.dataset.k] = el.value.trim(); });
+    if (o.currency === 'GEL' || !o.rate) delete o.rate;
+    return o;
+  });
+}
+
+function parseLocal(s) {
+  s = String(s || '').replace(/\s/g, '');
+  if (!s) return null;
+  const lc = s.lastIndexOf(','), ld = s.lastIndexOf('.');
+  if (lc > ld) s = s.replace(/\./g, '').replace(',', '.'); else s = s.replace(/,/g, '');
+  const n = Number(s);
+  return Number.isFinite(n) && n > 0 ? Math.round(n * 100) : null;
+}
+
+function checkLines() {
+  const ls = readLines(), el = $('#chk');
+  const cur = new Set(ls.map((l) => l.currency));
+  $$('.lines .ln').forEach((row) => { const c = $('[data-k=currency]', row).value; $('[data-k=rate]', row).style.visibility = c === 'GEL' ? 'hidden' : 'visible'; });
+  if (cur.size > 1) { el.className = 'check muted'; el.textContent = 'სხვადასხვა ვალუტა — ბალანსს სერვერი შეამოწმებს ლარში.'; return; }
+  let d = 0, c = 0;
+  for (const l of ls) { const v = parseLocal(l.amount) || 0; if (l.side === 'debit') d += v; else c += v; }
+  const ok = d === c && d > 0;
+  el.className = 'check ' + (ok ? 'okc' : 'badc');
+  el.textContent = `დებეტი ${money(d)} · კრედიტი ${money(c)} ${ok ? '✓' : '— არ ემთხვევა'}`;
+}
+
+async function viewDoc(id) {
+  const live = liveCheck();
+  const { document: d } = await api('/documents/' + encodeURIComponent(id));
+  if (!live()) return;
+  const x = d.extracted || {};
+  let right = `<div class="card"><dl class="kv">
+    <dt>სტატუსი</dt><dd>${badge(d.status)}</dd><dt>ფაილი</dt><dd>${esc(d.filename)}</dd>
+    <dt>ატვირთა</dt><dd>${esc(d.uploaded_by_name || '')}, ${esc(dt(d.created))}</dd>
+    ${d.ai_error ? `<dt>AI</dt><dd class="err" style="margin:0">${esc(d.ai_error)} (ცდა ${d.ai_attempts})</dd>` : ''}
+    ${d.entry_id ? `<dt>ჩანაწერი</dt><dd><a href="#/entries">ჩანაწერებში ნახვა</a></dd>` : ''}</dl></div>`;
+  if (d.extracted) {
+    right += `<h2>AI-მ ამოიკითხა <span class="small muted">(სანდოობა ${Math.round((x.confidence || 0) * 100)}%)</span></h2><div class="card"><dl class="kv">
+      <dt>მომწოდებელი</dt><dd>${esc(x.vendor_name || '—')}</dd><dt>ს/კ</dt><dd>${esc(x.vendor_tax_id || '—')}</dd>
+      <dt>ნომერი</dt><dd>${esc(x.doc_number || '—')}</dd><dt>თარიღი</dt><dd>${esc(x.doc_date || '—')}</dd>
+      <dt>ჯამი</dt><dd><b>${esc(x.total || '—')} ${esc(x.currency || '')}</b></dd><dt>დღგ</dt><dd>${esc(x.vat || '—')}</dd></dl>
+      ${x.items && x.items.length ? `<div class="scroll"><table><tr><th>პოზიცია</th><th class="num">რაოდ.</th><th class="num">თანხა</th></tr>${x.items.map((i) => `<tr><td>${esc(i.description)}</td><td class="num">${esc(i.quantity || '')}</td><td class="num">${esc(i.amount || '')}</td></tr>`).join('')}</table></div>` : ''}</div>`;
+  }
+  const canConfirm = isOA() && ['new', 'extracted', 'failed', 'skipped'].includes(d.status);
+  if (canConfirm) {
+    right += `<h2>დადასტურება და ჩაწერა</h2><form class="card" id="cf">
+      <div class="row"><div style="flex:1"><label>თარიღი</label><input name="date" type="date" value="${esc(x.doc_date || today())}" required></div>
+      <div style="flex:2"><label>აღწერა</label><input name="memo" value="${esc([x.vendor_name, x.doc_number].filter(Boolean).join(' · '))}"></div></div>
+      <label>სტრიქონები</label><div class="lines" id="lines"></div>
+      <button type="button" class="btn ghost" id="add">+ სტრიქონი</button>
+      <p id="chk" class="check"></p><p class="err" id="e"></p>
+      <div class="row"><button class="btn acc">დადასტურება</button>
+      ${['new', 'failed', 'extracted'].includes(d.status) ? '<button type="button" class="btn ghost" id="rex">ხელახლა ამოკითხვა</button>' : ''}
+      <button type="button" class="btn danger" id="rej">უარყოფა</button></div></form>`;
+  }
+  app.innerHTML = `<p><a href="#/inbox" class="small">← შემოსულები</a></p><h1>${esc(d.filename)}</h1><div class="grid2"><div>${preview(d)}</div><div>${right}</div></div>`;
+  if (!canConfirm) return;
+  const accs = await accounts();
+  if (!live()) return;
+  const amt = x.total || '', cur = x.currency || 'GEL';
+  const box = $('#lines');
+  box.innerHTML = lineRow(accs, { account_id: accs.find((a) => a.code === x.suggested_account_code)?.id || accs.find((a) => a.type === 'expense')?.id, side: 'debit', amount: amt, currency: cur })
+    + lineRow(accs, { account_id: 'acc-1110', side: 'credit', amount: amt, currency: cur });
+  box.oninput = box.onchange = checkLines;
+  box.onclick = (e) => { if (e.target.dataset.del !== undefined && $$('.lines .ln').length > 2) { e.target.closest('.ln').remove(); checkLines(); } };
+  $('#add').onclick = () => { box.insertAdjacentHTML('beforeend', lineRow(accs, { side: 'credit', currency: cur })); checkLines(); };
+  checkLines();
+  $('#cf').onsubmit = async (ev) => {
+    ev.preventDefault();
+    const f = Object.fromEntries(new FormData(ev.target));
+    try {
+      await api(`/documents/${encodeURIComponent(d.id)}/confirm`, { method: 'POST', body: { date: f.date, memo: f.memo, lines: readLines() } });
+      toast('ჩაიწერა ✓'); viewDoc(d.id);
+    } catch (e) { $('#e').textContent = e.message; }
+  };
+  $('#rej').onclick = async () => {
+    const reason = prompt('უარყოფის მიზეზი (არასავალდებულო):');
+    if (reason === null) return;
+    try { await api(`/documents/${encodeURIComponent(d.id)}/reject`, { method: 'POST', body: { reason } }); toast('უარყოფილია'); viewDoc(d.id); } catch (e) { $('#e').textContent = e.message; }
+  };
+  const rex = $('#rex');
+  if (rex) rex.onclick = async () => {
+    rex.disabled = true; rex.textContent = 'იკითხება…';
+    try { await api(`/documents/${encodeURIComponent(d.id)}/extract`, { method: 'POST' }); viewDoc(d.id); } catch (e) { $('#e').textContent = e.message; rex.disabled = false; }
+  };
+}
+
+/* ---------- entries ---------- */
+async function viewEntries() {
+  const m = today().slice(0, 7);
+  app.innerHTML = `<h1>ჩანაწერები</h1><form class="row" id="flt">
+    <input type="date" name="from" value="${m}-01" style="width:auto"><input type="date" name="to" value="${today()}" style="width:auto">
+    <button class="btn ghost">ჩვენება</button></form><div id="ents" class="card" style="margin-top:12px"></div>`;
+  const live = liveCheck();
+  const load = async () => {
+    const q = new URLSearchParams(new FormData($('#flt'))).toString();
+    const { entries } = await api('/entries?' + q);
+    if (!live()) return;
+    $('#ents').innerHTML = entries.length ? entries.map((e) => `<div class="entry ${e.status === 'reversed' ? 'rev' : ''}">
+      <div class="row" style="justify-content:space-between"><div><b>${esc(e.date)}</b> · ${esc(e.memo || '—')}${e.reverses_id ? ' <span class="badge">შებრუნება</span>' : ''}${e.status === 'reversed' ? ' <span class="badge">შებრუნებულია</span>' : ''}${e.document_id ? ` <a class="small" href="#/doc/${esc(e.document_id)}">📎 დოკუმენტი</a>` : ''}
+        <div class="small muted">${esc(e.created_by_name || '')}</div></div>
+        ${e.status === 'posted' && !e.reverses_id ? `<button class="btn danger" data-rev="${esc(e.id)}">შებრუნება</button>` : ''}</div>
+      <table><tr><th>ანგარიში</th><th class="num">დებეტი ₾</th><th class="num">კრედიტი ₾</th></tr>
+      ${e.lines.map((l) => `<tr><td>${esc(l.code)} ${esc(l.account_name)}${l.currency !== 'GEL' ? `<div class="small muted">${money(l.amount_minor)} ${esc(l.currency)} @ ${(l.rate_micro / 1e6).toFixed(4)}</div>` : ''}</td>
+        <td class="num">${l.debit_gel ? money(l.debit_gel) : ''}</td><td class="num">${l.credit_gel ? money(l.credit_gel) : ''}</td></tr>`).join('')}</table></div>`).join('')
+      : '<p class="muted">ამ პერიოდში ჩანაწერები არ არის.</p>';
+  };
+  $('#flt').onsubmit = (e) => { e.preventDefault(); load(); };
+  $('#ents').onclick = async (e) => {
+    const id = e.target.dataset.rev;
+    if (!id) return;
+    const memo = prompt('შებრუნების მიზეზი:');
+    if (memo === null) return;
+    try { await api(`/entries/${encodeURIComponent(id)}/reverse`, { method: 'POST', body: { memo } }); toast('შებრუნდა'); load(); } catch (er) { alert(er.message); }
+  };
+  await load();
+}
+
+/* ---------- accounts & balances ---------- */
+async function viewAccounts() {
+  const live = liveCheck();
+  const [{ balances, locked_until }, accs] = await Promise.all([api('/balances'), accounts(true)]);
+  if (!live()) return;
+  const groups = Object.keys(TYPE).map((t) => {
+    const rows = balances.filter((b) => b.type === t);
+    const sum = rows.reduce((s, b) => s + b.balance_gel, 0);
+    return `<tr><th colspan="3">${TYPE[t]}</th><th class="num">${money(['asset', 'expense'].includes(t) ? sum : -sum)}</th></tr>` + rows.map((b) => `<tr class="${b.active ? '' : 'rev'}">
+      <td>${esc(b.code)}</td><td>${esc(b.name)}</td><td><button class="btn ghost small" data-edit="${esc(b.account_id)}">შეცვლა</button></td>
+      <td class="num">${money(['asset', 'expense'].includes(t) ? b.balance_gel : -b.balance_gel)}</td></tr>`).join('');
+  }).join('');
+  app.innerHTML = `<h1>ნაშთები ანგარიშებზე</h1>
+    <p class="small muted">ლარში. აქტივი/ხარჯი: დებეტი − კრედიტი; დანარჩენი: კრედიტი − დებეტი. ანგარიშთა გეგმა დროებითია და ბუღალტერთან გადასამოწმებელია.</p>
+    <div class="card scroll"><table>${groups}</table></div>
+    <h2>ანგარიშის დამატება / შეცვლა</h2><form class="card" id="af"><input type="hidden" name="id">
+      <div class="row"><div style="flex:1"><label>კოდი</label><input name="code" required></div><div style="flex:3"><label>სახელი</label><input name="name" required></div>
+      <div style="flex:1"><label>ტიპი</label><select name="type">${Object.entries(TYPE).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></div>
+      <div><label>აქტიური</label><input type="checkbox" name="active" checked></div></div>
+      <p class="err" id="ae"></p><button class="btn">შენახვა</button> <button type="reset" class="btn ghost">გასუფთავება</button></form>
+    ${S.me.role === 'owner' ? `<h2>დახურული პერიოდი</h2><form class="card row" id="lf"><div><label>დახურულია ჩათვლით</label><input type="date" name="date" value="${locked_until === '0000-00-00' ? '' : esc(locked_until)}" required></div>
+      <button class="btn">დახურვა</button><span class="small muted">ამ თარიღამდე ჩანაწერს ვეღარ დაამატებთ და ვერ შეცვლით.</span></form>` : ''}`;
+  const af = $('#af');
+  $('table').onclick = (e) => {
+    const a = accs.find((x) => x.id === e.target.dataset.edit);
+    if (!a) return;
+    af.id.value = a.id; af.code.value = a.code; af.name.value = a.name; af.type.value = a.type; af.active.checked = !!a.active;
+    af.scrollIntoView({ behavior: 'smooth' });
+  };
+  af.onreset = () => { af.id.value = ''; };
+  af.onsubmit = async (e) => {
+    e.preventDefault();
+    const body = { code: af.code.value, name: af.name.value, type: af.type.value, active: af.active.checked };
+    try {
+      if (af.id.value) await api('/accounts/' + encodeURIComponent(af.id.value), { method: 'PUT', body });
+      else await api('/accounts', { method: 'POST', body });
+      toast('შენახულია'); viewAccounts();
+    } catch (er) { $('#ae').textContent = er.message; }
+  };
+  const lf = $('#lf');
+  if (lf) lf.onsubmit = async (e) => {
+    e.preventDefault();
+    if (!confirm('დარწმუნებული ხართ? დახურულ პერიოდს ვეღარ შეცვლით.')) return;
+    try { await api('/settings/locked_until', { method: 'PUT', body: { date: lf.date.value } }); toast('პერიოდი დაიხურა'); } catch (er) { alert(er.message); }
+  };
+}
+
+/* ---------- users ---------- */
+async function viewUsers() {
+  const live = liveCheck();
+  const { users } = await api('/users');
+  if (!live()) return;
+  app.innerHTML = `<h1>მომხმარებლები</h1><div class="card scroll"><table>
+    <tr><th>სახელი</th><th>ელფოსტა</th><th>როლი</th><th>AI თანხმობა</th><th>სტატუსი</th><th></th></tr>
+    ${users.map((u) => `<tr><td>${esc(u.name)}</td><td>${esc(u.email)}</td><td>${ROLE[u.role]}</td><td>${u.ai_consent_at ? '✓ ' + esc(dt(u.ai_consent_at)) : '—'}</td>
+      <td>${u.active ? 'აქტიური' : '<span class="muted">გათიშული</span>'}</td><td><button class="btn ghost" data-edit="${esc(u.id)}">შეცვლა</button></td></tr>`).join('')}</table></div>
+    <h2 id="ft">ახალი მომხმარებელი</h2><form class="card" id="uf"><input type="hidden" name="id">
+      <div class="row"><div style="flex:1"><label>სახელი</label><input name="name" required></div><div style="flex:1"><label>ელფოსტა</label><input name="email" type="email" required></div>
+      <div style="flex:1"><label>როლი</label><select name="role">${Object.entries(ROLE).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></div></div>
+      <label>პაროლი (მინ. 10 სიმბოლო; შეცვლისას ცარიელი = არ იცვლება)</label><input name="password" type="password" autocomplete="new-password">
+      <label class="row"><input type="checkbox" name="ai_consent"> ეთანხმება დოკუმენტების AI-ით (Google Gemini) დამუშავებას</label>
+      <label class="row"><input type="checkbox" name="active" checked> აქტიური</label>
+      <p class="err" id="ue"></p><button class="btn">შენახვა</button> <button type="reset" class="btn ghost">ახალი</button></form>`;
+  const uf = $('#uf');
+  $('table').onclick = (e) => {
+    const u = users.find((x) => x.id === e.target.dataset.edit);
+    if (!u) return;
+    uf.id.value = u.id; uf.name.value = u.name; uf.email.value = u.email; uf.role.value = u.role; uf.password.value = '';
+    uf.ai_consent.checked = !!u.ai_consent_at; uf.active.checked = !!u.active; $('#ft').textContent = 'შეცვლა: ' + u.name;
+    uf.scrollIntoView({ behavior: 'smooth' });
+  };
+  uf.onreset = () => { uf.id.value = ''; $('#ft').textContent = 'ახალი მომხმარებელი'; };
+  uf.onsubmit = async (e) => {
+    e.preventDefault();
+    const body = { name: uf.name.value, email: uf.email.value, role: uf.role.value, ai_consent: uf.ai_consent.checked, active: uf.active.checked };
+    if (uf.password.value) body.password = uf.password.value;
+    try {
+      if (uf.id.value) await api('/users/' + encodeURIComponent(uf.id.value), { method: 'PUT', body });
+      else await api('/users', { method: 'POST', body });
+      toast('შენახულია'); viewUsers();
+    } catch (er) { $('#ue').textContent = er.message; }
+  };
+}
+
+route();
