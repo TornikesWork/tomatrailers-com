@@ -36,10 +36,41 @@ export async function stock(db, onlyItemIds) {
   }
   return out;
 }
+// The same part bought several times is one row here: matched by code, or by name when there is no code.
+const norm = (s) => String(s ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
+const partKey = (i) => (norm(i.sku) ? 'sku:' + norm(i.sku) : 'name:' + norm(i.name));
+export async function stockGroups(db, items) {
+  const mins = new Map((await db.prepare('SELECT key, min_qty FROM fin_stock_min').all()).results.map((r) => [r.key, r.min_qty]));
+  const groups = new Map();
+  for (const i of items) { // newest purchase first, so its name is the one shown
+    const key = partKey(i);
+    const g = groups.get(key) || { key, name: i.name, sku: i.sku, left: 0, min_qty: mins.get(key) ?? null };
+    g.left = Math.round((g.left + i.left) * 1000) / 1000;
+    groups.set(key, g);
+  }
+  return [...groups.values()].map((g) => ({ ...g, low: g.min_qty != null && g.left <= g.min_qty }))
+    .sort((a, b) => b.low - a.low || a.name.localeCompare(b.name));
+}
+async function setMin({ req, env, user }) {
+  const b = await readJson(req);
+  if (!b) return bad('Invalid request');
+  const db = env.DB;
+  const raw = String(b.min_qty ?? '').trim();
+  const min = raw === '' ? null : /^0+([.,]0+)?$/.test(raw) ? 0 : qtyOf(raw);
+  if (raw !== '' && min == null) return bad('არასწორი რაოდენობა');
+  const g = (await stockGroups(db, await stock(db))).find((x) => x.key === b.key);
+  if (!g) return bad('მასალა ვერ მოიძებნა', 404);
+  await db.batch([
+    min == null ? db.prepare('DELETE FROM fin_stock_min WHERE key = ?').bind(g.key)
+      : db.prepare('INSERT INTO fin_stock_min (key, min_qty, updated) VALUES (?1, ?2, ?3) ON CONFLICT (key) DO UPDATE SET min_qty = ?2, updated = ?3').bind(g.key, min, Date.now()),
+    audit(db, user.id, 'stock.min', 'stock', g.key, { min_qty: g.min_qty }, { min_qty: min }),
+  ]);
+  return json({ key: g.key, min_qty: min, low: min != null && g.left <= min });
+}
 async function materials({ env }) {
   const items = await stock(env.DB);
   const value = items.reduce((t, i) => t + Math.round(Math.max(0, i.left) * i.unit_cost_gel), 0);
-  return json({ items, stock_value_gel: value });
+  return json({ items, groups: await stockGroups(env.DB, items), stock_value_gel: value });
 }
 
 async function view(db, id) {
@@ -194,6 +225,7 @@ async function cancel({ env, user, params }) {
 
 export const routes = [
   { method: 'GET', path: '/materials', roles: OA, handler: materials },
+  { method: 'PUT', path: '/materials/min', roles: OA, handler: setMin },
   { method: 'GET', path: '/work-orders', roles: OA, handler: list },
   { method: 'POST', path: '/work-orders', roles: OA, handler: create },
   { method: 'GET', path: '/work-orders/:id', roles: OA, handler: get },

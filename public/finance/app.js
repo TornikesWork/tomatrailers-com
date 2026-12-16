@@ -448,6 +448,7 @@ function todoHtml(t) {
     ...t.owed.map((s) => li('#/sale/' + esc(s.id), `💰 ${esc(s.number)} ${esc(s.title)}: ${s.status === 'delivered' ? 'მიწოდებულია, ' : ''}დარჩა ${money(s.balance_minor)} ${esc(s.currency)}`)),
     ...(t.bank_new ? [li('#/bank', `🏦 საბანკო ამონაწერში დასამუშავებელია ${t.bank_new} სტრიქონი`)] : []),
     ...(t.recurring || []).map((r) => li('#/recurring', `🧾 ყოველთვიური: ${esc(r.name)} · ${money(r.amount_minor)} ₾ (${r.day} რიცხვი)`)),
+    ...(t.low_stock || []).slice(0, 10).map((g) => li('#/stock', `📦 მთავრდება: ${esc(g.name)} · დარჩა ${g.left} (მინიმუმი ${g.min_qty})`)),
     ...t.transit.map((p) => li('#/purchase/' + esc(p.id), `🚢 შესყიდვა ${esc(p.number)} (${esc(p.date)}) ჯერ არ მიგიღიათ`)),
   ];
   return items.length ? `<div class="card todo"><h2 style="margin-top:0">მისახედი</h2><ul>${items.join('')}</ul></div>` : '';
@@ -1388,13 +1389,21 @@ async function viewWorkOrder(id) {
 
 async function viewStock() {
   const live = liveCheck();
-  const { items, stock_value_gel } = await api('/materials');
+  const { items, groups, stock_value_gel } = await api('/materials');
   if (!live()) return;
   const rows = items.filter((i) => i.left > 0);
   app.innerHTML = `<p><a href="#/production">← წარმოება</a></p><h1>საწყობი</h1>
     <p class="small muted">მიღებული შესყიდვების ნაშთი (შესყიდული − წარმოებაში გამოყენებული), ტრანსპორტისა და ბაჟის ჩათვლით. მარაგის ღირებულება: <b>${money(stock_value_gel)} ₾</b>. ფიზიკური ნაშთი პერიოდულად გადათვალეთ და შეადარეთ.</p>
     <div class="card scroll"><table class="cards"><tr><th>მასალა</th><th>შესყიდვა</th><th class="num">შესყიდული</th><th class="num">დარჩა</th><th class="num">ერთ. ₾</th><th class="num">ღირებულება ₾</th></tr>
-    ${rows.map((i) => `<tr><td>${esc(i.name)}${i.sku ? ' <span class="small muted">' + esc(i.sku) + '</span>' : ''}</td><td><a href="#/purchase/${esc(i.purchase_id)}">${esc(i.purchase_number)}</a></td><td class="num">${i.qty}</td><td class="num"><b>${i.left}</b></td><td class="num">${money(i.unit_cost_gel)}</td><td class="num">${money(Math.round(i.left * i.unit_cost_gel))}</td></tr>`).join('') || '<tr><td colspan="6" class="muted">საწყობი ცარიელია. შესყიდვას სტატუსი „მიღებული“ მიანიჭეთ.</td></tr>'}</table></div>`;
+    ${rows.map((i) => `<tr><td>${esc(i.name)}${i.sku ? ' <span class="small muted">' + esc(i.sku) + '</span>' : ''}</td><td><a href="#/purchase/${esc(i.purchase_id)}">${esc(i.purchase_number)}</a></td><td class="num">${i.qty}</td><td class="num"><b>${i.left}</b></td><td class="num">${money(i.unit_cost_gel)}</td><td class="num">${money(Math.round(i.left * i.unit_cost_gel))}</td></tr>`).join('') || '<tr><td colspan="6" class="muted">საწყობი ცარიელია. შესყიდვას სტატუსი „მიღებული“ მიანიჭეთ.</td></tr>'}</table></div>
+    ${groups.length ? `<h2>როდის შეგახსენოთ შეკვეთა</h2>
+    <p class="small muted">ჩაწერეთ მინიმალური რაოდენობა. როცა ნაშთი ამ რიცხვამდე ან ქვემოთ ჩამოვა, „მთავარზე“ შეგახსენებთ. ცარიელი = არ შემახსენო. ერთი და იმავე ნაწილის შესყიდვები კოდით ჯამდება, კოდის გარეშე კი დასახელებით.</p>
+    <div class="card scroll"><table class="cards" id="mins"><tr><th>მასალა</th><th class="num">დარჩა სულ</th><th class="num">მინიმუმი</th></tr>
+    ${groups.map((g) => `<tr><td>${esc(g.name)}${g.sku ? ' <span class="small muted">' + esc(g.sku) + '</span>' : ''}${g.low ? ' <span class="small neg">მთავრდება</span>' : ''}</td><td class="num">${g.left}</td><td class="num"><input data-key="${esc(g.key)}" aria-label="მინიმუმი: ${esc(g.name)}" inputmode="decimal" value="${g.min_qty ?? ''}" style="width:110px"></td></tr>`).join('')}</table></div>` : ''}`;
+  if (!groups.length) return;
+  $('#mins').onchange = async (e) => {
+    try { await api('/materials/min', { method: 'PUT', body: { key: e.target.dataset.key, min_qty: e.target.value } }); toast('შენახულია'); if (live()) viewStock(); } catch (er) { toast(er.message); }
+  };
 }
 
 /* ---------- payroll ---------- */

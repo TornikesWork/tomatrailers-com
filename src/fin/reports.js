@@ -1,7 +1,7 @@
 import { json, bad } from './http.js';
 import { formatMinor } from './money.js';
 import { isDate } from './rates.js';
-import { stock } from './production.js';
+import { stock, stockGroups } from './production.js';
 
 const isMonth = (m) => /^\d{4}-(0[1-9]|1[0-2])$/.test(m || '');
 // Tbilisi is UTC+4 all year.
@@ -92,7 +92,8 @@ async function todo({ env }) {
   ]);
   const st = await stock(db);
   const stock_value_gel = st.reduce((t, i) => t + Math.round(Math.max(0, i.left) * i.unit_cost_gel), 0);
-  return json({ today: day, owed: owed.results, pickups: pickups.results, returns: returns.results, payroll: payroll.results, transit: transit.results, recurring: recurring.results, bank_new: bank.results[0].n, production: { open: wo.results[0].open || 0, unsold: wo.results[0].unsold || 0, stock_value_gel } });
+  const low_stock = (await stockGroups(db, st)).filter((g) => g.low);
+  return json({ today: day, low_stock, owed: owed.results, pickups: pickups.results, returns: returns.results, payroll: payroll.results, transit: transit.results, recurring: recurring.results, bank_new: bank.results[0].n, production: { open: wo.results[0].open || 0, unsold: wo.results[0].unsold || 0, stock_value_gel } });
 }
 
 /* ---------- CSV ---------- */
