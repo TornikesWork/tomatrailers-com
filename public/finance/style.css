@@ -67,3 +67,5 @@ img.preview{min-height:0;object-fit:contain;max-height:80vh}
 .chart .b:hover{outline:2px solid var(--ink);outline-offset:1px}
 .chart+details{margin-top:10px}
 .hbar{margin:8px 0}.track{height:8px;background:var(--soft);border-radius:4px;margin-top:4px}.track i{display:block;height:100%;border-radius:4px}
+.items input{min-width:70px;padding:7px 8px}.items td{padding:3px}.items td:first-child input{min-width:170px}
+form .row>div{min-width:130px}

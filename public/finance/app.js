@@ -41,8 +41,7 @@ async function accounts(force) {
 
 /* ---------- nav & router ---------- */
 function nav(route) {
-  const items = isOA() ? [['home', 'მთავარი'], ['inbox', 'შემოსულები'], ['entries', 'ჩანაწერები'], ['accounts', 'ნაშთები']] : [['inbox', 'შემოსულები']];
-  if (S.me && S.me.role === 'owner') items.push(['users', 'მომხმარებლები']);
+  const items = isOA() ? [['home', 'მთავარი'], ['inbox', 'შემოსულები'], ['purchases', 'შესყიდვები'], ['entries', 'ჩანაწერები'], ['more', 'მეტი']] : [['inbox', 'შემოსულები']];
   $('#nav').innerHTML = S.me
     ? items.map(([k, t]) => `<a href="#/${k}" class="${route === k ? 'on' : ''}">${t}</a>`).join('') + `<button id="logout" title="${esc(S.me.email)}">გასვლა</button>`
     : '';
@@ -59,8 +58,13 @@ async function route() {
   }
   if (!S.me) { nav(); return name === 'setup' ? viewSetup() : viewLogin(); }
   const r = name || (isOA() ? 'home' : 'inbox');
-  nav(r === 'doc' ? 'inbox' : r === 'quick' ? 'home' : r);
-  const views = { home: viewHome, quick: () => viewQuick(arg), inbox: viewInbox, doc: () => viewDoc(arg), entries: viewEntries, accounts: viewAccounts, users: viewUsers };
+  const SECTION = { doc: 'inbox', quick: 'home', purchase: 'purchases', accounts: 'more', parties: 'more', users: 'more' };
+  nav(SECTION[r] || r);
+  app.onclick = null;
+  const views = {
+    home: viewHome, quick: () => viewQuick(arg), inbox: viewInbox, doc: () => viewDoc(arg), entries: viewEntries,
+    purchases: viewPurchases, purchase: () => viewPurchase(arg), parties: viewParties, more: viewMore, accounts: viewAccounts, users: viewUsers,
+  };
   const v = views[r];
   if (!v || (!isOA() && r !== 'inbox' && r !== 'doc') || (r === 'users' && S.me.role !== 'owner')) { location.hash = isOA() ? '#/' : '#/inbox'; return; }
   try { await v(); } catch (e) { if (seq === route.seq) app.innerHTML = `<p class="err">${esc(e.message)}</p>`; }
@@ -422,6 +426,184 @@ async function viewQuick(kind) {
       toast(q.title.split(' ')[0] + ' ჩაიწერა');
       location.hash = '#/';
     } catch (er) { $('#qe').textContent = er.message; btn.disabled = false; }
+  };
+}
+
+/* ---------- counterparties ---------- */
+const PKIND = { supplier: 'მომწოდებელი', customer: 'კლიენტი', both: 'ორივე' };
+const dec = (minor) => (minor / 100).toFixed(2);
+const optList = (list, sel, label = (x) => x.name) => list.map((x) => `<option value="${esc(x.id)}" ${x.id === sel ? 'selected' : ''}>${esc(label(x))}</option>`).join('');
+const moneyAccountsOpts = async (extra = []) => {
+  const accs = (await accounts()).filter((a) => a.active && (isMoney(a) || extra.includes(a.id)));
+  return accs.map((a) => `<option value="${esc(a.id)}">${esc(a.code)} ${esc(a.name)}</option>`).join('');
+};
+
+async function viewParties() {
+  const live = liveCheck();
+  const { parties } = await api('/parties');
+  if (!live()) return;
+  app.innerHTML = `<h1>კონტრაგენტები</h1>
+    <p class="small muted">მომწოდებლები (მაგ. ჩინელი ქარხნები, ფორვარდერი) და კლიენტები.</p>
+    <div class="card scroll"><table><tr><th>სახელი</th><th>ტიპი</th><th>ს/კ</th><th>ქვეყანა</th><th>კონტაქტი</th><th></th></tr>
+    ${parties.map((p) => `<tr class="${p.active ? '' : 'rev'}"><td>${esc(p.name)}</td><td>${PKIND[p.kind]}</td><td>${esc(p.tax_id || '')}</td><td>${esc(p.country || '')}</td><td>${esc(p.contact || '')}</td>
+      <td><button class="btn ghost small" data-edit="${esc(p.id)}">შეცვლა</button></td></tr>`).join('') || '<tr><td colspan="6" class="muted">ჯერ არავინ არის.</td></tr>'}</table></div>
+    <h2>დამატება / შეცვლა</h2><form class="card" id="pf"><input type="hidden" name="id">
+      <div class="row"><div style="flex:3"><label>სახელი</label><input name="name" required maxlength="200"></div>
+        <div style="flex:1"><label>ტიპი</label><select name="kind">${Object.entries(PKIND).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></div></div>
+      <div class="row"><div style="flex:1"><label>საიდენტიფიკაციო კოდი</label><input name="tax_id" maxlength="60"></div><div style="flex:1"><label>ქვეყანა</label><input name="country" maxlength="60" placeholder="GE, CN…"></div>
+        <div style="flex:2"><label>კონტაქტი (ტელ., ელფოსტა, WeChat)</label><input name="contact" maxlength="200"></div></div>
+      <label>შენიშვნა</label><input name="note" maxlength="1000">
+      <label><input type="checkbox" name="active" checked> აქტიური</label>
+      <p class="err" id="pe"></p><button class="btn">შენახვა</button> <button type="reset" class="btn ghost">გასუფთავება</button></form>`;
+  const f = $('#pf');
+  $('table').onclick = (e) => {
+    const p = parties.find((x) => x.id === e.target.dataset.edit);
+    if (!p) return;
+    for (const k of ['id', 'name', 'kind', 'tax_id', 'country', 'contact', 'note']) f[k].value = p[k] || '';
+    f.active.checked = !!p.active; f.scrollIntoView({ behavior: 'smooth' });
+  };
+  f.onreset = () => { f.id.value = ''; };
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    const body = Object.fromEntries(['name', 'kind', 'tax_id', 'country', 'contact', 'note'].map((k) => [k, f[k].value]));
+    body.active = f.active.checked;
+    try {
+      if (f.id.value) await api('/parties/' + encodeURIComponent(f.id.value), { method: 'PUT', body });
+      else await api('/parties', { method: 'POST', body });
+      toast('შენახულია'); viewParties();
+    } catch (er) { $('#pe').textContent = er.message; }
+  };
+}
+
+/* ---------- purchases ---------- */
+const PSTATUS = { draft: 'მონახაზი', ordered: 'შეკვეთილი', shipped: 'გზაშია', received: 'მიღებული', closed: 'დახურული' };
+const CKIND = { payment: 'გადახდა მომწოდებელს', freight: 'ტრანსპორტი / ფორვარდერი', customs: 'ბაჟი', vat: 'იმპორტის დღგ', other: 'სხვა ხარჯი' };
+
+async function viewPurchases() {
+  const live = liveCheck();
+  const { purchases } = await api('/purchases');
+  if (!live()) return;
+  app.innerHTML = `<div class="row" style="justify-content:space-between"><h1>შესყიდვები</h1><a class="btn acc" href="#/purchase/new">+ ახალი შესყიდვა</a></div>
+    <p class="small muted">შეკვეთა მომწოდებელთან → გადახდები → ტრანსპორტი, ბაჟი, დღგ → ნაწილის საბოლოო თვითღირებულება (landed cost).</p>
+    <div class="list">${purchases.map((p) => `<a class="card entry" href="#/purchase/${esc(p.id)}" style="display:block;text-decoration:none;margin-bottom:8px">
+      <div class="row" style="justify-content:space-between"><b>${esc(p.number)}</b><span class="badge">${PSTATUS[p.status]}</span></div>
+      <div class="small muted">${esc(p.date)} · ${esc(p.supplier_name || 'მომწოდებელი არ არის მითითებული')} · ${p.item_count} პოზიცია</div>
+      <div>${money(p.goods_minor)} ${esc(p.currency)}</div></a>`).join('') || '<p class="muted">შესყიდვები ჯერ არ არის.</p>'}</div>`;
+}
+
+const itemRow = (it = {}) => `<tr>
+  <td><input name="name" value="${esc(it.name || '')}" placeholder="მაგ. ღერძი 750 კგ"></td>
+  <td><input name="sku" value="${esc(it.sku || '')}" placeholder="კოდი"></td>
+  <td><input name="qty" inputmode="decimal" value="${it.qty ?? ''}" placeholder="1"></td>
+  <td><input name="unit_price" inputmode="decimal" value="${it.unit_price_minor != null ? dec(it.unit_price_minor) : ''}" placeholder="0.00"></td>
+  <td><input name="unit_weight_kg" inputmode="decimal" value="${it.unit_weight_g ? it.unit_weight_g / 1000 : ''}" placeholder="კგ"></td>
+  <td><button type="button" class="btn danger small" data-del>✕</button></td></tr>`;
+
+async function viewPurchase(id) {
+  const live = liveCheck();
+  const isNew = id === 'new';
+  const [{ parties }, d, srcOpts] = await Promise.all([
+    api('/parties?kind=supplier'), isNew ? null : api('/purchases/' + encodeURIComponent(id)), moneyAccountsOpts(['acc-3110']),
+  ]);
+  if (!live()) return;
+  const p = d ? d.purchase : { number: '', date: today(), currency: 'USD', status: 'ordered', alloc: 'value', note: '' };
+  const calc = d && d.calc;
+  app.innerHTML = `<p><a href="#/purchases">← შესყიდვები</a></p><h1>${isNew ? 'ახალი შესყიდვა' : 'შესყიდვა ' + esc(p.number)}</h1>
+    <form class="card" id="hf">
+      <div class="row"><div style="flex:1"><label>შეკვეთის ნომერი</label><input name="number" required value="${esc(p.number)}" placeholder="PO-2026-01"></div>
+        <div style="flex:2"><label>მომწოდებელი · <a href="#/parties">დამატება</a></label><select name="supplier_id"><option value="">—</option>${optList(parties, p.supplier_id)}</select></div></div>
+      <div class="row"><div style="flex:1"><label>თარიღი</label><input type="date" name="date" required value="${esc(p.date)}"></div>
+        <div style="flex:1"><label>ვალუტა</label><select name="currency">${CUR.map((c) => `<option ${c === p.currency ? 'selected' : ''}>${c}</option>`).join('')}</select></div>
+        <div style="flex:1"><label>კურსი${p.rate_micro ? ' (ახლა ' + (p.rate_micro / 1e6).toFixed(4) + ')' : ''}</label><input name="rate" inputmode="decimal" placeholder="ცარიელი = ეროვნული ბანკი"></div></div>
+      <div class="row"><div style="flex:1"><label>სტატუსი</label><select name="status">${Object.entries(PSTATUS).map(([k, v]) => `<option value="${k}" ${k === p.status ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
+        <div style="flex:1"><label>ხარჯების განაწილება</label><select name="alloc"><option value="value" ${p.alloc === 'value' ? 'selected' : ''}>ღირებულების მიხედვით</option><option value="weight" ${p.alloc === 'weight' ? 'selected' : ''}>წონის მიხედვით</option></select></div></div>
+      <label>შენიშვნა</label><input name="note" value="${esc(p.note)}" maxlength="1000">
+      <h2>პოზიციები</h2>
+      <div class="scroll"><table class="items"><tr><th>დასახელება</th><th>კოდი</th><th>რაოდ.</th><th>ერთ. ფასი</th><th>ერთ. წონა</th><th></th></tr>
+        <tbody id="its">${(calc ? calc.items : [{}]).map(itemRow).join('')}</tbody></table></div>
+      <button type="button" class="btn ghost" id="addIt">+ პოზიცია</button>
+      <p class="err" id="he"></p><button class="btn acc">შენახვა</button>
+    </form>
+    ${calc ? `<h2>გადახდები და ხარჯები</h2><div class="card scroll"><table>
+      <tr><th>თარიღი</th><th>ტიპი</th><th class="num">თანხა</th><th class="num">₾</th><th>ბუღალტერია</th></tr>
+      ${d.costs.map((c) => `<tr><td>${esc(c.date)}</td><td>${CKIND[c.kind]}${c.note ? `<div class="small muted">${esc(c.note)}</div>` : ''}${calc && c.kind === 'vat' && c.date >= (d.vat_from || '9999') ? '<div class="small muted">ჩასათვლელი</div>' : ''}</td>
+        <td class="num">${money(c.amount_minor)} ${esc(c.currency)}</td><td class="num">${money(Math.round(c.amount_minor * c.rate_micro / 1e6))}</td>
+        <td>${c.entry_id ? '<span class="badge b-confirmed">ჩაწერილია</span>' : `<div class="row"><select data-src="${esc(c.id)}">${srcOpts}</select><button class="btn ghost small" data-post="${esc(c.id)}">ჩაწერა</button><button class="btn danger small" data-delc="${esc(c.id)}">✕</button></div>`}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">ჯერ არაფერია.</td></tr>'}
+      </table></div>
+      <form class="card" id="cf" style="margin-top:10px"><div class="row">
+        <div style="flex:2"><label>ტიპი</label><select name="kind">${Object.entries(CKIND).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></div>
+        <div style="flex:1"><label>თარიღი</label><input type="date" name="date" value="${today()}" required></div>
+        <div style="flex:1"><label>თანხა</label><input name="amount" inputmode="decimal" required></div>
+        <div style="flex:1"><label>ვალუტა</label><select name="currency">${CUR.map((c) => `<option ${c === (p.currency) ? 'selected' : ''}>${c}</option>`).join('')}</select></div>
+        <div style="flex:1"><label>კურსი</label><input name="rate" inputmode="decimal" placeholder="ავტო"></div></div>
+        <label>შენიშვნა</label><input name="note" maxlength="500" placeholder="მაგ. ავანსი 30%, ბაჟის დეკლარაცია №…">
+        <p class="err" id="ce"></p><button class="btn">დამატება</button></form>
+      <h2>საბოლოო თვითღირებულება</h2>
+      <div class="tiles">
+        <div class="card tile"><div class="small muted">საქონელი</div><div class="big">${money(calc.goods_minor)} ${esc(p.currency)}</div><div class="small muted">${money(calc.goods_gel)} ₾</div></div>
+        <div class="card tile"><div class="small muted">გადახდილი მომწოდებელთან</div><div class="big">${money(calc.paid_minor)} ${esc(p.currency)}</div><div class="small muted">დარჩა: ${money(calc.supplier_balance_minor)} ${esc(p.currency)}</div></div>
+        <div class="card tile"><div class="small muted">დამატებითი ხარჯები</div><div class="big">${money(calc.extra_gel)} ₾</div><div class="small muted">ტრანსპ. ${money(calc.by_kind.freight)} · ბაჟი ${money(calc.by_kind.customs)} · დღგ ${money(calc.by_kind.vat)} · სხვა ${money(calc.by_kind.other)}</div></div>
+        <div class="card tile"><div class="small muted">სულ თვითღირებულება</div><div class="big">${money(calc.landed_gel)} ₾</div>${calc.vat_recoverable_gel ? `<div class="small muted">+ ჩასათვლელი დღგ ${money(calc.vat_recoverable_gel)} ₾ (არ შედის)</div>` : ''}</div>
+      </div>
+      <div class="card scroll"><table><tr><th>პოზიცია</th><th class="num">რაოდ.</th><th class="num">საქონელი ₾</th><th class="num">ხარჯის წილი ₾</th><th class="num">სულ ₾</th><th class="num">1 ცალი ₾</th></tr>
+        ${calc.items.map((i) => `<tr><td>${esc(i.name)}${i.sku ? ` <span class="small muted">${esc(i.sku)}</span>` : ''}</td><td class="num">${i.qty}</td><td class="num">${money(i.goods_gel)}</td><td class="num">${money(i.extra_gel)}</td><td class="num">${money(i.landed_gel)}</td><td class="num"><b>${money(i.unit_landed_gel)}</b></td></tr>`).join('')}</table>
+        <p class="small muted">ხარჯები განაწილდა ${calc.alloc_used === 'weight' ? 'წონის' : 'ღირებულების'} მიხედვით.${p.alloc === 'weight' && calc.alloc_used !== 'weight' ? ' წონა მითითებული არ არის, ამიტომ გამოყენებულია ღირებულება.' : ''} ${d.vat_from ? 'დღგ-ის გადამხდელი ' + esc(d.vat_from) + '-დან: ამ თარიღიდან იმპორტის დღგ თვითღირებულებაში არ შედის.' : 'კომპანია დღგ-ის გადამხდელად არ არის მონიშნული, ამიტომ იმპორტის დღგ თვითღირებულებაში შედის („მეტი → პარამეტრები“).'}</p></div>` : ''}`;
+  const tb = $('#its');
+  $('#addIt').onclick = () => tb.insertAdjacentHTML('beforeend', itemRow());
+  tb.onclick = (e) => { if (e.target.dataset.del !== undefined) e.target.closest('tr').remove(); };
+  const hf = $('#hf');
+  hf.onsubmit = async (e) => {
+    e.preventDefault();
+    const items = $$('tr', tb).map((tr) => Object.fromEntries($$('input', tr).map((i) => [i.name, i.value.trim()]))).filter((it) => it.name || it.qty || it.unit_price);
+    const body = { number: hf.number.value, supplier_id: hf.supplier_id.value || null, date: hf.date.value, currency: hf.currency.value, status: hf.status.value, alloc: hf.alloc.value, note: hf.note.value, items };
+    if (hf.rate.value.trim()) body.rate = hf.rate.value.trim();
+    try {
+      const r = isNew ? await api('/purchases', { method: 'POST', body }) : await api('/purchases/' + encodeURIComponent(id), { method: 'PUT', body });
+      toast('შენახულია');
+      if (isNew) location.hash = '#/purchase/' + r.purchase.id; else viewPurchase(id);
+    } catch (er) { $('#he').textContent = er.message; }
+  };
+  if (!calc) return;
+  const cf = $('#cf');
+  cf.onsubmit = async (e) => {
+    e.preventDefault();
+    const body = { kind: cf.kind.value, date: cf.date.value, amount: cf.amount.value, currency: cf.currency.value, note: cf.note.value };
+    if (cf.rate.value.trim()) body.rate = cf.rate.value.trim();
+    try { await api(`/purchases/${encodeURIComponent(id)}/costs`, { method: 'POST', body }); toast('დაემატა'); viewPurchase(id); } catch (er) { $('#ce').textContent = er.message; }
+  };
+  app.onclick = async (e) => {
+    const t = e.target;
+    if (t.dataset.post) {
+      const src = $(`select[data-src="${t.dataset.post}"]`).value;
+      if (!confirm('ჩაიწეროს ბუღალტერიაში? ჩაწერილს მხოლოდ შებრუნებით შეცვლით.')) return;
+      try { await api(`/purchases/${encodeURIComponent(id)}/costs/${encodeURIComponent(t.dataset.post)}/post`, { method: 'POST', body: { account_id: src } }); toast('ჩაიწერა'); viewPurchase(id); } catch (er) { alert(er.message); }
+    } else if (t.dataset.delc) {
+      if (!confirm('წაიშალოს?')) return;
+      try { await api(`/purchases/${encodeURIComponent(id)}/costs/${encodeURIComponent(t.dataset.delc)}`, { method: 'DELETE' }); viewPurchase(id); } catch (er) { alert(er.message); }
+    }
+  };
+}
+
+/* ---------- more / settings ---------- */
+async function viewMore() {
+  const live = liveCheck();
+  const { settings } = await api('/settings');
+  if (!live()) return;
+  const owner = S.me.role === 'owner';
+  app.innerHTML = `<h1>მეტი</h1>
+    <div class="tiles">
+      <a class="card tile" href="#/accounts" style="text-decoration:none"><b>ნაშთები და ანგარიშთა გეგმა</b><div class="small muted">ბალანსი ყველა ანგარიშზე</div></a>
+      <a class="card tile" href="#/parties" style="text-decoration:none"><b>კონტრაგენტები</b><div class="small muted">მომწოდებლები და კლიენტები</div></a>
+      ${owner ? '<a class="card tile" href="#/users" style="text-decoration:none"><b>მომხმარებლები</b><div class="small muted">ბუღალტერი, თანამშრომლები</div></a>' : ''}
+    </div>
+    <h2>დღგ</h2><form class="card" id="vf">
+      <p class="small muted">დღგ-ის გადამხდელად რეგისტრაციის თარიღი. ამ თარიღიდან იმპორტზე გადახდილი დღგ ჩასათვლელად (1810) აღირიცხება და თვითღირებულებაში აღარ შედის. ცარიელი = ჯერ არ ხართ რეგისტრირებული. ჩათვლის წესები გადაამოწმეთ rs.ge-ზე ან ბუღალტერთან.</p>
+      <div class="row"><div><label>რეგისტრაციის თარიღი</label><input type="date" name="date" value="${esc(settings.vat_from || '')}" ${owner ? '' : 'disabled'}></div>
+      ${owner ? '<button class="btn">შენახვა</button>' : ''}</div></form>`;
+  const vf = $('#vf');
+  if (owner) vf.onsubmit = async (e) => {
+    e.preventDefault();
+    try { await api('/settings/vat_from', { method: 'PUT', body: { date: vf.date.value } }); toast('შენახულია'); } catch (er) { alert(er.message); }
   };
 }
 

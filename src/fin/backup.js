@@ -1,12 +1,15 @@
 import { json, bad } from './http.js';
 
-const TABLES = ['fin_users', 'fin_accounts', 'fin_rates', 'fin_entries', 'fin_lines', 'fin_documents', 'fin_audit', 'fin_settings'];
+// Every finance table except short-lived login data, so new modules are backed up automatically.
+const SKIP = ['fin_sessions', 'fin_login_attempts'];
 
 // Daily JSON dump to R2. Password hashes and sessions are left out on purpose:
 // after a restore every user sets a new password.
 export async function backupToR2(env, now = new Date()) {
   const tables = {};
-  for (const t of TABLES) {
+  const names = (await env.DB.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'fin\_%' ESCAPE '\\' ORDER BY name").all())
+    .results.map((r) => r.name).filter((n) => !SKIP.includes(n));
+  for (const t of names) {
     const { results } = await env.DB.prepare(`SELECT * FROM ${t}`).all();
     tables[t] = t === 'fin_users' ? results.map(({ pw_hash, pw_salt, ...u }) => u) : results;
   }
