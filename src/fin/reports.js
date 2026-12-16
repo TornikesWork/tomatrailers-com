@@ -71,11 +71,13 @@ async function todo({ env }) {
        WHERE s.status IN ('reserved','delivered') GROUP BY s.id HAVING balance_minor > 0 ORDER BY s.status DESC, s.date LIMIT 20`
     ),
     db.prepare(
-      `SELECT b.id, b.start_date, b.customer_name, u.name AS unit FROM fin_bookings b JOIN fin_rental_units u ON u.id = b.unit_id
+      `SELECT b.id, b.start_date, COALESCE(c.name, b.customer_name) AS customer_name, u.name AS unit FROM fin_bookings b
+       JOIN fin_rental_units u ON u.id = b.unit_id LEFT JOIN fin_parties c ON c.id = b.customer_id
        WHERE b.status = 'booked' AND b.start_date <= ? ORDER BY b.start_date LIMIT 20`
     ).bind(soon),
     db.prepare(
-      `SELECT b.id, b.end_date, b.customer_name, u.name AS unit FROM fin_bookings b JOIN fin_rental_units u ON u.id = b.unit_id
+      `SELECT b.id, b.end_date, COALESCE(c.name, b.customer_name) AS customer_name, u.name AS unit FROM fin_bookings b
+       JOIN fin_rental_units u ON u.id = b.unit_id LEFT JOIN fin_parties c ON c.id = b.customer_id
        WHERE b.status = 'active' AND b.end_date <= ? ORDER BY b.end_date LIMIT 20`
     ).bind(soon),
     db.prepare(

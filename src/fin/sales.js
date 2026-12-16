@@ -101,7 +101,8 @@ async function fields(db, b, base, fetchFn) {
   if (s.price_minor == null || s.cost_gel == null) throw new LedgerError('არასწორი ფასი ან თვითღირებულება');
   if (s.customer_id && !(await db.prepare('SELECT 1 FROM fin_parties WHERE id = ?').bind(s.customer_id).first())) throw new LedgerError('კლიენტი ვერ მოიძებნა');
   if (s.product_id && !(await db.prepare('SELECT 1 FROM fin_products WHERE id = ?').bind(s.product_id).first())) throw new LedgerError('პროდუქტი ვერ მოიძებნა');
-  if (!base.rate_micro || b.currency !== undefined || b.rate !== undefined || b.date !== undefined) {
+  // The form always sends date and currency: look the rate up again only when they really changed, so a hand-entered rate survives a save.
+  if (!base.rate_micro || b.rate !== undefined || s.currency !== base.currency || s.date !== base.date) {
     if (!s.revenue_entry_id) s.rate_micro = await resolveRate(db, s.date, s.currency, b.rate, fetchFn);
   }
   return s;

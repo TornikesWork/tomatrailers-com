@@ -4,8 +4,9 @@ const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const app = $('#app');
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const money = (m) => { const n = Math.abs(m || 0); const s = Math.floor(n / 100).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + ',' + String(n % 100).padStart(2, '0'); return (m < 0 ? '−' : '') + s; };
-const today = () => new Date().toISOString().slice(0, 10);
+const money = (m) => { const n = Math.abs(m || 0); const s = Math.floor(n / 100).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '\u00a0') + ',' + String(n % 100).padStart(2, '0'); return (m < 0 ? '−' : '') + s; };
+// Tbilisi is UTC+4 all year; plain UTC would give yesterday between 00:00 and 04:00.
+const today = () => new Date(Date.now() + 4 * 3600e3).toISOString().slice(0, 10);
 const dt = (ms) => new Date(ms).toLocaleString('ka-GE', { dateStyle: 'short', timeStyle: 'short' });
 const S = { me: null, accounts: null };
 const ROLE = { owner: 'მფლობელი', accountant: 'ბუღალტერი', staff: 'თანამშრომელი' };
@@ -18,6 +19,21 @@ const badge = (s) => `<span class="badge b-${esc(s)}">${esc(STATUS[s] || s)}</sp
 
 function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), 2600); }
 
+// The server's few technical messages, in Georgian.
+const ERR_KA = { 'Not found': 'ვერ მოიძებნა.', 'Invalid request': 'მოთხოვნა არასწორია. განაახლეთ გვერდი და სცადეთ თავიდან.', Forbidden: 'ამის უფლება არ გაქვთ.', Unauthorized: 'შესვლის ვადა გავიდა. განაახლეთ გვერდი და თავიდან შედით.', 'Server error': 'სერვერის შეცდომა. სცადეთ თავიდან.', 'Method not allowed': 'ეს მოქმედება მიუწვდომელია.' };
+// Phones show table.cards as one card per row: every cell gets its column title as a label.
+function labelCells() {
+  $$('table.cards', app).forEach((t) => {
+    const heads = [...t.rows[0].cells].map((h) => h.textContent.trim());
+    [...t.rows].slice(1).forEach((r) => [...r.cells].forEach((c, i) => {
+      if (i && c.colSpan === 1 && heads[i]) c.dataset.l = heads[i];
+      if (/^\d{4}-\d{2}-\d{2}$/.test(c.textContent.trim())) c.classList.add('nw');
+    }));
+  });
+}
+new MutationObserver(labelCells).observe(app, { childList: true, subtree: true });
+window.addEventListener('unhandledrejection', (e) => toast(e.reason?.message || 'შეცდომა'));
+
 async function api(path, { method = 'GET', body, raw, headers = {} } = {}) {
   const opt = { method, headers: { ...headers }, credentials: 'same-origin' };
   if (raw !== undefined) opt.body = raw;
@@ -25,12 +41,12 @@ async function api(path, { method = 'GET', body, raw, headers = {} } = {}) {
   opt.redirect = 'manual'; // Cloudflare Access redirects to its login page when its session expires
   let r;
   try { r = await fetch('/api/fin' + path, opt); }
-  catch { const e = new Error('საიტს ვერ ვუკავშირდები. შეამოწმე ინტერნეტი, ან განაახლე გვერდი.'); e.status = 0; throw e; }
+  catch { const e = new Error('საიტს ვერ ვუკავშირდები. შეამოწმეთ ინტერნეტი ან განაახლეთ გვერდი.'); e.status = 0; throw e; }
   if (r.type === 'opaqueredirect' || r.status === 0) {
-    const e = new Error('შესვლის ვადა გავიდა. განაახლე გვერდი და ელფოსტის კოდით თავიდან შედი.'); e.status = 0; throw e;
+    const e = new Error('შესვლის ვადა გავიდა. განაახლეთ გვერდი და ელფოსტის კოდით თავიდან შედით.'); e.status = 0; throw e;
   }
   const data = (r.headers.get('content-type') || '').includes('json') ? await r.json() : null;
-  if (!r.ok) { const e = new Error((data && data.error) || 'შეცდომა ' + r.status); e.status = r.status; e.data = data; throw e; }
+  if (!r.ok) { const e = new Error((data && (ERR_KA[data.error] || data.error)) || 'შეცდომა ' + r.status); e.status = r.status; e.data = data; throw e; }
   return data;
 }
 
@@ -319,11 +335,15 @@ async function viewEntries() {
     <input type="date" name="from" value="${m}-01" style="width:auto"><input type="date" name="to" value="${today()}" style="width:auto">
     <button class="btn ghost">ჩვენება</button></form><div id="ents" class="card" style="margin-top:12px"></div>`;
   const live = liveCheck();
-  const load = async () => {
-    const q = new URLSearchParams(new FormData($('#flt'))).toString();
+  const PAGE = 100;
+  const load = async (offset = 0) => {
+    const q = new URLSearchParams(new FormData($('#flt')));
+    q.set('limit', PAGE); q.set('offset', offset);
     const { entries } = await api('/entries?' + q);
     if (!live()) return;
-    $('#ents').innerHTML = entries.length ? entries.map((e) => `<div class="entry ${e.status === 'reversed' ? 'rev' : ''}">
+    const more = $('#moreE');
+    if (more) more.remove();
+    const html = entries.length || offset ? entries.map((e) => `<div class="entry ${e.status === 'reversed' ? 'rev' : ''}">
       <div class="row" style="justify-content:space-between"><div><b>${esc(e.date)}</b> · ${esc(e.memo || '—')}${e.reverses_id ? ' <span class="badge">შებრუნება</span>' : ''}${e.status === 'reversed' ? ' <span class="badge">შებრუნებულია</span>' : ''}${e.document_id ? ` <a class="small" href="#/doc/${esc(e.document_id)}">📎 დოკუმენტი</a>` : ''}
         <div class="small muted">${esc(e.created_by_name || '')}</div></div>
         ${e.status === 'posted' && !e.reverses_id ? `<button class="btn danger" data-rev="${esc(e.id)}">შებრუნება</button>` : ''}</div>
@@ -331,9 +351,12 @@ async function viewEntries() {
       ${e.lines.map((l) => `<tr><td>${esc(l.code)} ${esc(l.account_name)}${l.currency !== 'GEL' ? `<div class="small muted">${money(l.amount_minor)} ${esc(l.currency)} @ ${(l.rate_micro / 1e6).toFixed(4)}</div>` : ''}</td>
         <td class="num">${l.debit_gel ? money(l.debit_gel) : ''}</td><td class="num">${l.credit_gel ? money(l.credit_gel) : ''}</td></tr>`).join('')}</table></div>`).join('')
       : '<p class="muted">ამ პერიოდში ჩანაწერები არ არის.</p>';
+    const next = entries.length === PAGE ? `<p id="moreE"><button class="btn ghost" data-more="${offset + PAGE}">მეტის ჩვენება</button></p>` : '';
+    if (offset) $('#ents').insertAdjacentHTML('beforeend', html + next); else $('#ents').innerHTML = html + next;
   };
   $('#flt').onsubmit = (e) => { e.preventDefault(); load(); };
   $('#ents').onclick = async (e) => {
+    if (e.target.dataset.more) { e.target.disabled = true; return load(Number(e.target.dataset.more)); }
     const id = e.target.dataset.rev;
     if (!id) return;
     const memo = prompt('შებრუნების მიზეზი:');
@@ -359,7 +382,7 @@ async function viewHome() {
   const catMax = Math.max(1, ...d.categories.map((c) => c.amount_gel));
   const owedGel = td.owed.filter((x) => x.currency === 'GEL').reduce((t, x) => t + x.balance_minor, 0);
   const pending = d.inbox.new + d.inbox.extracted + d.inbox.failed;
-  const from = d.month + '-01', to = today().slice(0, 7) === d.month ? today() : d.month + '-31';
+  const from = d.month + '-01', to = today();
   app.innerHTML = `<h1>მთავარი</h1>
     <div class="row quick">
       <a class="btn acc" href="#/quick/expense">− ხარჯი</a>
@@ -376,7 +399,7 @@ async function viewHome() {
       <div class="card tile"><div class="small muted">შემოსავალი · ${mLabel(cur.month)}</div><div class="big">${money(cur.income_gel)} ₾</div></div>
       <div class="card tile"><div class="small muted">ხარჯი · ${mLabel(cur.month)}</div><div class="big">${money(cur.expense_gel)} ₾</div></div>
       ${td.production && (td.production.open || td.production.unsold || td.production.stock_value_gel) ? `<a class="card tile" href="#/production" style="text-decoration:none"><div class="small muted">წარმოება · საწყობი</div><div class="big">${td.production.open} მიმდინარე</div><div class="small muted">${td.production.unsold ? td.production.unsold + ' მზა, გასაყიდი · ' : ''}მარაგი ${money(td.production.stock_value_gel)} ₾</div></a>` : ''}
-      <div class="card tile"><div class="small muted">შედეგი · ${mLabel(cur.month)}</div><div class="big ${res < 0 ? 'neg' : 'pos'}">${res < 0 ? '' : '+'}${money(res)} ₾</div></div>
+      <div class="card tile"><div class="small muted">შედეგი · ${mLabel(cur.month)}</div><div class="big ${res < 0 ? 'neg' : res > 0 ? 'pos' : ''}">${res > 0 ? '+' : ''}${money(res)} ₾</div></div>
     </div>
     <div class="grid2">
       <div class="card"><h2 style="margin-top:0">ფული ანგარიშებზე</h2>
@@ -500,7 +523,7 @@ async function viewParties() {
   if (!live()) return;
   app.innerHTML = `<h1>კონტრაგენტები</h1>
     <p class="small muted">მომწოდებლები (მაგ. ჩინელი ქარხნები, ფორვარდერი) და კლიენტები.</p>
-    <div class="card scroll"><table><tr><th>სახელი</th><th>ტიპი</th><th>ს/კ</th><th>ქვეყანა</th><th>კონტაქტი</th><th></th></tr>
+    <div class="card scroll"><table class="cards"><tr><th>სახელი</th><th>ტიპი</th><th>ს/კ</th><th>ქვეყანა</th><th>კონტაქტი</th><th></th></tr>
     ${parties.map((p) => `<tr class="${p.active ? '' : 'rev'}"><td><a href="#/party/${esc(p.id)}">${esc(p.name)}</a></td><td>${PKIND[p.kind]}</td><td>${esc(p.tax_id || '')}</td><td>${esc(p.country || '')}</td><td>${esc(p.contact || '')}</td>
       <td><button class="btn ghost small" data-edit="${esc(p.id)}">შეცვლა</button></td></tr>`).join('') || '<tr><td colspan="6" class="muted">ჯერ არავინ არის.</td></tr>'}</table></div>
     <h2>დამატება / შეცვლა</h2><form class="card" id="pf"><input type="hidden" name="id">
@@ -540,7 +563,7 @@ async function viewPurchases() {
   const { purchases } = await api('/purchases');
   if (!live()) return;
   app.innerHTML = `<div class="row" style="justify-content:space-between"><h1>შესყიდვები</h1><a class="btn acc" href="#/purchase/new">+ ახალი შესყიდვა</a></div>
-    <p class="small muted">შეკვეთა მომწოდებელთან → გადახდები → ტრანსპორტი, ბაჟი, დღგ → ნაწილის საბოლოო თვითღირებულება (landed cost).</p>
+    <p class="small muted">შეკვეთა მომწოდებელთან → გადახდები → ტრანსპორტი, ბაჟი, დღგ → ნაწილის საბოლოო თვითღირებულება.</p>
     <div class="list">${purchases.map((p) => `<a class="card entry" href="#/purchase/${esc(p.id)}" style="display:block;text-decoration:none;margin-bottom:8px">
       <div class="row" style="justify-content:space-between"><b>${esc(p.number)}</b><span class="badge">${PSTATUS[p.status]}</span></div>
       <div class="small muted">${esc(p.date)} · ${esc(p.supplier_name || 'მომწოდებელი არ არის მითითებული')} · ${p.item_count} პოზიცია</div>
@@ -570,7 +593,7 @@ async function viewPurchase(id) {
         <div style="flex:2"><label>მომწოდებელი · <a href="#/parties">დამატება</a></label><select name="supplier_id"><option value="">—</option>${optList(parties, p.supplier_id)}</select></div></div>
       <div class="row"><div style="flex:1"><label>თარიღი</label><input type="date" name="date" required value="${esc(p.date)}"></div>
         <div style="flex:1"><label>ვალუტა</label><select name="currency">${CUR.map((c) => `<option ${c === p.currency ? 'selected' : ''}>${c}</option>`).join('')}</select></div>
-        <div style="flex:1"><label>კურსი${p.rate_micro ? ' (ახლა ' + (p.rate_micro / 1e6).toFixed(4) + ')' : ''}</label><input name="rate" inputmode="decimal" placeholder="ცარიელი = ეროვნული ბანკი"></div></div>
+        <div style="flex:1"><label>კურსი${p.rate_micro ? ' (ახლა ' + (p.rate_micro / 1e6).toFixed(4) + ')' : ''}</label><input name="rate" inputmode="decimal" placeholder="${p.rate_micro ? 'ცარიელი = არ იცვლება' : 'ცარიელი = ეროვნული ბანკი'}"></div></div>
       <div class="row"><div style="flex:1"><label>სტატუსი</label><select name="status">${Object.entries(PSTATUS).map(([k, v]) => `<option value="${k}" ${k === p.status ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
         <div style="flex:1"><label>ხარჯების განაწილება</label><select name="alloc"><option value="value" ${p.alloc === 'value' ? 'selected' : ''}>ღირებულების მიხედვით</option><option value="weight" ${p.alloc === 'weight' ? 'selected' : ''}>წონის მიხედვით</option></select></div></div>
       <label>შენიშვნა</label><input name="note" value="${esc(p.note)}" maxlength="1000">
@@ -601,7 +624,7 @@ async function viewPurchase(id) {
         <div class="card tile"><div class="small muted">დამატებითი ხარჯები</div><div class="big">${money(calc.extra_gel)} ₾</div><div class="small muted">ტრანსპ. ${money(calc.by_kind.freight)} · ბაჟი ${money(calc.by_kind.customs)} · დღგ ${money(calc.by_kind.vat)} · სხვა ${money(calc.by_kind.other)}</div></div>
         <div class="card tile"><div class="small muted">სულ თვითღირებულება</div><div class="big">${money(calc.landed_gel)} ₾</div>${calc.vat_recoverable_gel ? `<div class="small muted">+ ჩასათვლელი დღგ ${money(calc.vat_recoverable_gel)} ₾ (არ შედის)</div>` : ''}</div>
       </div>
-      <div class="card scroll"><table><tr><th>პოზიცია</th><th class="num">რაოდ.</th><th class="num">საქონელი ₾</th><th class="num">ხარჯის წილი ₾</th><th class="num">სულ ₾</th><th class="num">1 ცალი ₾</th></tr>
+      <div class="card scroll"><table class="cards"><tr><th>პოზიცია</th><th class="num">რაოდ.</th><th class="num">საქონელი ₾</th><th class="num">ხარჯის წილი ₾</th><th class="num">სულ ₾</th><th class="num">1 ცალი ₾</th></tr>
         ${calc.items.map((i) => `<tr><td>${esc(i.name)}${i.sku ? ` <span class="small muted">${esc(i.sku)}</span>` : ''}</td><td class="num">${i.qty}</td><td class="num">${money(i.goods_gel)}</td><td class="num">${money(i.extra_gel)}</td><td class="num">${money(i.landed_gel)}</td><td class="num"><b>${money(i.unit_landed_gel)}</b></td></tr>`).join('')}</table>
         <p class="small muted">ხარჯები განაწილდა ${calc.alloc_used === 'weight' ? 'წონის' : 'ღირებულების'} მიხედვით.${p.alloc === 'weight' && calc.alloc_used !== 'weight' ? ' წონა მითითებული არ არის, ამიტომ გამოყენებულია ღირებულება.' : ''} ${d.vat_from ? 'დღგ-ის გადამხდელი ' + esc(d.vat_from) + '-დან: ამ თარიღიდან იმპორტის დღგ თვითღირებულებაში არ შედის.' : 'კომპანია დღგ-ის გადამხდელად არ არის მონიშნული, ამიტომ იმპორტის დღგ თვითღირებულებაში შედის („მეტი → პარამეტრები“).'}</p></div>` : ''}`;
   const tb = $('#its');
@@ -648,7 +671,7 @@ async function viewProducts() {
   if (!live()) return;
   app.innerHTML = `<h1>პროდუქცია</h1>
     <p class="small muted">მოდელები, რომლებსაც ყიდით. ფასი და სავარაუდო თვითღირებულება (მასალა + შრომა) გაყიდვისას ავტომატურად ჩაიწერება.</p>
-    <div class="card scroll"><table><tr><th>მოდელი</th><th>ტიპი</th><th class="num">ფასი ₾</th><th class="num">თვითღირ. ₾</th><th class="num">მარჟა</th><th></th></tr>
+    <div class="card scroll"><table class="cards"><tr><th>მოდელი</th><th>ტიპი</th><th class="num">ფასი ₾</th><th class="num">თვითღირ. ₾</th><th class="num">მარჟა</th><th></th></tr>
     ${products.map((p) => `<tr class="${p.active ? '' : 'rev'}"><td>${esc(p.name)}</td><td>${PRKIND[p.kind]}</td><td class="num">${money(p.price_minor)}</td><td class="num">${money(p.cost_minor)}</td>
       <td class="num">${p.price_minor ? Math.round(((p.price_minor - p.cost_minor) / p.price_minor) * 100) + '%' : '—'}</td><td><button class="btn ghost small" data-edit="${esc(p.id)}">შეცვლა</button></td></tr>`).join('') || '<tr><td colspan="6" class="muted">ჯერ არაფერია.</td></tr>'}</table></div>
     <h2>დამატება / შეცვლა</h2><form class="card" id="prf"><input type="hidden" name="id">
@@ -712,8 +735,8 @@ async function viewSale(id) {
         <div style="flex:1"><label>სერიული / VIN</label><input name="serial" value="${esc(s.serial || '')}"></div></div>
       <div class="row"><div style="flex:1"><label>ფასი</label><input name="price" inputmode="decimal" required value="${d ? dec(s.price_minor) : ''}" ${locked ? 'disabled' : ''}></div>
         <div style="flex:1"><label>ვალუტა</label><select name="currency" ${locked ? 'disabled' : ''}>${CUR.map((x) => `<option ${x === s.currency ? 'selected' : ''}>${x}</option>`).join('')}</select></div>
-        <div style="flex:1"><label>კურსი</label><input name="rate" inputmode="decimal" placeholder="ავტო" ${locked ? 'disabled' : ''}></div>
-        <div style="flex:1"><label>თვითღირებულება ₾</label><input name="cost" inputmode="decimal" value="${d ? dec(s.cost_gel) : ''}" placeholder="მასალა + შრომა" ${locked ? 'disabled' : ''}></div></div>
+        <div style="flex:1"><label>კურსი${s.rate_micro && s.currency !== 'GEL' ? ' (ახლა ' + (s.rate_micro / 1e6).toFixed(4) + ')' : ''}</label><input name="rate" inputmode="decimal" placeholder="${d ? 'არ იცვლება' : 'ავტო'}" ${locked ? 'disabled' : ''}></div>
+        <div style="flex:1"><label>თვითღირებულება ₾</label><input name="cost" inputmode="decimal" value="${d || wo ? dec(s.cost_gel) : ''}" placeholder="მასალა + შრომა" ${locked || wo ? 'disabled' : ''}></div></div>
       ${!locked && !closed ? `<label>სტატუსი</label><select name="status"><option value="quote" ${s.status === 'quote' ? 'selected' : ''}>შეთავაზება</option><option value="reserved" ${s.status === 'reserved' ? 'selected' : ''}>დაჯავშნილი</option></select>` : ''}
       <label>შენიშვნა</label><input name="note" value="${esc(s.note)}" maxlength="1000">
       <p class="err" id="se"></p>${closed ? '' : '<button class="btn acc">შენახვა</button>'}
@@ -723,7 +746,7 @@ async function viewSale(id) {
       <div class="card tile"><div class="small muted">გადახდილი</div><div class="big">${money(c.paid_minor)} ${esc(s.currency)}</div><div class="small ${c.balance_minor > 0 ? 'neg' : 'pos'}">დარჩა ${money(c.balance_minor)} ${esc(s.currency)}</div></div>
       <div class="card tile"><div class="small muted">მოგება</div><div class="big ${c.profit_gel < 0 ? 'neg' : 'pos'}">${money(c.profit_gel)} ₾</div><div class="small muted">${c.net_gel ? Math.round((c.profit_gel / c.net_gel) * 100) + '% მარჟა' : ''}</div></div>
     </div>
-    <h2>გადახდები</h2><div class="card scroll"><table><tr><th>თარიღი</th><th>სად შემოვიდა</th><th class="num">თანხა</th><th>შენიშვნა</th></tr>
+    <h2>გადახდები</h2><div class="card scroll"><table class="cards"><tr><th>თარიღი</th><th>სად შემოვიდა</th><th class="num">თანხა</th><th>შენიშვნა</th></tr>
       ${d.payments.map((p) => `<tr><td>${esc(p.date)}</td><td>${esc(p.code)} ${esc(p.account_name)}</td><td class="num">${money(p.amount_minor)} ${esc(p.currency)}</td><td>${esc(p.note)}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">ჯერ არ არის.</td></tr>'}</table></div>
     ${closed ? '' : `<form class="card" id="payf" style="margin-top:10px"><div class="row">
       <div style="flex:1"><label>თარიღი</label><input type="date" name="date" value="${today()}" required></div>
@@ -802,8 +825,8 @@ async function viewRentals(month) {
   app.innerHTML = `<div class="row" style="justify-content:space-between"><h1>ქირა</h1><a class="btn acc" href="#/booking/new">+ ჯავშანი</a></div>
     <div class="row" style="margin-bottom:12px"><a class="btn ghost" href="#/rentals/${shiftMonth(m, -1)}">←</a><b>${mLabel(m)}</b><a class="btn ghost" href="#/rentals/${shiftMonth(m, 1)}">→</a>
       <span class="small muted" style="margin-inline-start:auto">დატვირთვა: <b>${d.occupancy.percent}%</b> (${d.occupancy.booked_days} / ${d.occupancy.capacity_days} დღე)</span></div>
-    ${d.units.length ? `<div class="card scroll"><table class="cal"><tr><th>ერთეული</th>${dayNums.map((x) => `<th class="${x === todayDay ? 'today' : ''}">${x}</th>`).join('')}<th class="num">%</th></tr>
-      ${d.units.map((u) => `<tr><td class="unit">${esc(u.name)}</td>${dayNums.map((x) => `<td class="${x === todayDay ? 'today' : ''}">${cell(u, x)}</td>`).join('')}<td class="num">${Math.round((d.occupancy.by_unit[u.id] / n) * 100)}</td></tr>`).join('')}
+    ${d.units.length ? `<div class="card scroll"><table class="cal"><tr><th class="unit">ერთეული</th>${dayNums.map((x) => `<th class="${x === todayDay ? 'today' : ''}">${x}</th>`).join('')}<th class="num">%</th></tr>
+      ${d.units.map((u) => `<tr><td class="unit" title="${esc(u.name)}">${esc(u.name)}</td>${dayNums.map((x) => `<td class="${x === todayDay ? 'today' : ''}">${cell(u, x)}</td>`).join('')}<td class="num">${Math.round((d.occupancy.by_unit[u.id] / n) * 100)}</td></tr>`).join('')}
     </table></div><p class="small muted">ცარიელ უჯრაზე დაჭერა ქმნის ჯავშანს იმ დღიდან. დაბრუნების დღე თავისუფალია ახალი გატანისთვის.</p>`
     : '<p class="muted">ჯერ ერთეული არ გაქვთ. დაამატეთ ქვემოთ.</p>'}
     <h2>ჯავშნები · ${mLabel(m)}</h2>
@@ -812,9 +835,11 @@ async function viewRentals(month) {
       <div class="small muted">${esc(b.start_date)} → ${esc(b.end_date)} · ${dayDiff(b.start_date, b.end_date)} დღე</div>
       <div>${money(b.price_minor)} ₾${b.price_minor - b.rent_paid > 0 ? ` · <span class="neg">დარჩა ${money(b.price_minor - b.rent_paid)}</span>` : ' · <span class="pos">გადახდილია</span>'}</div></a>`).join('') || '<p class="muted">ამ თვეში ჯავშანი არ არის.</p>'}</div>
     <h2>ერთეულები</h2><div id="units"></div>`;
+  const td = $('.cal th.today'); // on a phone the month is wider than the screen: start at today
+  if (td) { const box = td.closest('.scroll'); box.scrollLeft += td.getBoundingClientRect().left - $('.cal th.unit').getBoundingClientRect().right - 26; }
   const { units } = await api('/rental-units');
   if (!live()) return;
-  $('#units').innerHTML = `<div class="card scroll"><table><tr><th>სახელი</th><th class="num">დღიური ₾</th><th class="num">გირაო ₾</th><th></th></tr>
+  $('#units').innerHTML = `<div class="card scroll" ${units.length ? '' : 'hidden'}><table><tr><th>სახელი</th><th class="num">დღიური ₾</th><th class="num">გირაო ₾</th><th></th></tr>
     ${units.map((u) => `<tr class="${u.active ? '' : 'rev'}"><td>${esc(u.name)}</td><td class="num">${money(u.daily_rate_minor)}</td><td class="num">${money(u.deposit_minor)}</td><td><button class="btn ghost small" data-edit="${esc(u.id)}">შეცვლა</button></td></tr>`).join('')}</table></div>
     <form class="card" id="uf" style="margin-top:10px"><input type="hidden" name="id"><div class="row">
       <div style="flex:2"><label>სახელი</label><input name="name" required placeholder="მაგ. Teardrop #1 (თეთრი)"></div>
@@ -862,11 +887,11 @@ async function viewBooking(arg) {
         <div style="flex:1"><label>გირაო ₾</label><input name="deposit" inputmode="decimal" value="${d ? dec(k.deposit_minor) : ''}" placeholder="ერთეულიდან"></div>
         ${d ? `<div style="flex:1"><label>სტატუსი</label><select name="status">${Object.entries(BSTATUS).map(([x, v]) => `<option value="${x}" ${x === k.status ? 'selected' : ''}>${v}</option>`).join('')}</select></div>` : ''}</div>
       <label>შენიშვნა</label><input name="note" value="${esc(k.note)}" maxlength="1000">
-      <p class="err" id="be"></p><button class="btn acc">შენახვა</button></form>
+      <p class="err" id="be">${active.length ? '' : 'ჯერ დაამატეთ ერთეული „ქირის“ გვერდზე.'}</p><button class="btn acc">შენახვა</button></form>
     ${c ? `<div class="tiles" style="margin-top:16px">
       <div class="card tile"><div class="small muted">ქირა · ${c.days} დღე</div><div class="big">${money(k.price_minor)} ₾</div><div class="small ${c.rent_due > 0 ? 'neg' : 'pos'}">დარჩა ${money(c.rent_due)} ₾</div></div>
       <div class="card tile"><div class="small muted">გირაო ინახება</div><div class="big">${money(c.deposit_held)} ₾</div><div class="small muted">მოთხოვნილი ${money(k.deposit_minor)} ₾</div></div></div>
-    <h2>გადახდები</h2><div class="card scroll"><table><tr><th>თარიღი</th><th>ტიპი</th><th>ანგარიში</th><th class="num">₾</th></tr>
+    <h2>გადახდები</h2><div class="card scroll"><table class="cards"><tr><th>თარიღი</th><th>ტიპი</th><th>ანგარიში</th><th class="num">₾</th></tr>
       ${d.payments.map((p) => `<tr><td>${esc(p.date)}</td><td>${{ rent: 'ქირა', deposit: 'გირაო', deposit_return: 'გირაოს დაბრუნება' }[p.kind]}</td><td>${esc(p.code)} ${esc(p.account_name)}</td><td class="num">${money(p.amount_minor)}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">ჯერ არ არის.</td></tr>'}</table></div>
     <form class="card" id="bpf" style="margin-top:10px"><div class="row">
       <div style="flex:1"><label>ტიპი</label><select name="kind"><option value="rent">ქირა</option><option value="deposit">გირაო (მიღება)</option><option value="deposit_return">გირაოს დაბრუნება</option></select></div>
@@ -894,6 +919,11 @@ async function viewBooking(arg) {
     } catch (er) { $('#be').textContent = er.message; }
   };
   const pf = $('#bpf');
+  // The amount follows the payment type, so the rent balance is never booked as a deposit by accident.
+  if (pf) pf.kind.onchange = () => {
+    const v = { rent: c.rent_due, deposit: k.deposit_minor - c.deposit_held, deposit_return: c.deposit_held }[pf.kind.value];
+    pf.amount.value = v > 0 ? dec(v) : '';
+  };
   if (pf) pf.onsubmit = async (e) => {
     e.preventDefault();
     const btn = pf.querySelector('button'); btn.disabled = true;
@@ -1160,15 +1190,15 @@ async function viewParty(id) {
   app.innerHTML = `<p><a href="#/parties">← კონტრაგენტები</a> · <a href="#" id="pr">🖨 ბეჭდვა</a></p>
     <h1>${esc(p.name)}</h1><p class="small muted">${PKIND[p.kind]}${p.tax_id ? ' · ს/კ ' + esc(p.tax_id) : ''}${p.country ? ' · ' + esc(p.country) : ''}${p.contact ? ' · ' + esc(p.contact) : ''}</p>
     <div class="tiles">
-      <div class="card tile"><div class="small muted">მან გმართებთ</div><div class="big ${Object.values(d.receivable).some((v) => v > 0) ? 'neg' : ''}">${sums(d.receivable)}</div></div>
-      <div class="card tile"><div class="small muted">თქვენ გმართთ</div><div class="big">${sums(d.payable)}</div></div>
+      <div class="card tile"><div class="small muted">მას თქვენი მართებს</div><div class="big ${Object.values(d.receivable).some((v) => v > 0) ? 'neg' : ''}">${sums(d.receivable)}</div></div>
+      <div class="card tile"><div class="small muted">თქვენ მისი გმართებთ</div><div class="big">${sums(d.payable)}</div></div>
       ${Object.keys(d.deposits).length ? `<div class="card tile"><div class="small muted">გირაო თქვენთან</div><div class="big">${sums(d.deposits)}</div></div>` : ''}
     </div>
-    ${d.purchases.length ? `<h2>შესყიდვები</h2><div class="card scroll"><table><tr><th>№</th><th>თარიღი</th><th>სტატუსი</th><th class="num">საქონელი</th><th class="num">გადახდილი</th><th class="num">ნაშთი</th></tr>
+    ${d.purchases.length ? `<h2>შესყიდვები</h2><div class="card scroll"><table class="cards"><tr><th>№</th><th>თარიღი</th><th>სტატუსი</th><th class="num">საქონელი</th><th class="num">გადახდილი</th><th class="num">ნაშთი</th></tr>
       ${d.purchases.map((x) => `<tr><td><a href="#/purchase/${esc(x.id)}">${esc(x.number)}</a></td><td>${esc(x.date)}</td><td>${PSTATUS[x.status]}</td><td class="num">${money(x.goods_minor)} ${esc(x.currency)}</td><td class="num">${money(x.paid_minor)}</td><td class="num">${money(x.balance_minor)}</td></tr>`).join('')}</table></div>` : ''}
-    ${d.sales.length ? `<h2>გაყიდვები</h2><div class="card scroll"><table><tr><th>№</th><th>თარიღი</th><th>სტატუსი</th><th class="num">ფასი</th><th class="num">გადახდილი</th><th class="num">ნაშთი</th></tr>
+    ${d.sales.length ? `<h2>გაყიდვები</h2><div class="card scroll"><table class="cards"><tr><th>№</th><th>თარიღი</th><th>სტატუსი</th><th class="num">ფასი</th><th class="num">გადახდილი</th><th class="num">ნაშთი</th></tr>
       ${d.sales.map((x) => `<tr><td><a href="#/sale/${esc(x.id)}">${esc(x.number)}</a> ${esc(x.title)}</td><td>${esc(x.date)}</td><td>${SSTATUS[x.status]}</td><td class="num">${money(x.price_minor)} ${esc(x.currency)}</td><td class="num">${money(x.paid_minor)}</td><td class="num">${money(x.price_minor - x.paid_minor)}</td></tr>`).join('')}</table></div>` : ''}
-    ${d.bookings.length ? `<h2>ქირა</h2><div class="card scroll"><table><tr><th>ობიექტი</th><th>თარიღები</th><th>სტატუსი</th><th class="num">ქირა ₾</th><th class="num">გადახდილი</th><th class="num">გირაო</th></tr>
+    ${d.bookings.length ? `<h2>ქირა</h2><div class="card scroll"><table class="cards"><tr><th>ობიექტი</th><th>თარიღები</th><th>სტატუსი</th><th class="num">ქირა ₾</th><th class="num">გადახდილი</th><th class="num">გირაო</th></tr>
       ${d.bookings.map((x) => `<tr><td><a href="#/booking/${esc(x.id)}">${esc(x.unit)}</a></td><td>${esc(x.start_date)} → ${esc(x.end_date)}</td><td>${BSTATUS[x.status]}</td><td class="num">${money(x.price_minor)}</td><td class="num">${money(x.paid_minor)}</td><td class="num">${money(x.deposit_held)}</td></tr>`).join('')}</table></div>` : ''}
     ${!d.purchases.length && !d.sales.length && !d.bookings.length ? '<p class="muted">ამ კონტრაგენტთან ოპერაცია ჯერ არ არის.</p>' : ''}`;
   $('#pr').onclick = (e) => { e.preventDefault(); print(); };
@@ -1200,7 +1230,7 @@ function toIsoDate(s) {
   if (m) return `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`;
   return null;
 }
-const BANK_TAB = { new: 'დასამუშავებელი', posted: 'ჩაწერილი', ignored: 'იგნორირებული' };
+const BANK_TAB = { new: 'დასამუშავებელი', posted: 'ჩაწერილი', ignored: 'გამოტოვებული' };
 async function viewBank(tab) {
   tab = BANK_TAB[tab] ? tab : 'new';
   const live = liveCheck();
@@ -1218,9 +1248,9 @@ async function viewBank(tab) {
     <div class="list">${lines.map((l) => `<div class="card entry" style="margin-bottom:8px" data-id="${esc(l.id)}">
       <div class="row" style="justify-content:space-between"><b>${esc(l.date)}</b><b class="${l.amount_minor < 0 ? 'neg' : 'pos'}">${l.amount_minor < 0 ? '−' : '+'}${money(Math.abs(l.amount_minor))} ${esc(l.currency)}</b></div>
       <div class="small">${esc(l.description) || '<span class="muted">აღწერის გარეშე</span>'}</div><div class="small muted">${esc(l.acc_code)} ${esc(l.acc_name)}</div>
-      ${tab === 'new' ? `<div class="row" style="margin-top:8px"><select data-cat style="flex:1;min-width:200px">${catOpts(l)}</select><button class="btn acc small" data-post>ჩაწერა</button><button class="btn ghost small" data-ign>იგნორი</button></div>`
+      ${tab === 'new' ? `<div class="row" style="margin-top:8px"><select data-cat style="flex:1;min-width:200px">${catOpts(l)}</select><button class="btn acc small" data-post>ჩაწერა</button><button class="btn ghost small" data-ign>გამოტოვება</button></div>`
         : tab === 'ignored' ? '<button class="btn ghost small" data-back>დაბრუნება</button>' : ''}</div>`).join('') || `<p class="muted">${tab === 'new' ? 'დასამუშავებელი არაფერია.' : 'ცარიელია.'}</p>`}</div>
-    ${tab === 'new' && lines.length ? '<p class="small muted">კატეგორია: ხარჯისთვის ხარჯის ანგარიში (მაგ. 7510 მარკეტინგი), შემოსავლისთვის 6110/6120, კლიენტის გადახდისთვის 1410, მომწოდებლისთვის 3110, საკუთარ ანგარიშებს შორის გადარიცხვისთვის მეორე საბანკო ანგარიში. გაყიდვის ან ქირის გადახდა სჯობს თავად გაყიდვის/ჯავშნის გვერდზე ჩაწეროთ და აქ „იგნორი“ დააჭიროთ, რომ ორჯერ არ ჩაიწეროს.</p>' : ''}`;
+    ${tab === 'new' && lines.length ? '<p class="small muted">კატეგორია: ხარჯისთვის ხარჯის ანგარიში (მაგ. 7510 მარკეტინგი), შემოსავლისთვის 6110/6120, კლიენტის გადახდისთვის 1410, მომწოდებლისთვის 3110, საკუთარ ანგარიშებს შორის გადარიცხვისთვის მეორე საბანკო ანგარიში. გაყიდვის ან ქირის გადახდა სჯობს თავად გაყიდვის/ჯავშნის გვერდზე ჩაწეროთ და აქ „გამოტოვება“ დააჭიროთ, რომ ორჯერ არ ჩაიწეროს.</p>' : ''}`;
   const syncCur = () => { const a = accs.find((x) => x.id === $('#bacc').value); if (a?.currency) $('#bcur').value = a.currency; };
   $('#bacc').onchange = syncCur; syncCur();
   $('#bfile').onchange = async (e) => {
@@ -1293,7 +1323,7 @@ async function viewProduction() {
   if (!live()) return;
   const next = 'WO-' + String(list.length + 1).padStart(3, '0');
   app.innerHTML = `<div class="row" style="justify-content:space-between"><h1>წარმოება</h1><a class="btn ghost" href="#/stock">📦 საწყობი</a></div>
-    <p class="small muted">თითო კემპერზე/მისაბმელზე ერთი შეკვეთა. მასალა აიღეთ მიღებული შესყიდვებიდან: ფასი ავტომატურად ითვლება ტრანსპორტით და ბაჟით (landed cost). დასრულების შემდეგ „გაყიდვა“: თვითღირებულება თავად ჩაჯდება.</p>
+    <p class="small muted">თითო კემპერზე/მისაბმელზე ერთი შეკვეთა. მასალა აიღეთ მიღებული შესყიდვებიდან: ფასი ავტომატურად ითვლება ტრანსპორტისა და ბაჟის ჩათვლით. დასრულების შემდეგ „გაყიდვა“: თვითღირებულება თავად ჩაჯდება.</p>
     <div class="list">${list.map((w) => `<a class="card entry ${w.status === 'cancelled' ? 'rev' : ''}" href="#/wo/${esc(w.id)}" style="display:block;text-decoration:none;margin-bottom:8px">
       <div class="row" style="justify-content:space-between"><b>${esc(w.number)} · ${esc(w.title)}</b><span class="badge">${WSTATUS[w.status]}</span></div>
       <div class="small muted">${esc(w.start_date)}${w.serial ? ' · ' + esc(w.serial) : ''} · მასალა ${money(w.material_gel)} ₾${w.sale_number ? ' · გაყიდვა ' + esc(w.sale_number) : ''}</div></a>`).join('') || '<p class="muted">შეკვეთა ჯერ არ არის.</p>'}</div>
@@ -1362,8 +1392,8 @@ async function viewStock() {
   if (!live()) return;
   const rows = items.filter((i) => i.left > 0);
   app.innerHTML = `<p><a href="#/production">← წარმოება</a></p><h1>საწყობი</h1>
-    <p class="small muted">მიღებული შესყიდვების ნაშთი (შესყიდული − წარმოებაში გამოყენებული), landed cost-ით. მარაგის ღირებულება: <b>${money(stock_value_gel)} ₾</b>. ფიზიკური ნაშთი პერიოდულად გადათვალეთ და შეადარეთ.</p>
-    <div class="card scroll"><table><tr><th>მასალა</th><th>შესყიდვა</th><th class="num">შესყიდული</th><th class="num">დარჩა</th><th class="num">ერთ. ₾</th><th class="num">ღირებულება ₾</th></tr>
+    <p class="small muted">მიღებული შესყიდვების ნაშთი (შესყიდული − წარმოებაში გამოყენებული), ტრანსპორტისა და ბაჟის ჩათვლით. მარაგის ღირებულება: <b>${money(stock_value_gel)} ₾</b>. ფიზიკური ნაშთი პერიოდულად გადათვალეთ და შეადარეთ.</p>
+    <div class="card scroll"><table class="cards"><tr><th>მასალა</th><th>შესყიდვა</th><th class="num">შესყიდული</th><th class="num">დარჩა</th><th class="num">ერთ. ₾</th><th class="num">ღირებულება ₾</th></tr>
     ${rows.map((i) => `<tr><td>${esc(i.name)}${i.sku ? ' <span class="small muted">' + esc(i.sku) + '</span>' : ''}</td><td><a href="#/purchase/${esc(i.purchase_id)}">${esc(i.purchase_number)}</a></td><td class="num">${i.qty}</td><td class="num"><b>${i.left}</b></td><td class="num">${money(i.unit_cost_gel)}</td><td class="num">${money(Math.round(i.left * i.unit_cost_gel))}</td></tr>`).join('') || '<tr><td colspan="6" class="muted">საწყობი ცარიელია. შესყიდვას სტატუსი „მიღებული“ მიანიჭეთ.</td></tr>'}</table></div>`;
 }
 
@@ -1383,7 +1413,7 @@ async function viewPayroll() {
       <div class="row" style="justify-content:space-between"><b>${esc(r.period)}</b><span class="badge">${r.status === 'posted' ? 'დარიცხული' : 'მონახაზი'}</span></div>
       <div class="small muted">${r.people} თანამშრომელი · დარიცხული ${money(r.gross)} ₾ · ხელზე ${money(r.net)} ₾${r.status === 'posted' ? ` · ${r.paid_entry_id ? '<span class="pos">გაცემულია</span>' : '<span class="neg">გასაცემია</span>'} · ${r.tax_entry_id ? '<span class="pos">გადასახადი გადახდილია</span>' : '<span class="neg">გადასახადი გადასახდელია</span>'}` : ''}</div></a>`).join('') || '<p class="muted">უწყისი ჯერ არ არის.</p>'}</div>
     <h2>თანამშრომლები</h2>
-    <div class="card scroll"><table><tr><th>სახელი</th><th>თანამდებობა</th><th class="num">ხელფასი ₾ (დარიცხული)</th><th>საპენსიო</th><th></th></tr>
+    <div class="card scroll"><table class="cards"><tr><th>სახელი</th><th>თანამდებობა</th><th class="num">ხელფასი ₾ (დარიცხული)</th><th>საპენსიო</th><th></th></tr>
     ${employees.map((e) => `<tr class="${e.active ? '' : 'rev'}"><td>${esc(e.name)}</td><td>${esc(e.position)}</td><td class="num">${money(e.base_salary_minor)}</td><td>${e.pension ? 'კი' : 'არა'}</td><td><button class="btn ghost small" data-edit="${esc(e.id)}">შეცვლა</button></td></tr>`).join('') || '<tr><td colspan="5" class="muted">ჯერ არავინ.</td></tr>'}</table></div>
     <form class="card" id="ef"><input type="hidden" name="id">
       <div class="row"><div style="flex:2"><label>სახელი, გვარი</label><input name="name" required maxlength="120"></div><div style="flex:2"><label>თანამდებობა</label><input name="position" maxlength="120"></div></div>
@@ -1392,7 +1422,7 @@ async function viewPayroll() {
       <p class="err" id="ee"></p><button class="btn">შენახვა</button> <button type="reset" class="btn ghost">გასუფთავება</button></form>
     <h2>საგადასახადო წესები</h2>
     <p class="small muted">განაკვეთები თარიღით ინახება: კანონი თუ შეიცვლება, დაამატეთ ახალი ჩანაწერი ახალი თარიღით, ძველი თვეები ძველი განაკვეთით დარჩება. საწყისი მნიშვნელობები აღებულია საჯარო წყაროებიდან. გადაამოწმეთ rs.ge-ზე, pensions.ge-ზე ან ბუღალტერთან.</p>
-    <div class="card scroll"><table><tr><th>წესი</th><th>მოქმედებს</th><th class="num">მნიშვნელობა</th><th>წყარო</th></tr>
+    <div class="card scroll"><table class="cards"><tr><th>წესი</th><th>მოქმედებს</th><th class="num">მნიშვნელობა</th><th>წყარო</th></tr>
     ${rules.map((r) => `<tr><td>${RULE[r.key] || esc(r.key)}</td><td>${esc(r.effective_from)}</td><td class="num">${ruleVal(r)}</td><td class="small">${esc(r.source)}${r.verified_at ? ' · <span class="pos">დადასტურებული</span>' : ''}</td></tr>`).join('')}</table></div>
     ${owner ? `<form class="card" id="rf"><div class="row"><div><label>წესი</label><select name="key">${Object.entries(RULE).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></div>
       <div><label>მოქმედებს თარიღიდან</label><input type="date" name="effective_from" required></div><div><label>მნიშვნელობა (% ან 1/0)</label><input name="value" inputmode="decimal" required></div></div>
@@ -1436,12 +1466,12 @@ async function viewRun(id) {
     <div><label>თარიღი</label><input type="date" name="date" value="${today()}"></div><div><label>საიდან</label><select name="account_id">${opts}</select></div><button class="btn acc">გადახდა</button></form>`;
   app.innerHTML = `<p><a href="#/payroll">← ხელფასი</a></p><h1>უწყისი ${esc(run.period)}</h1>
     <p class="small muted">${draft ? 'მონახაზი: თანხები შეგიძლიათ შეცვალოთ (პრემია, არასრული თვე).' : 'დარიცხულია ' + esc(run.date) + '.'} საშემოსავლო ${rules.income_tax / 100}%, საპენსიო ${rules.pension_employee / 100}% + ${rules.pension_employer / 100}%.</p>
-    <div class="card scroll"><table><tr><th>თანამშრომელი</th><th class="num">დარიცხული</th><th class="num">საპენსიო 2%</th><th class="num">საშემოსავლო</th><th class="num">ხელზე</th><th class="num">დამსაქმ. საპენსიო</th>${draft ? '<th></th>' : ''}</tr>
+    <div class="card scroll"><table class="cards"><tr><th>თანამშრომელი</th><th class="num">დარიცხული</th><th class="num">საპენსიო ${rules.pension_employee / 100}%</th><th class="num">საშემოსავლო</th><th class="num">ხელზე</th><th class="num">დამსაქმ. საპენსიო</th>${draft ? '<th></th>' : ''}</tr>
     ${lines.map((l) => `<tr><td>${esc(l.name)}</td><td class="num">${draft ? `<input class="num" style="width:110px" data-emp="${esc(l.employee_id)}" value="${dec(l.gross_minor)}" inputmode="decimal">` : money(l.gross_minor)}</td>
       <td class="num">${money(l.pension_ee)}</td><td class="num">${money(l.income_tax)}</td><td class="num"><b>${money(l.net_minor)}</b></td><td class="num">${money(l.pension_er)}</td>${draft ? `<td><button class="btn ghost small" data-rm="${esc(l.employee_id)}">✕</button></td>` : ''}</tr>`).join('')}
     <tr><th>ჯამი</th><th class="num">${money(t.gross)}</th><th class="num">${money(t.pension_ee)}</th><th class="num">${money(t.income_tax)}</th><th class="num">${money(t.net)}</th><th class="num">${money(t.pension_er)}</th>${draft ? '<th></th>' : ''}</tr></table></div>
     <div class="tiles"><div class="card tile"><div class="small muted">კომპანიის ხარჯი</div><b>${money(t.cost)} ₾</b></div><div class="card tile"><div class="small muted">თანამშრომლებს ხელზე</div><b>${money(t.net)} ₾</b></div><div class="card tile"><div class="small muted">ბიუჯეტს + საპენსიოს</div><b>${money(t.taxes_due)} ₾</b></div></div>
-    ${draft ? `<p class="err" id="re"></p><button class="btn acc" id="post">დარიცხვა (ჩანაწერის გატარება)</button> ${run.paid_entry_id || run.tax_entry_id ? '' : '<button class="btn ghost" id="del">წაშლა</button>'}`
+    ${draft ? `<p class="err" id="re"></p><div class="row"><button class="btn acc" id="post">დარიცხვა (ჩანაწერის გატარება)</button>${run.paid_entry_id || run.tax_entry_id ? '' : '<button class="btn ghost" id="del">წაშლა</button>'}</div>`
       : `${payForm('pay', 'ხელფასის გაცემა', t.net, run.paid_entry_id)}${payForm('pay-taxes', 'საშემოსავლო + საპენსიო გადახდა', t.taxes_due, run.tax_entry_id)}
          <p class="small muted">საშემოსავლო და საპენსიო გადაიხდება შემდეგი თვის 15 რიცხვამდე და დეკლარირდება rs.ge-ზე (ყოველთვიური საშემოსავლო დეკლარაცია). ვადები გადაამოწმეთ ბუღალტერთან.</p>
          <p class="small muted">შეცდომის შემთხვევაში შეაბრუნეთ შესაბამისი ჩანაწერი „ჩანაწერებში“: უწყისი ისევ მონახაზი გახდება.</p>`}`;
@@ -1510,13 +1540,13 @@ async function viewAccounts() {
   const groups = Object.keys(TYPE).map((t) => {
     const rows = balances.filter((b) => b.type === t);
     const sum = rows.reduce((s, b) => s + b.balance_gel, 0);
-    return `<tr><th colspan="3">${TYPE[t]}</th><th class="num">${money(['asset', 'expense'].includes(t) ? sum : -sum)}</th></tr>` + rows.map((b) => `<tr class="${b.active ? '' : 'rev'}">
-      <td>${esc(b.code)}</td><td>${esc(b.name)}</td><td><button class="btn ghost small" data-edit="${esc(b.account_id)}">შეცვლა</button></td>
-      <td class="num">${money(['asset', 'expense'].includes(t) ? b.balance_gel : -b.balance_gel)}</td></tr>`).join('');
+    return `<tr><th colspan="2">${TYPE[t]}</th><th class="num">${money(['asset', 'expense'].includes(t) ? sum : -sum)}</th><th></th></tr>` + rows.map((b) => `<tr class="${b.active ? '' : 'rev'}">
+      <td>${esc(b.code)}</td><td>${esc(b.name)}</td><td class="num">${money(['asset', 'expense'].includes(t) ? b.balance_gel : -b.balance_gel)}</td>
+      <td class="num"><button class="btn ghost small" data-edit="${esc(b.account_id)}">შეცვლა</button></td></tr>`).join('');
   }).join('');
   app.innerHTML = `<h1>ნაშთები ანგარიშებზე</h1>
     <p class="small muted">ლარში. აქტივი/ხარჯი: დებეტი − კრედიტი; დანარჩენი: კრედიტი − დებეტი. ანგარიშთა გეგმა დროებითია და ბუღალტერთან გადასამოწმებელია.</p>
-    <div class="card scroll"><table>${groups}</table></div>
+    <div class="card scroll"><table class="tight">${groups}</table></div>
     <h2>ანგარიშის დამატება / შეცვლა</h2><form class="card" id="af"><input type="hidden" name="id">
       <div class="row"><div style="flex:1"><label>კოდი</label><input name="code" required></div><div style="flex:3"><label>სახელი</label><input name="name" required></div>
       <div style="flex:1"><label>ტიპი</label><select name="type">${Object.entries(TYPE).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></div>
@@ -1555,7 +1585,7 @@ async function viewUsers() {
   const live = liveCheck();
   const [{ users }, google] = await Promise.all([api('/users'), googleSignIn()]);
   if (!live()) return;
-  app.innerHTML = `<h1>მომხმარებლები</h1><div class="card scroll"><table>
+  app.innerHTML = `<h1>მომხმარებლები</h1><div class="card scroll"><table class="cards">
     <tr><th>სახელი</th><th>ელფოსტა</th><th>როლი</th><th>AI თანხმობა</th><th>სტატუსი</th><th></th></tr>
     ${users.map((u) => `<tr><td>${esc(u.name)}</td><td>${esc(u.email)}</td><td>${ROLE[u.role]}</td><td>${u.ai_consent_at ? '✓ ' + esc(dt(u.ai_consent_at)) : '—'}</td>
       <td>${u.active ? 'აქტიური' : '<span class="muted">გათიშული</span>'}</td><td><button class="btn ghost" data-edit="${esc(u.id)}">შეცვლა</button></td></tr>`).join('')}</table></div>

@@ -8,7 +8,8 @@ export class LedgerError extends Error {
 }
 
 const TYPES = ['asset', 'liability', 'equity', 'income', 'expense'];
-const today = () => new Date().toISOString().slice(0, 10);
+// Tbilisi is UTC+4 all year: with plain UTC a reversal made between 00:00 and 04:00 would be dated yesterday.
+export const today = (now = Date.now()) => new Date(now + 4 * 3600e3).toISOString().slice(0, 10);
 
 export async function lockedUntil(db) {
   const r = await db.prepare("SELECT value FROM fin_settings WHERE key = 'locked_until'").first();

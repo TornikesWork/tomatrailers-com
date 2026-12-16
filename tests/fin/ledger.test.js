@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { call, setupOwner, createUser, env } from './helpers.js';
+import { postEntry } from '../../src/fin/ledger.js';
 
 const L = (account_id, side, amount, currency = 'GEL', rate) => ({ account_id, side, amount, currency, ...(rate ? { rate } : {}) });
 const post = (cookie, body) => call('/api/fin/entries', { method: 'POST', cookie, body });
@@ -47,10 +48,12 @@ describe('posting', () => {
   });
   it('USD without rate and NBG unavailable → 422 mentioning კურსი', async () => {
     const c = await setupOwner();
-    // test env has no network to NBG for this date; nothing cached
-    const r = await post(c, { date: '2026-12-10', lines: [L('acc-7110', 'debit', '10', 'USD'), L('acc-1220', 'credit', '10', 'USD')] });
-    expect(r.status).toBe(422);
-    expect(r.data.error).toContain('კურსი');
+    // the network is stubbed: a real NBG answer must not decide this test
+    const user = await env.DB.prepare('SELECT id FROM fin_users').first();
+    const offline = async () => { throw new Error('offline'); };
+    const err = await postEntry(env, user, { date: '2026-12-10', lines: [L('acc-7110', 'debit', '10', 'USD'), L('acc-1220', 'credit', '10', 'USD')] }, offline).catch((e) => e);
+    expect(err.status).toBe(422);
+    expect(err.message).toContain('კურსი');
   });
   it('uses a cached rate when no explicit rate', async () => {
     const c = await setupOwner();

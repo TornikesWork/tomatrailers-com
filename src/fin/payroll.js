@@ -10,6 +10,7 @@ const OA = ['owner', 'accountant'];
 const txt = (v, n = 200) => String(v ?? '').trim().slice(0, n);
 const amt = (v) => parseAmount(typeof v === 'number' ? v : String(v ?? ''));
 const isPeriod = (p) => typeof p === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(p);
+const RULE_LABEL = { income_tax: 'საშემოსავლო გადასახადი', pension_employee: 'საპენსიო — დასაქმებული', pension_employer: 'საპენსიო — დამსაქმებელი', pension_deductible: 'საპენსიო აკლდება საშემოსავლოს ბაზას' };
 const RULE_KEYS = ['income_tax', 'pension_employee', 'pension_employer', 'pension_deductible'];
 
 /* ---------- rules ---------- */
@@ -22,7 +23,7 @@ export async function rulesFor(db, period) {
   const out = {};
   for (const k of RULE_KEYS) {
     const r = rows.find((x) => x.key === k);
-    if (!r) throw new LedgerError(`საგადასახადო წესი „${k}“ ამ პერიოდისთვის არ არის`, 422);
+    if (!r) throw new LedgerError(`საგადასახადო წესი „${RULE_LABEL[k]}“ ამ პერიოდისთვის არ არის`, 422);
     out[k] = r.value_bp;
   }
   return out;

@@ -168,11 +168,14 @@ async function headerFrom(db, b, base, fetchFn) {
   if (!STATUSES.includes(h.status)) throw new LedgerError('არასწორი სტატუსი');
   if (!['value', 'weight'].includes(h.alloc)) throw new LedgerError('არასწორი განაწილების წესი');
   if (h.supplier_id && !(await db.prepare('SELECT 1 FROM fin_parties WHERE id = ?').bind(h.supplier_id).first())) throw new LedgerError('მომწოდებელი ვერ მოიძებნა');
-  if (b.currency !== undefined || b.date !== undefined || b.rate !== undefined || !base.rate_micro) {
+  // The form always sends date and currency: look the rate up again only when they really changed, so a hand-entered rate survives a save.
+  if (!base.rate_micro || b.rate !== undefined || h.currency !== base.currency || h.date !== base.date) {
     h.rate_micro = await resolveRate(db, h.date, h.currency, b.rate, fetchFn);
   }
   return h;
 }
+const ITEM_KEYS = ['name', 'sku', 'qty', 'unit_price_minor', 'unit_weight_g'];
+const sameItems = (a, b) => a.length === b.length && a.every((x, i) => ITEM_KEYS.every((k) => (x[k] ?? null) === (b[i][k] ?? null)));
 const itemStmts = (db, pid, items) => [
   db.prepare('DELETE FROM fin_purchase_items WHERE purchase_id = ?').bind(pid),
   ...items.map((it) => db.prepare('INSERT INTO fin_purchase_items (purchase_id, name, sku, qty, unit_price_minor, unit_weight_g) VALUES (?,?,?,?,?,?)')
@@ -212,7 +215,9 @@ async function updatePurchase({ req, env, user, params }) {
   const before = await env.DB.prepare('SELECT * FROM fin_purchases WHERE id = ?').bind(params.id).first();
   if (!before) return bad('Not found', 404);
   const h = await headerFrom(env.DB, b, before);
-  const items = b.items !== undefined ? parseItems(b.items) : null;
+  let items = b.items !== undefined ? parseItems(b.items) : null;
+  // Unchanged items are left alone, so status and notes stay editable after a material was used in production.
+  if (items && sameItems(items, (await load(env.DB, h.id)).items)) items = null;
   if (items && await env.DB.prepare('SELECT 1 FROM fin_wo_materials m JOIN fin_purchase_items i ON i.id = m.purchase_item_id WHERE i.purchase_id = ? LIMIT 1').bind(h.id).first()) {
     return bad('ამ შესყიდვის მასალა უკვე გამოყენებულია წარმოებაში: პოზიციებს ვეღარ შეცვლით (ხარჯების დამატება შეიძლება).', 409);
   }
