@@ -34,7 +34,6 @@ npm run dev
 - სერვერი: `src/fin/*` (`/api/fin/*` მარშრუტები), ბაზის სქემა: `migrations/0001_finance.sql`
 - ეკრანები: `public/finance/` (ქართულად, ტელეფონზე შეიძლება „მთავარ ეკრანზე დამატება“)
 - მისამართი: `https://finance.tomatrailers.com` (ცვლადი `FINANCE_HOST`). ამ ქვედომენზე მხოლოდ ფინანსების აპი იხსნება; `tomatrailers.com/finance` იქ გადამისამართდება, საჯარო საიტის API და ადმინი ქვედომენზე დახურულია. ქვედომენს `wrangler deploy` თვითონ ქმნის (custom domain).
-- დამატებითი დაცვა (რეკომენდებული): Cloudflare-ის პანელში Zero Trust → Access → Applications → `finance.tomatrailers.com`, წესი: მხოლოდ თქვენი და ბუღალტრის ელფოსტა. შესვლამდე ელფოსტაზე კოდი მოვა.
 - დიზაინი და გეგმა: `docs/superpowers/specs/`, `docs/superpowers/plans/`
 
 ### პირველი გაშვება (ერთხელ)
@@ -86,4 +85,4 @@ Google-ით შესვლა და მფლობელის პანე
 
 ### ფინანსების შესვლა Google-ით
 
-ირთვება საიდუმლოთი: `npx wrangler secret put FINANCE_GOOGLE` (მნიშვნელობა `1`). მერე პაროლი და `#/setup` გამორთულია. ვინ შედის, საიტის სია წყვეტს (`/people`, „ფინანსები“), რას აკეთებს, ფინანსების როლი. საიტის მფლობელს მფლობელის ანგარიში პირველ შესვლაზე ექმნება. Google-ში საჭიროა `https://finance.tomatrailers.com/auth/callback`. პაროლზე დასაბრუნებლად: `npx wrangler secret delete FINANCE_GOOGLE` (გაშვება არ სჭირდება). `wrangler.jsonc`-ის `vars`-ში ნუ ჩაწერთ: საიდუმლოს დაეჯახება.
+ირთვება საიდუმლოთი: `npx wrangler secret put FINANCE_GOOGLE` (მნიშვნელობა `1`). მერე პაროლი და `#/setup` გამორთულია. ვინ შედის, საიტის სია წყვეტს (`/people`, „ფინანსები“), რას აკეთებს, ფინანსების როლი. საიტის მფლობელს მფლობელის ანგარიში პირველ შესვლაზე ექმნება. Google-ში საჭიროა `https://finance.tomatrailers.com/auth/callback`. პაროლზე დასაბრუნებლად: ჯერ Cloudflare Access ჩართეთ `finance.tomatrailers.com`-ზე (თორემ პაროლის ფორმა მთელ ინტერნეტს ეხსნება), მერე `npx wrangler secret delete FINANCE_GOOGLE` (გაშვება არ სჭირდება). `wrangler.jsonc`-ის `vars`-ში ნუ ჩაწერთ: საიდუმლოს დაეჯახება.
