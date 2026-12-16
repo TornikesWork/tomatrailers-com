@@ -97,3 +97,14 @@ it('manual extract route resets attempts limit for owner', async () => {
   // real network is unavailable in tests → stays failed but attempt counted
   expect((await doc(id)).ai_attempts).toBe(6);
 });
+
+it('a document rejected while AI is running stays rejected', async () => {
+  const { id } = await newDoc();
+  const f = async () => { await env.DB.prepare("UPDATE fin_documents SET status = 'rejected' WHERE id = ?").bind(id).run(); return new Response('x', { status: 429 }); };
+  await extractDocument(env, id, f);
+  expect((await doc(id)).status).toBe('rejected');
+  const g = async () => { await env.DB.prepare("UPDATE fin_documents SET status = 'confirmed' WHERE id = ?").bind(id).run(); throw new Error('net'); };
+  await env.DB.prepare("UPDATE fin_documents SET status = 'new' WHERE id = ?").bind(id).run();
+  await extractDocument(env, id, g);
+  expect((await doc(id)).status).toBe('confirmed');
+});

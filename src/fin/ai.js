@@ -62,7 +62,7 @@ ${accounts.map((a) => `${a.code} — ${a.name} (${a.type})`).join('\n')}
 confidence: 0..1, how sure you are about total and date. Use null for anything not visible.`;
 
 async function markFailed(db, id, msg) {
-  await db.prepare("UPDATE fin_documents SET status = 'failed', ai_error = ?, ai_attempts = ai_attempts + 1 WHERE id = ?").bind(String(msg).slice(0, 300), id).run();
+  await db.prepare("UPDATE fin_documents SET status = 'failed', ai_error = ?, ai_attempts = ai_attempts + 1 WHERE id = ? AND status IN ('new','failed','extracted')").bind(String(msg).slice(0, 300), id).run();
 }
 
 export async function extractDocument(env, docId, fetchFn = fetch, { force = false } = {}) {
