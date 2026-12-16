@@ -16,6 +16,7 @@ export default defineConfig(async () => {
             GOOGLE_CLIENT_ID: 'test-client',
             GOOGLE_CLIENT_SECRET: 'test-secret',
             OWNER_EMAIL: 'owner@example.test',
+            FINANCE_GOOGLE: '', // the older tests sign in with a password; google.test.js switches it on
             FINANCE_HOST: 'finance.tomatrailers.com', // .dev.vars may blank it for local dev
           },
         },

@@ -1,6 +1,7 @@
 import { EmailMessage } from 'cloudflare:email';
 import { WorkerEntrypoint } from 'cloudflare:workers';
-import { handleAccess, check } from './site/access.js';
+import { handleAccess, check, financeGoogle } from './site/access.js';
+import { financeSignIn } from './fin/google.js';
 import { handleFinance } from './fin/router.js';
 import { handleScheduled } from './fin/scheduled.js';
 import { handleEmail, telegramWebhook } from './fin/intake.js';
@@ -117,6 +118,7 @@ const sameOrigin = (req, url) => {
 // finance.tomatrailers.com: only the finance app (files under public/finance) and /api/fin/*.
 async function financeHost(req, env, ctx, url) {
   const p = url.pathname;
+  if ((p === '/auth/start' || p === '/auth/callback') && financeGoogle(env) && req.method === 'GET') return financeSignIn(req, env, url);
   if (p.startsWith('/api/fin/')) {
     if (req.method !== 'GET' && req.method !== 'HEAD' && !sameOrigin(req, url)) return bad('Forbidden', 403);
     return handleFinance(req, env, ctx);

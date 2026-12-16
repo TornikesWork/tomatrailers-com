@@ -82,3 +82,8 @@ Google-ით შესვლა და მფლობელის პანე
 4. `npx wrangler secret put OWNER_EMAIL`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_CLIENT_ID`
 
 სანამ სამივე საიდუმლო არ ჩაიწერება, ღილაკი „შესვლა“ არ ჩანს. კონფიდენციალურობის გვერდი: `/privacy`.
+
+
+### ფინანსების შესვლა Google-ით
+
+`FINANCE_GOOGLE="1"` (`wrangler.jsonc`): პაროლი და `#/setup` გამორთულია. ვინ შედის, საიტის სია წყვეტს (`/people`, „ფინანსები“), რას აკეთებს, ფინანსების როლი. საიტის მფლობელს მფლობელის ანგარიში პირველ შესვლაზე ექმნება. Google-ში საჭიროა `https://finance.tomatrailers.com/auth/callback`. პაროლზე დასაბრუნებლად: `FINANCE_GOOGLE=""` და თავიდან გაშვება.

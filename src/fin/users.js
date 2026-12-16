@@ -1,4 +1,5 @@
 import { json, bad, readJson } from './http.js';
+import { financeGoogle } from '../site/access.js';
 import { audit } from './audit.js';
 import { hashPassword, verifyPassword, createSession, sessionCookie, clearCookie, readToken, sha256, tooManyFailures, recordFailure, safeEq } from './auth.js';
 
@@ -9,7 +10,10 @@ const normEmail = (e) => String(e || '').trim().toLowerCase().slice(0, 200);
 const validEmail = (e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
 const getUser = (db, id) => db.prepare(`SELECT ${PUBLIC_COLS} FROM fin_users WHERE id = ?`).bind(id).first();
 
+const useGoogle = () => bad('შესვლა მხოლოდ Google-ით შეიძლება', 403);
+
 async function setup({ req, env }) {
+  if (financeGoogle(env)) return useGoogle();
   const b = await readJson(req);
   if (!b) return bad('Invalid request');
   const n = await env.DB.prepare('SELECT COUNT(*) n FROM fin_users').first();
@@ -28,6 +32,7 @@ async function setup({ req, env }) {
 }
 
 async function login({ req, env }) {
+  if (financeGoogle(env)) return useGoogle();
   const b = await readJson(req);
   if (!b) return bad('Invalid request');
   const ip = req.headers.get('cf-connecting-ip') || 'unknown';
@@ -61,9 +66,11 @@ async function createUserRoute({ req, env, user }) {
   const email = normEmail(b.email), name = String(b.name || '').trim().slice(0, 120);
   if (!validEmail(email) || !name) return bad('ელფოსტა და სახელი სავალდებულოა');
   if (!ROLES.includes(b.role)) return bad('არასწორი როლი');
-  if (String(b.password || '').length < MIN_PW) return bad(`პაროლი მინიმუმ ${MIN_PW} სიმბოლო`);
+  // With Google sign-in nobody types a password; a random one keeps the column meaningful if it is ever switched off.
+  const password = String(b.password || '') || (financeGoogle(env) ? crypto.randomUUID() : '');
+  if (password.length < MIN_PW) return bad(`პაროლი მინიმუმ ${MIN_PW} სიმბოლო`);
   if (await env.DB.prepare('SELECT 1 FROM fin_users WHERE email = ?').bind(email).first()) return bad('ეს ელფოსტა უკვე არსებობს', 409);
-  const { hash, salt } = await hashPassword(String(b.password));
+  const { hash, salt } = await hashPassword(password);
   const id = crypto.randomUUID(), now = Date.now();
   const consent = b.ai_consent ? now : null;
   await env.DB.batch([
@@ -108,7 +115,10 @@ async function updateUser({ req, env, user, params }) {
   return json({ user: await getUser(env.DB, params.id) });
 }
 
+const signin = async ({ env }) => json({ google: financeGoogle(env) });
+
 export const routes = [
+  { method: 'GET', path: '/signin', public: true, handler: signin },
   { method: 'POST', path: '/setup', public: true, handler: setup },
   { method: 'POST', path: '/login', public: true, handler: login },
   { method: 'POST', path: '/logout', public: true, handler: logout },

@@ -14,7 +14,7 @@
   "r2_buckets": [{ "binding": "DOCS", "bucket_name": "tomatrailers-fin-docs" }],
   "triggers": { "crons": ["*/15 * * * *", "0 2 * * *"] },
   "send_email": [{ "name": "MAILER" }],
-  "vars": { "CONTACT_FROM": "website@tomatrailers.com", "GEMINI_MODEL": "gemini-flash-latest", "FINANCE_HOST": "finance.tomatrailers.com" },
+  "vars": { "CONTACT_FROM": "website@tomatrailers.com", "GEMINI_MODEL": "gemini-flash-latest", "FINANCE_HOST": "finance.tomatrailers.com", "FINANCE_GOOGLE": "1" },
   "routes": [
     { "pattern": "tomatrailers.com", "custom_domain": true },
     { "pattern": "www.tomatrailers.com", "custom_domain": true },

@@ -1,3 +1,4 @@
+import { allowed, financeGoogle } from '../site/access.js';
 const enc = new TextEncoder();
 export const COOKIE = 'toma_fin';
 export const SESSION_HOURS = 7 * 24; // 7 days; Cloudflare Access adds its own login in front
@@ -51,10 +52,13 @@ export function readToken(req) {
 export async function requireUser(req, env) {
   const token = readToken(req);
   if (!token) return null;
-  return env.DB.prepare(
+  const user = await env.DB.prepare(
     `SELECT u.id, u.email, u.name, u.role, u.ai_consent_at FROM fin_sessions s
      JOIN fin_users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires > ? AND u.active = 1`
   ).bind(await sha256(token), Date.now()).first();
+  // The site's list is asked on every request, so taking a permission away works at once.
+  if (user && financeGoogle(env) && !(await allowed(env, user.email, 'finance'))) return null;
+  return user;
 }
 
 export const requireRole = (user, ...roles) => !!user && roles.includes(user.role);

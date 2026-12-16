@@ -58,7 +58,7 @@ async function route() {
   if (!S.me && name !== 'setup') {
     try { S.me = (await api('/me')).user; } catch { S.me = null; }
   }
-  if (!S.me) { nav(); return name === 'setup' ? viewSetup() : viewLogin(); }
+  if (!S.me) { nav(); return name === 'setup' ? viewSetup() : viewLogin(arg); }
   const r = name || (isOA() ? 'home' : 'inbox');
   const SECTION = { doc: 'inbox', quick: 'home', purchase: 'purchases', sale: 'sales', booking: 'rentals', accounts: 'more', parties: 'more', users: 'more', products: 'more', payroll: 'more', run: 'more', reports: 'more', print: 'more', recurring: 'more', help: 'more', party: 'more', bank: 'more', wo: 'production', stock: 'production' };
   nav(SECTION[r] || r);
@@ -74,7 +74,24 @@ async function route() {
 window.addEventListener('hashchange', route);
 
 /* ---------- auth ---------- */
-function viewLogin() {
+const WHY = {
+  pending: 'მოთხოვნა გაგზავნილია. მფლობელმა tomatrailers.com-ის „ადამიანები“ გვერდზე „ფინანსები“ უნდა მოგინიშნოთ.',
+  blocked: 'წვდომა არ გაქვთ.',
+  norole: 'საიტის ნებართვა გაქვთ, მაგრამ ფინანსებში როლი არ გაქვთ. მფლობელმა „მომხმარებლებში“ უნდა დაგამატოთ.',
+  failed: 'შესვლა ვერ მოხერხდა. სცადეთ თავიდან.',
+};
+// With Google sign-in there are no passwords anywhere in the app.
+const googleSignIn = () => api('/signin').then((r) => r.google).catch(() => false);
+
+async function viewLogin(why) {
+  const seq = route.seq;
+  const google = await googleSignIn();
+  if (seq !== route.seq) return;
+  if (google) {
+    app.innerHTML = `<div class="auth card"><h1>შესვლა</h1>${WHY[why] ? `<p class="err">${WHY[why]}</p>` : ''}
+      <p><a class="btn acc" href="/auth/start">Google-ით შესვლა</a></p></div>`;
+    return;
+  }
   app.innerHTML = `<div class="auth card"><h1>შესვლა</h1>
     <form id="f"><label>ელფოსტა</label><input name="email" type="email" autocomplete="username" required>
     <label>პაროლი</label><input name="password" type="password" autocomplete="current-password" required>
@@ -1086,8 +1103,9 @@ function viewHelp() {
     ])}</details>
     <details class="card"><summary><b>ბუღალტრის ან თანამშრომლის დამატება</b></summary>${step([
       'Cloudflare → Zero Trust → Access → Applications → <b>Toma Finance</b> → Policies → „Owner + accountant“ → Emails-ში დაამატეთ მისი ელფოსტა.',
+      'tomatrailers.com → „ადამიანები“: მას შემდეგ, რაც ერთხელ Google-ით შესვლას სცდის, მოუნიშნეთ „ფინანსები“.',
       'აქ, „მეტი“ → „მომხმარებლები“: შექმენით მომხმარებელი იმავე ელფოსტით და როლით: <b>ბუღალტერი</b> (ყველაფერს ხედავს, დაყენებას ვერ ცვლის) ან <b>თანამშრომელი</b> (მხოლოდ საკუთარ ქვითრებს ტვირთავს).',
-      'გაუგზავნეთ ბმული finance.tomatrailers.com და პაროლი (პაროლი სხვა არხით, მაგ. ზეპირად).',
+      'გაუგზავნეთ ბმული finance.tomatrailers.com. შევა Google-ით, პაროლი არ სჭირდება.',
     ])}</details>
     <details class="card"><summary><b>რა უნდა გადაამოწმოს ბუღალტერმა</b></summary>${step([
       'ანგარიშთა გეგმა („მეტი“ → „ნაშთები“) დროებითია. ბუღალტერს შეუძლია ანგარიშების გადარქმევა ან დამატება.',
@@ -1096,7 +1114,7 @@ function viewHelp() {
       'აპის ინვოისი არ არის საგადასახადო ანგარიშ-ფაქტურა. ანგარიშ-ფაქტურა rs.ge-ზე გამოიწერება.',
     ])}</details>
     <details class="card"><summary><b>უსაფრთხოება</b></summary>${step([
-      'შესვლა ორმაგად არის დაცული: Cloudflare Access (ელფოსტის კოდი) და აპის პაროლი.',
+      'შესვლა ორმაგად არის დაცული: Cloudflare Access (ელფოსტის კოდი) და Google-ით შესვლა საიტის ნებართვით.',
       'მონაცემების სარეზერვო ასლი ყოველ ღამე ავტომატურად იქმნება.',
       'ჩანაწერი არასოდეს იშლება: შეცდომისას „შებრუნება“ კეთდება და ყველა ცვლილება ჟურნალში იწერება.',
       'პაროლს, ტოკენს ან API გასაღებს ჩატში ნუ გაუზიარებთ. მხოლოდ Cloudflare-ის Secrets-ში ჩაწერეთ.',
@@ -1535,7 +1553,7 @@ async function viewAccounts() {
 /* ---------- users ---------- */
 async function viewUsers() {
   const live = liveCheck();
-  const { users } = await api('/users');
+  const [{ users }, google] = await Promise.all([api('/users'), googleSignIn()]);
   if (!live()) return;
   app.innerHTML = `<h1>მომხმარებლები</h1><div class="card scroll"><table>
     <tr><th>სახელი</th><th>ელფოსტა</th><th>როლი</th><th>AI თანხმობა</th><th>სტატუსი</th><th></th></tr>
@@ -1544,7 +1562,8 @@ async function viewUsers() {
     <h2 id="ft">ახალი მომხმარებელი</h2><form class="card" id="uf"><input type="hidden" name="id">
       <div class="row"><div style="flex:1"><label>სახელი</label><input name="name" required></div><div style="flex:1"><label>ელფოსტა</label><input name="email" type="email" required></div>
       <div style="flex:1"><label>როლი</label><select name="role">${Object.entries(ROLE).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></div></div>
-      <label>პაროლი (მინ. 10 სიმბოლო; შეცვლისას ცარიელი = არ იცვლება)</label><input name="password" type="password" autocomplete="new-password">
+      ${google ? '<p class="small muted">პაროლი არ სჭირდება: შევა Google-ით, ამავე ელფოსტით. აქ როლს ნიშნავთ, ხოლო <a href="https://tomatrailers.com/people">საიტის „ადამიანები“ გვერდზე</a> „ფინანსები“ მოუნიშნეთ.</p>'
+        : '<label>პაროლი (მინ. 10 სიმბოლო; შეცვლისას ცარიელი = არ იცვლება)</label><input name="password" type="password" autocomplete="new-password">'}
       <label class="row"><input type="checkbox" name="ai_consent"> ეთანხმება დოკუმენტების AI-ით (Google Gemini) დამუშავებას</label>
       <label class="row"><input type="checkbox" name="active" checked> აქტიური</label>
       <p class="err" id="ue"></p><button class="btn">შენახვა</button> <button type="reset" class="btn ghost">ახალი</button></form>`;
@@ -1552,7 +1571,7 @@ async function viewUsers() {
   $('table').onclick = (e) => {
     const u = users.find((x) => x.id === e.target.dataset.edit);
     if (!u) return;
-    uf.id.value = u.id; uf.name.value = u.name; uf.email.value = u.email; uf.role.value = u.role; uf.password.value = '';
+    uf.id.value = u.id; uf.name.value = u.name; uf.email.value = u.email; uf.role.value = u.role; if (uf.password) uf.password.value = '';
     uf.ai_consent.checked = !!u.ai_consent_at; uf.active.checked = !!u.active; $('#ft').textContent = 'შეცვლა: ' + u.name;
     uf.scrollIntoView({ behavior: 'smooth' });
   };
@@ -1560,7 +1579,7 @@ async function viewUsers() {
   uf.onsubmit = async (e) => {
     e.preventDefault();
     const body = { name: uf.name.value, email: uf.email.value, role: uf.role.value, ai_consent: uf.ai_consent.checked, active: uf.active.checked };
-    if (uf.password.value) body.password = uf.password.value;
+    if (uf.password?.value) body.password = uf.password.value;
     try {
       if (uf.id.value) await api('/users/' + encodeURIComponent(uf.id.value), { method: 'PUT', body });
       else await api('/users', { method: 'POST', body });

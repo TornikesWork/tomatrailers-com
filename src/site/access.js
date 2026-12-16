@@ -52,6 +52,19 @@ async function view(env, p) {
   return { ...p, owner: false, grants: IDS.filter((r) => have.includes(r)) };
 }
 
+/** Finance signs in with Google only when this is switched on and sign-in is configured. */
+export const financeGoogle = (env) => env.FINANCE_GOOGLE === '1' && !!env.FINANCE_HOST && enabled(env);
+
+/** Does the list let this verified address into `resource` right now? */
+export async function allowed(env, email, resource) {
+  if (isOwner(env, { email })) return true;
+  const row = await env.DB.prepare(
+    "SELECT 1 FROM site_people p JOIN site_grants g ON g.person = p.id WHERE p.email = ? AND p.status = 'approved' AND g.resource = ?"
+  ).bind(cleanEmail(email), resource).first();
+  return !!row;
+}
+export const isSiteOwner = (env, email) => isOwner(env, { email });
+
 /**
  * For another Worker (service binding): may this Google account open `resource`?
  * Someone new is recorded as waiting, so every request shows up in the one panel.
