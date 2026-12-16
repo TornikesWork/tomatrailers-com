@@ -17,7 +17,7 @@ This repo also serves tomatrailers.com (marketing site); the finance app lives a
 - Frontend: vanilla JS SPA, Georgian UI: public/finance/app.js, style.css. Hash routes. Backend: src/fin/*.js (router.js registers all routes).
 - Access: NO outer lock (the owner removed Cloudflare Access on 2026-12-16). The only gate is Google sign-in (secret FINANCE_GOOGLE=1) plus the site list at tomatrailers.com/people: `requireUser` calls `allowed()` on every request. Public routes are only signin, setup, login, logout (setup and login refuse in Google mode). Never add another public finance route. Before deleting FINANCE_GOOGLE, turn Access back on, or the password form is open to the internet.
 - Deploy: push to GitHub `main` → Workers Builds runs `npx wrangler d1 migrations apply DB --remote && npx wrangler deploy`.
-- Tests: `npx vitest run` (vitest + @cloudflare/vitest-plugin, helpers in tests/fin/helpers.js). Page HTML: `node --test tests/ui/render.mjs`. All must pass before pushing. Local run: `npx wrangler dev --port 8799` → http://localhost:8799/finance/ (Playwright is available in cloud sessions).
+- Tests: `npx vitest run` (vitest + @cloudflare/vitest-plugin, helpers in tests/fin/helpers.js). Page HTML: `node --test tests/ui/render.mjs`. Look without a server: `node tests/ui/demo.mjs`, open tests/ui/demo-built.html. All must pass before pushing. Local run: `npx wrangler dev --port 8799` → http://localhost:8799/finance/ (Playwright is available in cloud sessions).
 
 ## Design rules that must not be broken
 - Money is integer tetri (minor units). Double-entry ledger: src/fin/ledger.js `postEntry`. Never edit posted entries; reverse them (`reverseEntry`).
