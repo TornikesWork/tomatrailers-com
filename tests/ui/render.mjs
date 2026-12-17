@@ -35,7 +35,7 @@ async function render(hash, answers, out = {}) {
   for (let i = 0; i < 50; i++) await new Promise((r) => setImmediate(r));
   assert.deepEqual(missing, [], 'pages asked for something this test does not answer');
   assert.ok(!app.innerHTML.includes('class="err">Cannot') && !/undefined|NaN|\[object/.test(app.innerHTML), app.innerHTML.slice(0, 300));
-  Object.assign(out, { bookingText: ctx.bookingText, offerText: ctx.offerText, freeHtml: ctx.freeHtml });
+  Object.assign(out, { bookingText: ctx.bookingText, offerText: ctx.offerText, freeHtml: ctx.freeHtml, sameParty: ctx.sameParty });
   return app.innerHTML;
 }
 const ACC = { '/accounts': { accounts: [{ id: 'acc-1110', code: '1110', name: 'სალარო', type: 'asset', active: 1 }] } };
@@ -163,4 +163,22 @@ test('a payment can be undone on the page of the sale or the booking', async () 
   const pay = { entry_id: 'e1', date: '2026-12-02', code: '1110', account_name: 'სალარო', amount_minor: 5000, currency: 'GEL', note: '', kind: 'rent' };
   assert.match(await render('#/sale/s1', saleWorld({ ...sale(), payments: [pay] })), /data-undo="e1"/);
   assert.match(await render('#/booking/b1', { ...ACC, ...UNITS, '/parties': { parties: [] }, '/bookings/b1': { ...booking(), payments: [pay] } }), /data-undo="e1"/);
+});
+
+test('an open work order can be corrected, a finished one is only shown', async () => {
+  const world = (status) => ({ '/materials': { items: [], groups: [], stock_value_gel: 0 }, '/products': { products: [{ id: 'm1', name: 'M750', active: 1 }] },
+    '/work-orders/w1': { work_order: { id: 'w1', number: 'WO-1', title: 'A', serial: 'VIN9', status, start_date: '2026-12-01', labor_hours: 0, labor_rate_minor: 0, note: '', product_id: 'm1', product_name: 'M750' }, materials: [], material_gel: 0, labor_gel: 0, full_cost_gel: 0, same: [{ id: 'w2', number: 'WO-0' }] } });
+  const html = await render('#/wo/w1', world('open'));
+  assert.match(html, /name="serial" value="VIN9"/); assert.match(html, /value="m1" selected/); assert.match(html, /name="title"[^>]*value="A"/);
+  assert.match(html, /href="#\/wo\/w2">WO-0</);
+  assert.doesNotMatch(await render('#/wo/w1', world('done')), /name="serial"/);
+});
+
+test('a customer who is already in the list is recognised by tax code or name', async () => {
+  const ctx = {}; await render('#/more', { '/settings': { settings: {} }, '/telegram/status': {}, '/intake': {} }, ctx);
+  const list = [{ id: 'a', name: 'Factory  Ltd', tax_id: '123' }, { id: 'b', name: 'ნინო', tax_id: null }];
+  assert.equal(ctx.sameParty(list, { name: 'factory ltd ', tax_id: '' }).id, 'a');
+  assert.equal(ctx.sameParty(list, { name: 'Other', tax_id: ' 123 ' }).id, 'a');
+  assert.equal(ctx.sameParty(list, { name: 'გიორგი', tax_id: '' }), undefined);
+  assert.equal(ctx.sameParty(list, { id: 'b', name: 'ნინო', tax_id: '' }), undefined);
 });

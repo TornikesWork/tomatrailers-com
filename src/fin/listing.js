@@ -20,6 +20,13 @@ export function listQuery(req, { statusCol, statuses, special = {}, text }) {
   return { where: where.length ? 'WHERE ' + where.join(' AND ') : '', binds: [...binds, limit + 1, offset], page: (rows) => ({ rows: rows.slice(0, limit), more: rows.length > limit }) };
 }
 
+// Other live records with the same VIN. Only to warn: the save itself is never refused.
+export async function sameSerial(db, kind, r) {
+  if (!r.serial || r.status === 'cancelled') return [];
+  const table = { sale: 'fin_sales', wo: 'fin_work_orders' }[kind];
+  return (await db.prepare(`SELECT id, number FROM ${table} WHERE id <> ?1 AND status <> 'cancelled' AND upper(replace(serial, ' ', '')) = upper(replace(?2, ' ', '')) ORDER BY created DESC LIMIT 5`).bind(r.id, r.serial).all()).results;
+}
+
 const KINDS = {
   sale: ['fin_sales', (y) => `S-${y}-01`],
   purchase: ['fin_purchases', (y) => `PO-${y}-01`],

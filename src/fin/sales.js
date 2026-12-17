@@ -4,7 +4,7 @@ import { isDate } from './rates.js';
 import { postEntry, LedgerError } from './ledger.js';
 import { resolveRate } from './purchases.js';
 import { audit } from './audit.js';
-import { listQuery } from './listing.js';
+import { listQuery, sameSerial } from './listing.js';
 import { materialCost } from './production.js';
 import { SALE_PAID as PAID, paymentWorth, convert } from './paid.js';
 
@@ -85,7 +85,7 @@ async function view(db, id) {
     'SELECT p.*, a.code, a.name AS account_name FROM fin_sale_payments p JOIN fin_accounts a ON a.id = p.account_id WHERE sale_id = ? ORDER BY date, created'
   ).bind(id).all()).results;
   for (const p of payments) if (p.currency !== s.currency) p.worth_minor = paymentWorth(p, s);
-  return { sale: s, payments, calc: saleCalc(s, payments, await vatFrom(db)) };
+  return { sale: s, same: await sameSerial(db, 'sale', s), payments, calc: saleCalc(s, payments, await vatFrom(db)) };
 }
 
 async function fields(db, b, base, fetchFn) {

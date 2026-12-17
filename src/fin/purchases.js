@@ -167,7 +167,10 @@ async function view(db, id) {
   if (!r) return null;
   const vatFrom = await vatFromSetting(db);
   const calc = landed(r.p, r.items, r.costs, vatFrom);
-  return { purchase: r.p, costs: r.costs, calc, vat_from: vatFrom };
+  // Suppliers may share numbers, so a repeated one is only pointed out.
+  const same = (await db.prepare('SELECT p.id, p.number, p.date, s.name AS supplier_name FROM fin_purchases p LEFT JOIN fin_parties s ON s.id = p.supplier_id WHERE p.id <> ?1 AND upper(trim(p.number)) = upper(trim(?2)) ORDER BY p.date DESC LIMIT 5')
+    .bind(id, r.p.number).all()).results;
+  return { purchase: r.p, same, costs: r.costs, calc, vat_from: vatFrom };
 }
 
 async function headerFrom(db, b, base, fetchFn) {

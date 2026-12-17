@@ -3,7 +3,7 @@ import { parseAmount } from './money.js';
 import { isDate } from './rates.js';
 import { LedgerError } from './ledger.js';
 import { audit } from './audit.js';
-import { listQuery, nextNumber } from './listing.js';
+import { listQuery, nextNumber, sameSerial } from './listing.js';
 import { landed, loadMany, vatFromSetting } from './purchases.js';
 
 // Production work orders. Materials stay in 1610 until the camper is sold: the sale's delivery
@@ -90,7 +90,7 @@ async function view(db, id) {
   for (const m of mats) m.total_gel = Math.round(m.qty * m.unit_cost_gel);
   const material_gel = mats.reduce((t, m) => t + m.total_gel, 0);
   const labor_gel = Math.round(wo.labor_hours * wo.labor_rate_minor);
-  return { work_order: wo, materials: mats, material_gel, labor_gel, full_cost_gel: material_gel + labor_gel };
+  return { work_order: wo, same: await sameSerial(db, 'wo', wo), materials: mats, material_gel, labor_gel, full_cost_gel: material_gel + labor_gel };
 }
 export const materialCost = async (db, id) => (await view(db, id))?.material_gel ?? null;
 

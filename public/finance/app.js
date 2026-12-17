@@ -671,6 +671,13 @@ const partyOpts = (list, id, name) => {
   return optList(id && !shown.some((p) => p.id === id) ? [{ id, name }, ...shown] : shown, id);
 };
 // "+ new" next to the list: adds a customer or supplier and chooses it, without leaving the half-filled form.
+const sameLinks = (list, page) => list.map((x) => `<a href="#/${page}/${esc(x.id)}">${esc(x.number)}</a>${x.supplier_name ? ' (' + esc(x.supplier_name) + ', ' + esc(x.date) + ')' : ''}`).join(', ');
+// The same customer or supplier entered twice splits their debts over two pages. Same tax code, or same name ignoring spaces and letter size.
+function sameParty(list, p) {
+  const n = (s) => String(s || '').trim().replace(/\s+/g, ' ').toLowerCase();
+  return list.find((x) => x.id !== p.id && ((n(p.tax_id) && n(x.tax_id) === n(p.tax_id)) || n(x.name) === n(p.name)));
+}
+const askSame = (x) => ask(`სიაში უკვე არის: ${x.name}${x.tax_id ? ', ს/კ ' + x.tax_id : ''}${x.active ? '' : ' (გათიშული)'}. მაინც დავამატო ცალკე?`, { ok: 'დამატება' });
 const addPartyBtn = (kind) => `<button type="button" class="linkbtn" data-addparty="${kind}">+ ახალი</button>`;
 function bindAddParty(form, field) {
   const b = form.querySelector('[data-addparty]');
@@ -689,6 +696,8 @@ function bindAddParty(form, field) {
       e.preventDefault();
       const f = e.target;
       try {
+        const twin = sameParty((await api('/parties')).parties, { name: f.name.value, tax_id: f.tax_id.value });
+        if (twin && !(await askSame(twin))) return;
         const { party } = await api('/parties', { method: 'POST', body: { kind, name: f.name.value, contact: f.contact.value, tax_id: f.tax_id.value } });
         form[field].add(new Option(party.name, party.id, true, true));
         d.close(); toast('დაემატა და არჩეულია');
@@ -742,6 +751,8 @@ async function viewParties() {
     e.preventDefault();
     const body = Object.fromEntries(['name', 'kind', 'tax_id', 'country', 'contact', 'note'].map((k) => [k, f[k].value]));
     body.active = f.active.checked;
+    const twin = f.id.value ? null : sameParty(parties, body);
+    if (twin && !(await askSame(twin))) return;
     try {
       if (f.id.value) await api('/parties/' + encodeURIComponent(f.id.value), { method: 'PUT', body });
       else await api('/parties', { method: 'POST', body });
@@ -831,6 +842,7 @@ async function viewPurchase(id) {
   const calc = d && d.calc;
   app.innerHTML = `<p><a href="#/purchases">← შესყიდვები</a>${isNew ? '' : ` · <a href="#/purchase/new?from=${esc(p.id)}">⟳ იგივეს თავიდან შეკვეთა</a>`}</p><h1>${isNew ? 'ახალი შესყიდვა' : 'შესყიდვა ' + esc(p.number)}</h1>
     ${old ? `<div class="card notice">პოზიციები და ფასები აღებულია შეკვეთიდან ${esc(old.purchase.number)}. გადაამოწმეთ ახალი ფასები და შეინახეთ.</div>` : ''}
+    ${d?.same?.length ? `<div class="card notice">ეს ნომერი სხვა შესყიდვასაც აქვს: ${sameLinks(d.same, 'purchase')}. გადაამოწმეთ, შეცდომით ხომ არ განმეორდა.</div>` : ''}
     <form class="card" id="hf">
       <div class="row"><div style="flex:1"><label>შეკვეთის ნომერი</label><input name="number" required value="${esc(p.number)}" placeholder="PO-2026-01"></div>
         <div style="flex:2"><label>მომწოდებელი · ${addPartyBtn('supplier')}</label><select name="supplier_id"><option value="">—</option>${partyOpts(parties, p.supplier_id, p.supplier_name)}</select></div></div>
@@ -975,6 +987,7 @@ async function viewSale(id) {
   const locked = !!s.revenue_entry_id, closed = s.status === 'cancelled';
   const c = d && d.calc;
   app.innerHTML = `<p><a href="#/sales">← გაყიდვები</a>${d && !closed ? ` · <a href="#/print/sale/${esc(s.id)}">🖨 ${s.status === 'quote' ? 'შეთავაზება' : 'ინვოისი'}</a>${s.status === 'quote' ? ' · <button class="btn ghost small" id="msg">💬 ტექსტი კლიენტს</button>' : ''}` : ''}</p>${wo ? `<div class="card notice">წარმოების შეკვეთა ${esc(wo.work_order.number)}: თვითღირებულება = მასალა ${money(wo.material_gel)} ₾</div>` : ''}<h1>${isNew ? 'ახალი გაყიდვა' : esc(s.number) + ' · ' + esc(s.title)} ${d ? `<span class="badge">${SSTATUS[s.status]}</span>` : ''}</h1>
+    ${d?.same?.length ? `<div class="card notice">ეს სერიული ნომერი / VIN სხვა გაყიდვასაც აქვს: ${sameLinks(d.same, 'sale')}. გადაამოწმეთ, შეცდომით ხომ არ განმეორდა.</div>` : ''}
     <form class="card" id="sf">
       <div class="row"><div style="flex:1"><label>ნომერი</label><input name="number" required value="${esc(s.number)}" placeholder="S-2026-01"></div>
         <div style="flex:1"><label>თარიღი</label><input type="date" name="date" required value="${esc(s.date)}"></div>
@@ -1742,6 +1755,7 @@ async function viewWorkOrder(id) {
   app.innerHTML = `<p><a href="#/production">← წარმოება</a></p><h1>${esc(w.number)} · ${esc(w.title)} <span class="badge">${WSTATUS[w.status]}</span></h1>
     ${mats.length ? '<p><button class="btn ghost" id="cpw">⧉ ახალი შეკვეთა იმავე ნაწილებით</button></p>' : ''}
     <p class="small muted">${esc(w.start_date)}${w.done_date ? ' → ' + esc(w.done_date) : ''}${w.serial ? ' · ' + esc(w.serial) : ''}${w.product_name ? ' · ' + esc(w.product_name) : ''}${w.sale_number ? ` · <a href="#/sale/${esc(w.sale_id)}">გაყიდვა ${esc(w.sale_number)}</a>` : ''}</p>
+    ${v.same?.length ? `<div class="card notice">ეს სერიული ნომერი / VIN სხვა შეკვეთასაც აქვს: ${sameLinks(v.same, 'wo')}. გადაამოწმეთ, შეცდომით ხომ არ განმეორდა.</div>` : ''}
     <div class="tiles"><div class="card tile"><div class="small muted">მასალა</div><div class="big">${money(v.material_gel)} ₾</div></div>
       <div class="card tile"><div class="small muted">შრომა (${w.labor_hours} სთ)</div><div class="big">${money(v.labor_gel)} ₾</div></div>
       <div class="card tile"><div class="small muted">სრული თვითღირებულება</div><div class="big">${money(v.full_cost_gel)} ₾</div></div></div>
@@ -1803,6 +1817,7 @@ async function viewStock() {
     <p class="small muted">მიღებული შესყიდვების ნაშთი (შესყიდული − წარმოებაში გამოყენებული), ტრანსპორტისა და ბაჟის ჩათვლით. მარაგის ღირებულება: <b>${money(stock_value_gel)} ₾</b>. ფიზიკური ნაშთი პერიოდულად გადათვალეთ და შეადარეთ.</p>
     <div class="card scroll"><table class="cards"><tr><th>მასალა</th><th>შესყიდვა</th><th class="num">შესყიდული</th><th class="num">დარჩა</th><th class="num">ერთ. ₾</th><th class="num">ღირებულება ₾</th></tr>
     ${rows.map((i) => `<tr><td>${esc(i.name)}${i.sku ? ' <span class="small muted">' + esc(i.sku) + '</span>' : ''}</td><td><a href="#/purchase/${esc(i.purchase_id)}">${esc(i.purchase_number)}</a></td><td class="num">${i.qty}</td><td class="num"><b>${i.left}</b></td><td class="num">${money(i.unit_cost_gel)}</td><td class="num">${money(Math.round(i.left * i.unit_cost_gel))}</td></tr>`).join('') || '<tr><td colspan="6" class="muted">საწყობი ცარიელია. ნაწილები აქ გამოჩნდება, როცა <a href="#/purchases">შესყიდვას</a> სტატუსს „მიღებული“ მიანიჭებთ.</td></tr>'}</table></div>
+    ${rows.length ? '<p><a class="btn ghost" href="/api/fin/export/stock.csv" download>⬇ დასათვლელი სია (CSV)</a></p>' : ''}
     ${groups.some((g) => g.low) ? '<p><button class="btn ghost" id="buy">📋 შესაძენი ნაწილების სია</button></p>' : ''}
     ${groups.length ? `<h2>როდის შეგახსენოთ შეკვეთა</h2>
     <p class="small muted">ჩაწერეთ მინიმალური რაოდენობა. როცა ნაშთი ამ რიცხვამდე ან ქვემოთ ჩამოვა, „მთავარზე“ შეგახსენებთ. ცარიელი = არ შემახსენო. ერთი და იმავე ნაწილის შესყიდვები კოდით ჯამდება, კოდის გარეშე კი დასახელებით.</p>
@@ -1817,7 +1832,6 @@ async function viewStock() {
   };
 }
 
-    ${rows.length ? '<p><a class="btn ghost" href="/api/fin/export/stock.csv" download>⬇ დასათვლელი სია (CSV)</a></p>' : ''}
 /* ---------- payroll ---------- */
 const RULE = { income_tax: 'საშემოსავლო გადასახადი', pension_employee: 'საპენსიო — დასაქმებული', pension_employer: 'საპენსიო — დამსაქმებელი', pension_deductible: 'საპენსიო აკლდება საშემოსავლოს ბაზას' };
 const ruleVal = (r) => (r.key === 'pension_deductible' ? (r.value_bp ? 'კი' : 'არა') : r.value_bp / 100 + '%');
