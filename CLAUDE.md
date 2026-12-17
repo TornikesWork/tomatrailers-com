@@ -46,5 +46,6 @@ Branch work on `claude/*` is fine; final deploy = push to `main` (git push origi
 
 ## Enterprise (workshop planning)
 - `src/ent/*`, `public/enterprise/*`, tables `ent_*`, host `ENTERPRISE_HOST`. Design: docs/superpowers/specs/2026-12-16-enterprise-app-design.md.
+- Sign-in and permissions: the shared window auth.tomatrailers.com (`src/ent/window.js`, binding `AUTH`, asked on every request); people are let in at auth.tomatrailers.com/panel, not at /people. Without the `AUTH` line in wrangler.jsonc the old Google sign-in and the /people list come back. Never find a person by email there, never store an address with `emailOk` false.
 - Never write to `fin_*` from it. Non-GET routes are owner-only unless marked `anyone`. Unknown prices stay empty and marked, never zero or guessed.
 - For this app the owner asked for a direct yes before any push to main, remote migration or DNS change.

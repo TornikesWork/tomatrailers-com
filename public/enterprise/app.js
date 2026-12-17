@@ -25,8 +25,8 @@ function nav(page) {
 }
 function viewLogin(why) {
   app.innerHTML = `<div class="card auth"><h1>შესვლა</h1>${WHY[why] ? `<p class="err" role="alert">${WHY[why]}</p>` : ''}
-    <p class="muted">საწარმოს დაგეგმვის აპი. შედით იმ Google ანგარიშით, რომელსაც წვდომა აქვს.</p>
-    <a class="btn" href="/auth/start">Google-ით შესვლა</a></div>`;
+    <p class="muted">საწარმოს დაგეგმვის აპი. ახალ ადამიანს წვდომას მფლობელი უდასტურებს.</p>
+    <a class="btn" href="/auth/start">შესვლა</a></div>`;
 }
 
 let turn = 0;

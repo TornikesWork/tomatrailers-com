@@ -13,6 +13,8 @@
   "kv_namespaces": [{ "binding": "IMAGES", "id": "0a490f42f4cb46e1bec5158ebda65d60" }],
   "r2_buckets": [{ "binding": "DOCS", "bucket_name": "tomatrailers-fin-docs" }],
   "triggers": { "crons": ["*/15 * * * *", "0 2 * * *"] },
+  // One sign-in and one list of people for the enterprise app. Without this line the old Google sign-in and the list at /people come back.
+  "services": [{ "binding": "AUTH", "service": "toma-auth", "entrypoint": "Sites" }],
   "send_email": [{ "name": "MAILER" }],
   "vars": { "CONTACT_FROM": "website@tomatrailers.com", "GEMINI_MODEL": "gemini-flash-latest", "FINANCE_HOST": "finance.tomatrailers.com", "ENTERPRISE_HOST": "enterprise.tomatrailers.com" },
   "routes": [

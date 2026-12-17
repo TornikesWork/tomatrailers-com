@@ -19,7 +19,9 @@ export async function fakeGoogle() {
   });
 }
 
-export const hit = (path, init = {}, e = env, host = E) => worker.fetch(new Request(host + path, init), e, { waitUntil() {}, passThroughOnException() {} });
+/** Without the shared sign-in: the old way, which stays as the way back. window.test.js covers the new one. */
+export const old = { ...env, AUTH: undefined };
+export const hit = (path, init = {}, e = old, host = E) => worker.fetch(new Request(host + path, init), e, { waitUntil() {}, passThroughOnException() {} });
 export const cookies = (r) => r.headers.getSetCookie().map((c) => c.split(';')[0]);
 
 export async function google(who, over = {}) {

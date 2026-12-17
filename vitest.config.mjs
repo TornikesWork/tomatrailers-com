@@ -8,6 +8,8 @@ export default defineConfig(async () => {
       cloudflareTest({
         wrangler: { configPath: './wrangler.jsonc' },
         miniflare: {
+          // The binding needs somebody to exist; the tests bring their own answers.
+          workers: [{ name: 'toma-auth', modules: true, compatibilityDate: '2026-12-01', script: "import { WorkerEntrypoint } from 'cloudflare:workers'; export class Sites extends WorkerEntrypoint {} export default { fetch: () => new Response() }" }],
           bindings: {
             TEST_MIGRATIONS: migrations,
             FIN_SETUP_TOKEN: 'setup-test',
