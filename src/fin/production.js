@@ -113,6 +113,9 @@ function header(b, base) {
   if (!isDate(w.start_date)) throw new LedgerError('არასწორი თარიღი');
   return w;
 }
+async function knownProduct(db, id) {
+  if (id && !(await db.prepare('SELECT 1 FROM fin_products WHERE id = ?').bind(id).first())) throw new LedgerError('პროდუქტი ვერ მოიძებნა');
+}
 async function list({ req, env }) {
   const f = listQuery(req, { statusCol: 'w.status', statuses: ['open', 'done', 'cancelled'], special: { unsold: "(w.status = 'done' AND w.sale_id IS NULL)" }, text: ['w.number', 'w.title', 'w.serial', 'w.note', 's.number'] });
   const p = f.page((await env.DB.prepare(
@@ -125,6 +128,7 @@ async function create({ req, env, user }) {
   const b = await readJson(req);
   if (!b) return bad('Invalid request');
   const w = header(b, { id: crypto.randomUUID(), status: 'open', serial: null, product_id: null, labor_hours: 0, labor_rate_minor: 0, note: '', start_date: b.start_date });
+  await knownProduct(env.DB, w.product_id);
   try {
     await env.DB.batch([
       env.DB.prepare("INSERT INTO fin_work_orders (id, number, title, serial, product_id, status, start_date, labor_hours, labor_rate_minor, note, created_by, created) VALUES (?,?,?,?,?,'open',?,?,?,?,?,?)")
@@ -196,6 +200,7 @@ async function update({ req, env, user, params }) {
   if (!before) return bad('Not found', 404);
   if (before.status !== 'open') return bad('დასრულებულ/გაუქმებულ შეკვეთას ვეღარ შეცვლით', 409);
   const w = header(b, before);
+  if (w.product_id !== before.product_id) await knownProduct(env.DB, w.product_id);
   // Only while it is still open: it may have been finished or cancelled since it was read.
   const r = await env.DB.prepare("UPDATE fin_work_orders SET number=?, title=?, serial=?, product_id=?, start_date=?, labor_hours=?, labor_rate_minor=?, note=? WHERE id=? AND status = 'open'")
     .bind(w.number, w.title, w.serial, w.product_id, w.start_date, w.labor_hours, w.labor_rate_minor, w.note, w.id).run()

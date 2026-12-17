@@ -1734,7 +1734,7 @@ async function viewProduction() {
 
 async function viewWorkOrder(id) {
   const live = liveCheck();
-  const [v, st] = await Promise.all([api('/work-orders/' + encodeURIComponent(id)), api('/materials')]);
+  const [v, st, { products }] = await Promise.all([api('/work-orders/' + encodeURIComponent(id)), api('/materials'), api('/products')]);
   if (!live()) return;
   const { work_order: w, materials: mats } = v;
   const open = w.status === 'open';
@@ -1752,8 +1752,11 @@ async function viewWorkOrder(id) {
         <div><label>რაოდენობა</label><input name="qty" inputmode="decimal" required value="1"></div>
         <div class="manual"><label>დასახელება</label><input name="name"></div><div class="manual"><label>ერთ. ფასი ₾</label><input name="unit_cost" inputmode="decimal"></div>
         <button class="btn">დამატება</button><p class="err" id="mfe" style="flex-basis:100%"></p></form>
-      <h2>შრომა და შენიშვნა</h2><form class="card row" id="hf"><div><label>საათები</label><input name="labor_hours" inputmode="decimal" value="${w.labor_hours}"></div><div><label>საათის ღირებულება ₾</label><input name="labor_rate" inputmode="decimal" value="${dec(w.labor_rate_minor)}"></div>
-        <div style="flex:2"><label>შენიშვნა</label><input name="note" value="${esc(w.note)}"></div><button class="btn ghost">შენახვა</button></form>
+      <h2>მონაცემები და შრომა</h2><form class="card" id="hf">
+        <div class="row"><div><label>ნომერი</label><input name="number" required value="${esc(w.number)}"></div><div style="flex:2"><label>დასახელება</label><input name="title" required value="${esc(w.title)}"></div></div>
+        <div class="row"><div><label>მოდელი</label><select name="product_id"><option value="">—</option>${optList(products.filter((p) => p.active || p.id === w.product_id), w.product_id)}</select></div><div><label>სერიული / VIN</label><input name="serial" value="${esc(w.serial || '')}"></div><div><label>დაწყება</label><input type="date" name="start_date" required value="${esc(w.start_date)}"></div></div>
+        <div class="row"><div><label>საათები</label><input name="labor_hours" inputmode="decimal" value="${w.labor_hours}"></div><div><label>საათის ღირებულება ₾</label><input name="labor_rate" inputmode="decimal" value="${dec(w.labor_rate_minor)}"></div>
+        <div style="flex:2"><label>შენიშვნა</label><input name="note" value="${esc(w.note)}" maxlength="1000"></div></div><button class="btn ghost">შენახვა</button></form>
       <p><button class="btn acc" id="done">დასრულება</button> <button class="btn ghost" id="cx">გაუქმება</button></p>`
     : w.status === 'done' && !w.sale_id ? `<p><a class="btn acc" href="#/sale/new?wo=${esc(w.id)}">გაყიდვა →</a></p>` : ''}`;
   const reload = () => viewWorkOrder(id);
