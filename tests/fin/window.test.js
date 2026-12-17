@@ -14,9 +14,9 @@ const hit = (path, init = {}) => worker.fetch(new Request(F + path, init), e, ct
 const cookies = (r) => r.headers.getSetCookie().map((c) => c.split(';')[0]);
 const down = () => { throw new Error('down'); };
 const as = (role) => () => ({ role });
-const who = (id, { role = 'staff', google = true, was = [], ...over } = {}) => ({
+const who = (id, { role = 'staff', google = true, was = [], gmail, ...over } = {}) => ({
   person: { id: `a-${id}`, name: id, email: `${id}@example.test`, emailOk: true, picture: '', ...over }, role, was,
-  google: google ? { sub: `sub-${id}`, email: over.email || `${id}@example.test`, name: id } : null,
+  google: google ? { sub: `sub-${id}`, email: gmail || over.email || `${id}@example.test`, name: id } : null,
   accounts: [google ? { provider: 'google', subject: `sub-${id}` } : { provider: 'facebook', subject: `fb-${id}` }],
 });
 async function enter(answer) {
@@ -77,6 +77,16 @@ describe('finance through the shared window', () => {
     may = down;
     const { cookie } = await enter(who('owner', { role: 'owner' }));
     expect(await me(cookie)).toMatchObject({ email: 'owner@example.test', role: 'owner' });
+  });
+
+  it('the owner is the owner on a fresh or restored database too, whatever address their profile shows', async () => {
+    may = down;
+    await env.DB.prepare("INSERT INTO fin_users (id,email,name,role,pw_hash,pw_salt,active,created) VALUES ('u-old','owner@example.test','owner','owner','x','x',1,1)").run();
+    const a = await enter(who('owner', { role: 'owner', emailOk: false, email: 'other@example.test', gmail: 'owner@example.test' }));
+    expect(await me(a.cookie)).toMatchObject({ id: 'u-old', role: 'owner' });
+    await env.DB.prepare("DELETE FROM fin_users").run();
+    const b = await enter(who('owner2', { role: 'owner', emailOk: false, email: '', gmail: 'owner@example.test' }));
+    expect(await me(b.cookie)).toMatchObject({ email: 'owner@example.test', role: 'owner' });
   });
 
   it('the owner keeps the account, their open session and the app while the list is down', async () => {

@@ -53,6 +53,15 @@ async function accountOf(env, { person: p, accounts, was, role, google }) {
   }
   // A new owner account only for the owner's own Google sign-in, as the window says too; the profile's address never decides it.
   const level = role === 'owner' && google && isSiteOwner(env, google.email) ? 'owner' : LEVELS.includes(role) ? role : null;
+  if (level === 'owner') {
+    // The owner is known by their own Google address everywhere: their account keeps it, so it stays theirs even after a restore.
+    const email = cleanEmail(google.email);
+    const u = await take(await db.prepare('SELECT id, active FROM fin_users WHERE lower(email) = ? AND auth IS NULL').bind(email).first());
+    if (u) return u;
+    if (await db.prepare('SELECT 1 FROM fin_users WHERE lower(email) = ?').bind(email).first()) return null; // held by somebody else's number: the owner's address is never moved
+    await createAccount(db, { email, name: String(p.name || '?').slice(0, 100), auth: p.id }, 'owner');
+    return mine(p.id);
+  }
   let email = p.emailOk === true ? cleanEmail(p.email) : '';
   if (!level) return null;
   // Somebody else's account may hold the address: theirs stays theirs.
