@@ -2,6 +2,7 @@ import PostalMime from 'postal-mime';
 import { json, bad, readJson } from './http.js';
 import { storeDocument } from './documents.js';
 import { audit } from './audit.js';
+import { mayEnter } from './auth.js';
 
 const MAX_EMAIL = 25 * 1024 * 1024;
 const MIME_FIX = { 'image/jpg': 'image/jpeg', 'image/pjpeg': 'image/jpeg', 'application/x-pdf': 'application/pdf' };
@@ -28,7 +29,13 @@ export async function handleEmail(message, env, ctx) {
     return { stored: 0, rejected: 'sender' };
   }
   if (message.rawSize > MAX_EMAIL) { message.setReject('Message too large'); return { stored: 0, rejected: 'size' }; }
-  const user = (await db.prepare('SELECT * FROM fin_users WHERE lower(email) = ? AND active = 1').bind(from).first()) || (await owner(db));
+  const known = await db.prepare('SELECT * FROM fin_users WHERE lower(email) = ?').bind(from).first();
+  // Someone with an account must still have access. An allowed sender without one (a supplier) is stored in the owner's name.
+  if (known && (!known.active || !(await mayEnter(env, known.email)))) {
+    message.setReject('Sender not allowed');
+    return { stored: 0, rejected: 'access' };
+  }
+  const user = known || (await owner(db));
   if (!user) { message.setReject('Not set up'); return { stored: 0, rejected: 'setup' }; }
   const mail = await PostalMime.parse(await new Response(message.raw).arrayBuffer());
   let stored = 0, skipped = 0;
@@ -96,10 +103,17 @@ export async function telegramWebhook(req, env, ctx, fetchFn = fetch) {
   const text = String(m.text || '').trim();
   const link = await db.prepare('SELECT l.user_id, u.* FROM fin_telegram_links l JOIN fin_users u ON u.id = l.user_id AND u.active = 1 WHERE l.chat_id = ?').bind(chat).first();
 
+  const noAccess = async () => {
+    await reply(env, chat, 'ფინანსების აპში წვდომა აღარ გაქვთ. მიმართეთ მფლობელს.', fetchFn);
+    return new Response('ok');
+  };
+  if (link && !(await mayEnter(env, link.email))) return noAccess();
+
   if (!link) {
     const code = text.replace(/^\/start\s*/i, '').trim().toUpperCase();
-    const c = code && (await db.prepare('SELECT * FROM fin_telegram_codes WHERE code = ? AND expires > ?').bind(code, Date.now()).first());
+    const c = code && (await db.prepare('SELECT c.user_id, u.email, u.active FROM fin_telegram_codes c JOIN fin_users u ON u.id = c.user_id WHERE c.code = ? AND c.expires > ?').bind(code, Date.now()).first());
     if (!c) { await reply(env, chat, 'გამარჯობა! დასაკავშირებლად ფინანსების აპში გახსენით „მეტი → Telegram“ და აქ გამოგზავნეთ კოდი.', fetchFn); return new Response('ok'); }
+    if (!c.active || !(await mayEnter(env, c.email))) return noAccess();
     await db.batch([
       db.prepare('INSERT INTO fin_telegram_links (chat_id, user_id, created) VALUES (?,?,?) ON CONFLICT(chat_id) DO UPDATE SET user_id = excluded.user_id').bind(chat, c.user_id, Date.now()),
       db.prepare('DELETE FROM fin_telegram_codes WHERE code = ?').bind(code),

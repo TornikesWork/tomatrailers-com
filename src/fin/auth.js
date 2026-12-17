@@ -49,6 +49,9 @@ export function readToken(req) {
   return c ? c.slice(COOKIE.length + 1) : null;
 }
 
+/** Does the site's list still let this person into finance? Every door asks: the app, Telegram and email. */
+export const mayEnter = async (env, email) => !financeGoogle(env) || allowed(env, email, 'finance');
+
 export async function requireUser(req, env) {
   const token = readToken(req);
   if (!token) return null;
@@ -57,7 +60,7 @@ export async function requireUser(req, env) {
      JOIN fin_users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires > ? AND u.active = 1`
   ).bind(await sha256(token), Date.now()).first();
   // The site's list is asked on every request, so taking a permission away works at once.
-  if (user && financeGoogle(env) && !(await allowed(env, user.email, 'finance'))) return null;
+  if (user && !(await mayEnter(env, user.email))) return null;
   return user;
 }
 

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { env } from 'cloudflare:test';
-import { call, setupOwner } from './helpers.js';
+import { call, setupOwner, createUser } from './helpers.js';
 import { handleEmail, telegramWebhook, guessMime } from '../../src/fin/intake.js';
 
 const ctx = { waitUntil: () => {} };
@@ -88,5 +88,76 @@ describe('telegram intake', () => {
     await env.DB.prepare('UPDATE fin_telegram_codes SET expires = 1').run();
     await telegramWebhook(hook({ message: { message_id: 1, chat: { id: 9 }, text: data.code } }), tenv(), ctx, f);
     expect((await env.DB.prepare('SELECT COUNT(*) AS n FROM fin_telegram_links').first()).n).toBe(0);
+  });
+});
+
+// With Google sign-in the site's list decides who may enter: losing the permission must close these doors too.
+describe('intake after a permission is taken away', () => {
+  const genv = () => Object.assign({}, env, { FINANCE_GOOGLE: '1', TELEGRAM_BOT_TOKEN: 'tok', TELEGRAM_WEBHOOK_SECRET: 'sec' });
+  const W = { email: 'worker@example.test', name: 'W', password: 'worker-pass-123', role: 'staff' };
+  const grant = () => env.DB.batch([
+    env.DB.prepare("INSERT INTO site_people (id, sub, email, name, picture, status, created, seen) VALUES ('pw','sub-w',?,'W','','approved',1,1)").bind(W.email),
+    env.DB.prepare("INSERT INTO site_grants (person, resource) VALUES ('pw','finance')"),
+  ]);
+  const revoke = () => env.DB.prepare("DELETE FROM site_grants WHERE person = 'pw'").run();
+  const switchOff = () => env.DB.prepare('UPDATE fin_users SET active = 0 WHERE email = ?').bind(W.email).run();
+  async function worker() {
+    const owner = await setupOwner();
+    const { cookie } = await createUser(owner, W);
+    await call('/api/fin/intake/email-senders', { method: 'PUT', cookie: owner, body: { email_senders: `${W.email}, supplier@ningbo.cn` } });
+    await grant();
+    return cookie;
+  }
+  const send = async (from) => { const m = mail(from, [['a.png', 'image/png', PNG]]); await handleEmail(m, genv(), ctx); return m.rejected; };
+  const texts = [];
+  const tg = async (url, init) => {
+    if (String(url).endsWith('/sendMessage')) texts.push(JSON.parse(init.body).text);
+    if (String(url).endsWith('/getFile')) return Response.json({ ok: true, result: { file_path: 'x.jpg' } });
+    if (String(url).includes('/file/bot')) return new Response(Uint8Array.from(atob(PNG), (ch) => ch.charCodeAt(0)));
+    return Response.json({ ok: true, result: {} });
+  };
+  const chat = (message) => telegramWebhook(new Request('https://tomatrailers.com/hooks/telegram', {
+    method: 'POST', headers: { 'x-telegram-bot-api-secret-token': 'sec' }, body: JSON.stringify({ message: { message_id: 1, chat: { id: 5 }, ...message } }),
+  }), genv(), ctx, tg);
+  const photo = { photo: [{ file_id: 'f' }] };
+  const code = async (cookie) => (await call('/api/fin/telegram/code', { method: 'POST', cookie })).data.code;
+  const links = async () => (await env.DB.prepare('SELECT COUNT(*) AS n FROM fin_telegram_links').first()).n;
+
+  it('email: stored while allowed', async () => {
+    await worker();
+    expect(await send(W.email)).toBeNull();
+    expect(await docs()).toHaveLength(1);
+  });
+  it('email: refused without the permission; a supplier without an account still gets through', async () => {
+    await worker();
+    await revoke();
+    expect(await send(W.email)).toBeTruthy();
+    expect(await docs()).toEqual([]);
+    expect(await send('supplier@ningbo.cn')).toBeNull();
+    expect(await docs()).toHaveLength(1);
+  });
+  it('email: an account switched off in finance is refused, not stored in the name of the owner', async () => {
+    await worker();
+    await switchOff();
+    expect(await send(W.email)).toBeTruthy();
+    expect(await docs()).toEqual([]);
+  });
+  it('telegram: a linked chat stops at once and works again when the permission returns', async () => {
+    const cookie = await worker();
+    await chat({ text: await code(cookie) });
+    expect(await links()).toBe(1);
+    await revoke();
+    await chat(photo);
+    expect(await docs()).toEqual([]);
+    expect(texts.pop()).toContain('წვდომა');
+    await env.DB.prepare("INSERT INTO site_grants (person, resource) VALUES ('pw','finance')").run();
+    await chat(photo);
+    expect(await docs()).toHaveLength(1);
+  });
+  it('telegram: a code made before the permission was taken away does not link', async () => {
+    const text = await code(await worker());
+    await revoke();
+    await chat({ text });
+    expect(await links()).toBe(0);
   });
 });
