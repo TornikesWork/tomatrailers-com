@@ -575,6 +575,7 @@ function todoHtml(t) {
     ...(t.unsettled || []).map((b) => li('#/booking/' + esc(b.id), `💶 ${esc(b.unit)} — ${esc(b.customer_name)}: დაბრუნდა, ${[b.rent_due > 0 && `ქირიდან დარჩა ${money(b.rent_due)} ₾`, b.deposit_held > 0 && `დასაბრუნებელია გირაო ${money(b.deposit_held)} ₾`].filter(Boolean).join(', ')}`)),
     ...t.payroll.map((r) => li('#/run/' + esc(r.id), `💼 ხელფასი ${esc(r.period)}: ${[!r.paid && 'გასაცემია', !r.taxes_paid && 'საშემოსავლო/საპენსიო გადასახდელია (15 რიცხვამდე)'].filter(Boolean).join(', ')}`)),
     ...t.owed.map((s) => li('#/sale/' + esc(s.id), `💰 ${esc(s.number)} ${esc(s.title)}: ${s.status === 'delivered' ? 'მიწოდებულია, ' : ''}დარჩა ${money(s.balance_minor)} ${esc(s.currency)}`)),
+    ...(t.offers || []).map((s) => li('#/sale/' + esc(s.id), `📞 შეთავაზება ${s.days} დღეა პასუხის გარეშეა: ${esc(s.number)} ${esc(s.title)}${s.customer_name ? ' — ' + esc(s.customer_name) : ''}`)),
     ...(t.bank_new ? [li('#/bank', `🏦 საბანკო ამონაწერში დასამუშავებელია ${t.bank_new} სტრიქონი`)] : []),
     ...(t.recurring || []).map((r) => li('#/recurring', `🧾 ${r.late ? '<b class="neg">გამორჩენილი</b> ' : ''}ყოველთვიური: ${esc(r.name)} · ${money(r.amount_minor)} ₾ (${r.late ? mLabel(r.period) : r.day + ' რიცხვი'})`)),
     ...(t.low_stock || []).slice(0, 10).map((g) => li('#/stock', `📦 მთავრდება: ${esc(g.name)} · დარჩა ${g.left} (მინიმუმი ${g.min_qty})`)),
