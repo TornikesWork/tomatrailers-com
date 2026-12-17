@@ -1177,6 +1177,7 @@ async function viewBooking(arg) {
       <div class="row"><div style="flex:1"><label>ფასი ₾ <span id="calcd" class="muted"></span></label><input name="price" inputmode="decimal" value="${d ? dec(k.price_minor) : ''}" placeholder="ავტომატურად: დღე × ფასი"></div>
         <div style="flex:1"><label>გირაო ₾</label><input name="deposit" inputmode="decimal" value="${d ? dec(k.deposit_minor) : ''}" placeholder="ერთეულიდან"></div>
         ${d ? `<div style="flex:1"><label>სტატუსი</label><select name="status">${Object.entries(BSTATUS).map(([x, v]) => `<option value="${x}" ${x === k.status ? 'selected' : ''}>${v}</option>`).join('')}</select></div>` : ''}</div>
+      <div id="newp" aria-live="polite"></div>
       <label>შენიშვნა</label><input name="note" value="${esc(k.note)}" maxlength="1000">
       <p class="err" id="be">${active.length ? '' : 'ჯერ დაამატეთ ერთეული „ქირის“ გვერდზე.'}</p><button class="btn acc">შენახვა</button></form>
     ${c ? `<div class="tiles" style="margin-top:16px">
@@ -1205,6 +1206,11 @@ async function viewBooking(arg) {
     const u = units.find((x) => x.id === f.unit_id.value);
     const n = dayDiff(f.start_date.value, f.end_date.value);
     $('#calcd').textContent = u && n > 0 ? `(${n} × ${money(u.daily_rate_minor)} = ${money(n * u.daily_rate_minor)})` : '';
+    // A saved booking keeps its price when the days or the unit change (it may be an agreed one): say so and offer the new sum.
+    const moved = d && u && n > 0 && (f.unit_id.value !== k.unit_id || n !== c.days);
+    const sum = moved ? dec(n * u.daily_rate_minor) : '';
+    $('#newp').innerHTML = moved && f.price.value !== sum ? `<div class="card notice">ფასი თავისით არ შეცვლილა. ${n} დღე გამოდის ${money(n * u.daily_rate_minor)} ₾. <button type="button" class="btn ghost small" id="setp">ამ ფასის ჩასმა</button></div>` : '';
+    if ($('#setp')) $('#setp').onclick = () => { f.price.value = sum; upd(); f.price.focus(); };
   };
   f.unit_id.onchange = f.start_date.onchange = f.end_date.onchange = upd; upd();
   f.onsubmit = async (e) => {
