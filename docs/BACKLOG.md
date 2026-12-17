@@ -7,8 +7,9 @@ Shared work list for every session, including the scheduled night runs. Top item
 2. Contrast: white text on the accent colour #ff4b2b is below 4.5:1. It is the brand colour, so wait for the owner's answer below.
 3. Keyboard-only pass through the main tasks; screen reader check of the stacked phone tables.
 4. Bank CSV import, low priority: the owner said on 2026-12-16 that the project is in test mode before launch and real bank files are not needed yet. Do not ask for them; made-up samples are enough.
-5. Purchase numbers can still repeat. Left so on purpose: suppliers may share numbers. A warning (not a refusal) would be enough.
+5. A finished work order cannot be corrected at all, not even a missing VIN (the sale can). Allow name, VIN and note there?
 6. An unattended run cannot start `finance-local`: it needs a person's approval. Use the demo page then.
+7. The stock can be counted on paper (CSV), but a difference cannot be recorded. Writing parts off changes the books, so it first needs a rule from the owner and the accountant.
 
 Remember: D1 allows 50 queries per request on the free plan (a batch counts as one) and 100 bound values per query. Never query in a loop; pass lists with json_each. Never use LIKE for text the user types: patterns over 50 bytes (16 Georgian letters) fail. Use `contains` from listing.js.
 
@@ -38,3 +39,4 @@ Remember: D1 allows 50 queries per request on the free plan (a batch counts as o
 - 2026-12-17 Add a customer or supplier from inside the sale, booking and purchase form; the back button also asks about unsaved changes; entries easier to read on a phone
 - 2026-12-17 Month closing checklist (#/close), a new work order with the same parts, list of parts to buy, search opens the entry
 - 2026-12-17 A sale number is used once; which units are free on chosen days; a booking offers the new price when its days change; offers without an answer for a week in the to-do list. Looked at on the demo page only, not with the local server
+- 2026-12-17 A payment is undone on the page of the sale or booking (the old message told the owner to record an expense, which did not help); an open work order can be corrected; warnings for a repeated purchase number, VIN, customer or supplier; stock count sheet. Looked at on the demo page only
