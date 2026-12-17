@@ -58,6 +58,9 @@ async function view(env, p) {
 /** Finance signs in with Google only when this is switched on and sign-in is configured. */
 export const financeGoogle = (env) => env.FINANCE_GOOGLE === '1' && !!env.FINANCE_HOST && enabled(env);
 
+/** Finance asks auth.tomatrailers.com (AUTH binding) instead of this list. Without the binding the old way comes back. */
+export const financeShared = (env) => financeGoogle(env) && !!env.AUTH;
+
 /** Does the list let this verified address into `resource` right now? */
 export async function allowed(env, email, resource) {
   if (isOwner(env, { email })) return true;
@@ -140,7 +143,7 @@ async function setPerson(req, env, id) {
   const p = await env.DB.prepare('SELECT id, email, name FROM site_people WHERE id = ?').bind(id).first();
   if (!p) return json({ error: 'not found' }, 404);
   if (isOwner(env, p)) return json({ error: 'the owner cannot be changed' }, 403);
-  if (b.status === 'approved' && b.grants.includes('finance')
+  if (b.status === 'approved' && b.grants.includes('finance') && !financeShared(env)
     && !(await setRole(env.DB, { email: cleanEmail(p.email), name: p.name }, b.financeRole, cleanEmail(env.OWNER_EMAIL)))) return json({ error: 'ფინანსებს მფლობელის გარეშე ვერ დავტოვებ' }, 409);
   await env.DB.batch([
     env.DB.prepare('UPDATE site_people SET status = ? WHERE id = ?').bind(b.status, id),

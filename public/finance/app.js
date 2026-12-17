@@ -201,21 +201,21 @@ window.addEventListener('hashchange', route);
 
 /* ---------- auth ---------- */
 const WHY = {
-  pending: 'მოთხოვნა გაგზავნილია. მფლობელმა tomatrailers.com-ის „ადამიანები“ გვერდზე „ფინანსები“ უნდა მოგინიშნოთ.',
+  pending: 'მოთხოვნა გაგზავნილია. შესვლა მფლობელის დადასტურების შემდეგ შეგეძლებათ.',
   blocked: 'წვდომა არ გაქვთ.',
-  off: 'თქვენი ანგარიში ფინანსებში გათიშულია. მფლობელმა tomatrailers.com-ის „ადამიანები“ გვერდზე თავიდან უნდა შეინახოს.',
+  off: 'თქვენი ანგარიში ფინანსებში გათიშულია. მფლობელმა აქ, „მეტი“ → „მომხმარებლები“, უნდა ჩართოს.',
   failed: 'შესვლა ვერ მოხერხდა. სცადეთ თავიდან.',
 };
-// With Google sign-in there are no passwords anywhere in the app.
-const googleSignIn = () => api('/signin').then((r) => r.google).catch(() => false);
+// google: no passwords anywhere in the app. panel: people and their levels are managed there, not here.
+const signInWay = () => api('/signin').catch(() => ({}));
 
 async function viewLogin(why) {
   const seq = route.seq;
-  const google = await googleSignIn();
+  const { google, panel } = await signInWay();
   if (seq !== route.seq) return;
   if (google) {
     app.innerHTML = `<div class="auth card"><h1>შესვლა</h1>${WHY[why] ? `<p class="err">${WHY[why]}</p>` : ''}
-      <p><a class="btn acc" href="/auth/start">Google-ით შესვლა</a></p></div>`;
+      <p><a class="btn acc" href="/auth/start">${panel ? 'შესვლა' : 'Google-ით შესვლა'}</a></p></div>`;
     return;
   }
   app.innerHTML = `<div class="auth card"><h1>შესვლა</h1>
@@ -1509,10 +1509,9 @@ function viewHelp() {
       'გადაამოწმეთ: თქვენი ფოსტიდან გაგზავნეთ ქვითარი docs@tomatrailers.com-ზე და ნახეთ „შემოსულებში“.',
     ])}</details>
     <details class="card"><summary><b>ბუღალტრის ან თანამშრომლის დამატება</b></summary>${step([
-      'სანამ Google-ის შესვლა საცდელ რეჟიმშია (Testing): Google Cloud → OAuth consent screen → Audience → Test users-ში ჩაწერეთ მისი Gmail.',
-      'ის შედის tomatrailers.com-ზე და აჭერს „შესვლას“.',
-      'tomatrailers.com → „ადამიანები“: მონიშნეთ „ფინანსები“, აირჩიეთ როლი (<b>ბუღალტერი</b> ყველაფერს ხედავს, დაყენებას ვერ ცვლის; <b>თანამშრომელი</b> მხოლოდ საკუთარ ქვითრებს ტვირთავს) და დააჭირეთ „შენახვას“.',
-      'გაუგზავნეთ ბმული finance.tomatrailers.com. შევა Google-ით, პაროლი არ სჭირდება.',
+      'გაუგზავნეთ ბმული finance.tomatrailers.com. ის აჭერს „შესვლას“ და შედის თავისი ანგარიშით.',
+      'მოთხოვნა გამოჩნდება პანელში: <a href="https://auth.tomatrailers.com/panel#asks">auth.tomatrailers.com/panel</a>. აირჩიეთ დონე (<b>ბუღალტერი</b> ყველაფერს ხედავს, დაყენებას ვერ ცვლის; <b>თანამშრომელი</b> მხოლოდ საკუთარ ქვითრებს ტვირთავს) და დააჭირეთ „დაშვებას“.',
+      'წვდომის გაუქმება და დონის შეცვლა იმავე პანელშია და მაშინვე მოქმედებს.',
     ])}</details>
     <details class="card"><summary><b>რა უნდა გადაამოწმოს ბუღალტერმა</b></summary>${step([
       'ანგარიშთა გეგმა („მეტი“ → „ნაშთები“) დროებითია. ბუღალტერს შეუძლია ანგარიშების გადარქმევა ან დამატება.',
@@ -2135,32 +2134,33 @@ async function viewForecast() {
 /* ---------- users ---------- */
 async function viewUsers() {
   const live = liveCheck();
-  const [{ users }, google] = await Promise.all([api('/users'), googleSignIn()]);
+  const [{ users }, { google, panel }] = await Promise.all([api('/users'), signInWay()]);
   if (!live()) return;
   app.innerHTML = `<h1>მომხმარებლები</h1><div class="card scroll"><table class="cards">
     <tr><th>სახელი</th><th>ელფოსტა</th><th>როლი</th><th>AI თანხმობა</th><th>სტატუსი</th><th></th></tr>
-    ${users.map((u) => `<tr><td>${esc(u.name)}</td><td>${esc(u.email)}</td><td>${ROLE[u.role]}</td><td>${u.ai_consent_at ? '✓ ' + esc(dt(u.ai_consent_at)) : '—'}</td>
+    ${users.map((u) => `<tr><td>${esc(u.name)}</td><td>${esc(u.email) || '—'}</td><td>${ROLE[u.role]}</td><td>${u.ai_consent_at ? '✓ ' + esc(dt(u.ai_consent_at)) : '—'}</td>
       <td>${u.active ? 'აქტიური' : '<span class="muted">გათიშული</span>'}</td><td><button class="btn ghost" data-edit="${esc(u.id)}">შეცვლა</button></td></tr>`).join('')}</table></div>
-    <h2 id="ft">ახალი მომხმარებელი</h2><form class="card" id="uf"><input type="hidden" name="id">
-      <div class="row"><div style="flex:1"><label>სახელი</label><input name="name" required></div><div style="flex:1"><label>ელფოსტა</label><input name="email" type="email" required></div>
-      <div style="flex:1"><label>როლი</label><select name="role">${Object.entries(ROLE).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></div></div>
-      ${google ? '<p class="small muted">პაროლი არ სჭირდება: შევა Google-ით, ამავე ელფოსტით. ადამიანის დამატება უფრო მარტივია <a href="https://tomatrailers.com/people">საიტის „ადამიანები“ გვერდიდან</a>: იქ წვდომასაც აძლევთ და როლსაც ირჩევთ.</p>'
+    ${panel ? `<p>ადამიანს უშვებთ, როლს უცვლით და წვდომას უუქმებთ <a href="${esc(panel)}">საერთო პანელში</a>.</p>` : ''}
+    <div id="ub"${panel ? ' hidden' : ''}><h2 id="ft">ახალი მომხმარებელი</h2><form class="card" id="uf"><input type="hidden" name="id">
+      <div class="row"><div style="flex:1"><label>სახელი</label><input name="name" required></div>${panel ? '' : `<div style="flex:1"><label>ელფოსტა</label><input name="email" type="email" required></div>
+      <div style="flex:1"><label>როლი</label><select name="role">${Object.entries(ROLE).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></div>`}</div>
+      ${panel ? '' : google ? '<p class="small muted">პაროლი არ სჭირდება: შევა Google-ით, ამავე ელფოსტით. ადამიანის დამატება უფრო მარტივია <a href="https://tomatrailers.com/people">საიტის „ადამიანები“ გვერდიდან</a>: იქ წვდომასაც აძლევთ და როლსაც ირჩევთ.</p>'
         : '<label>პაროლი (მინ. 10 სიმბოლო; შეცვლისას ცარიელი = არ იცვლება)</label><input name="password" type="password" autocomplete="new-password">'}
       <label class="row"><input type="checkbox" name="ai_consent"> ეთანხმება დოკუმენტების AI-ით (Google Gemini) დამუშავებას</label>
       <label class="row"><input type="checkbox" name="active" checked> აქტიური</label>
-      <p class="err" id="ue"></p><button class="btn">შენახვა</button> <button type="reset" class="btn ghost">ახალი</button></form>`;
+      <p class="err" id="ue"></p><button class="btn">შენახვა</button> <button type="reset" class="btn ghost">${panel ? 'დახურვა' : 'ახალი'}</button></form></div>`;
   const uf = $('#uf');
   $('table').onclick = (e) => {
     const u = users.find((x) => x.id === e.target.dataset.edit);
     if (!u) return;
-    uf.id.value = u.id; uf.name.value = u.name; uf.email.value = u.email; uf.role.value = u.role; if (uf.password) uf.password.value = '';
-    uf.ai_consent.checked = !!u.ai_consent_at; uf.active.checked = !!u.active; $('#ft').textContent = 'შეცვლა: ' + u.name;
+    uf.id.value = u.id; uf.name.value = u.name; if (!panel) { uf.email.value = u.email; uf.role.value = u.role; } if (uf.password) uf.password.value = '';
+    uf.ai_consent.checked = !!u.ai_consent_at; uf.active.checked = !!u.active; $('#ft').textContent = 'შეცვლა: ' + u.name; $('#ub').hidden = false;
     uf.scrollIntoView({ behavior: 'smooth' });
   };
-  uf.onreset = () => { uf.id.value = ''; $('#ft').textContent = 'ახალი მომხმარებელი'; };
+  uf.onreset = () => { uf.id.value = ''; $('#ub').hidden = !!panel; $('#ft').textContent = 'ახალი მომხმარებელი'; };
   uf.onsubmit = async (e) => {
     e.preventDefault();
-    const body = { name: uf.name.value, email: uf.email.value, role: uf.role.value, ai_consent: uf.ai_consent.checked, active: uf.active.checked };
+    const body = { name: uf.name.value, ...(!panel && { email: uf.email.value, role: uf.role.value }), ai_consent: uf.ai_consent.checked, active: uf.active.checked };
     if (uf.password?.value) body.password = uf.password.value;
     try {
       if (uf.id.value) await api('/users/' + encodeURIComponent(uf.id.value), { method: 'PUT', body });

@@ -1,4 +1,6 @@
-import { allowed, financeGoogle } from '../site/access.js';
+import { allowed, financeGoogle, financeShared, isSiteOwner } from '../site/access.js';
+import { audit } from './audit.js';
+import { NO_EMAIL } from './account.js';
 const enc = new TextEncoder();
 export const COOKIE = 'toma_fin';
 export const SESSION_HOURS = 7 * 24; // 7 days; Google sign-in and the site's people list are checked too
@@ -49,21 +51,45 @@ export function readToken(req) {
   return c ? c.slice(COOKIE.length + 1) : null;
 }
 
-/** Does the site's list still let this person into finance? Every door asks: the app, Telegram and email. */
-export const mayEnter = async (env, email) => !financeGoogle(env) || allowed(env, email, 'finance');
+/** The levels auth.tomatrailers.com can give here. The owner is known by OWNER_EMAIL only; any other level opens nothing. */
+export const LEVELS = ['accountant', 'staff'];
+
+/** This account's role right now, or null: not let in. Anything but a clear yes is a no. `u`: a fin_users row with email, role and auth. */
+async function levelOf(env, u) {
+  if (!financeGoogle(env)) return u.role;
+  if (!financeShared(env)) return (await allowed(env, u.email, 'finance')) ? u.role : null;
+  if (isSiteOwner(env, u.email)) return 'owner'; // the owner does not depend on the other service
+  try {
+    // No `auth`: from before the shared window. That person signs in once more.
+    const right = u.auth ? await env.AUTH.may({ site: 'finance', person: u.auth }) : null;
+    return right && LEVELS.includes(right.role) ? right.role : null;
+  } catch (e) {
+    console.error('auth.may failed:', e.message);
+    return null;
+  }
+}
+/** Every door asks: the app, Telegram and email. */
+export const mayEnter = async (env, u) => !!(await levelOf(env, u));
 
 export async function requireUser(req, env) {
   const token = readToken(req);
   if (!token) return null;
   const user = await env.DB.prepare(
-    `SELECT u.id, u.email, u.name, u.role, u.ai_consent_at FROM fin_sessions s
+    `SELECT u.id, u.email, u.name, u.role, u.ai_consent_at, u.auth FROM fin_sessions s
      JOIN fin_users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires > ? AND u.active = 1`
   ).bind(await sha256(token), Date.now()).first();
-  // The site's list is asked on every request, so taking a permission away works at once.
-  if (user && !(await mayEnter(env, user.email))) return null;
-  return user;
+  if (!user) return null;
+  // The list is asked on every request, so taking a permission away or changing the level works at once.
+  const role = await levelOf(env, user);
+  if (!role) return null;
+  if (role !== user.role) {
+    const r = await env.DB.prepare('UPDATE fin_users SET role = ? WHERE id = ? AND role = ?').bind(role, user.id, user.role).run();
+    if (r.meta.changes) await audit(env.DB, null, 'user.update', 'user', user.id, { role: user.role }, { role }).run();
+  }
+  return { id: user.id, email: shownEmail(user.email), name: user.name, role, ai_consent_at: user.ai_consent_at };
 }
 
+export const shownEmail = (email) => (email.startsWith(NO_EMAIL) ? '' : email);
 export const requireRole = (user, ...roles) => !!user && roles.includes(user.role);
 
 export async function tooManyFailures(db, ip) {

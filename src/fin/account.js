@@ -2,12 +2,14 @@
 // The role lives only in fin_users, so the site's panel and finance's own users page change the same row.
 import { audit } from './audit.js';
 
+/** Stands in the address column of somebody without a confirmed address; the person's number follows. No real address looks like this. */
+export const NO_EMAIL = 'auth:';
 export const ROLES = ['owner', 'accountant', 'staff'];
 
-export async function createAccount(db, { email, name }, role, actorId) {
+export async function createAccount(db, { email, name, auth = null }, role, actorId) {
   const id = crypto.randomUUID(), now = Date.now();
   await db.batch([
-    db.prepare("INSERT INTO fin_users (id,email,name,role,pw_hash,pw_salt,active,created) VALUES (?,?,?,?,'-','-',1,?)").bind(id, email, name, role, now),
+    db.prepare("INSERT INTO fin_users (id,email,name,role,pw_hash,pw_salt,active,created,auth) VALUES (?,?,?,?,'-','-',1,?,?)").bind(id, email, name, role, now, auth),
     audit(db, actorId || id, 'user.create', 'user', id, null, { id, email, name, role }),
   ]);
   return id;

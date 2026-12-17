@@ -31,7 +31,7 @@ export async function handleEmail(message, env, ctx) {
   if (message.rawSize > MAX_EMAIL) { message.setReject('Message too large'); return { stored: 0, rejected: 'size' }; }
   const known = await db.prepare('SELECT * FROM fin_users WHERE lower(email) = ?').bind(from).first();
   // Someone with an account must still have access. An allowed sender without one (a supplier) is stored in the owner's name.
-  if (known && (!known.active || !(await mayEnter(env, known.email)))) {
+  if (known && (!known.active || !(await mayEnter(env, known)))) {
     message.setReject('Sender not allowed');
     return { stored: 0, rejected: 'access' };
   }
@@ -107,13 +107,13 @@ export async function telegramWebhook(req, env, ctx, fetchFn = fetch) {
     await reply(env, chat, 'ფინანსების აპში წვდომა აღარ გაქვთ. მიმართეთ მფლობელს.', fetchFn);
     return new Response('ok');
   };
-  if (link && !(await mayEnter(env, link.email))) return noAccess();
+  if (link && !(await mayEnter(env, link))) return noAccess();
 
   if (!link) {
     const code = text.replace(/^\/start\s*/i, '').trim().toUpperCase();
-    const c = code && (await db.prepare('SELECT c.user_id, u.email, u.active FROM fin_telegram_codes c JOIN fin_users u ON u.id = c.user_id WHERE c.code = ? AND c.expires > ?').bind(code, Date.now()).first());
+    const c = code && (await db.prepare('SELECT c.user_id, u.email, u.role, u.auth, u.active FROM fin_telegram_codes c JOIN fin_users u ON u.id = c.user_id WHERE c.code = ? AND c.expires > ?').bind(code, Date.now()).first());
     if (!c) { await reply(env, chat, 'გამარჯობა! დასაკავშირებლად ფინანსების აპში გახსენით „მეტი → Telegram“ და აქ გამოგზავნეთ კოდი.', fetchFn); return new Response('ok'); }
-    if (!c.active || !(await mayEnter(env, c.email))) return noAccess();
+    if (!c.active || !(await mayEnter(env, c))) return noAccess();
     await db.batch([
       db.prepare('INSERT INTO fin_telegram_links (chat_id, user_id, created) VALUES (?,?,?) ON CONFLICT(chat_id) DO UPDATE SET user_id = excluded.user_id').bind(chat, c.user_id, Date.now()),
       db.prepare('DELETE FROM fin_telegram_codes WHERE code = ?').bind(code),

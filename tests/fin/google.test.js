@@ -5,7 +5,7 @@ import { setupOwner } from './helpers.js';
 
 // Google sign-in for the finance app, switched on by FINANCE_GOOGLE.
 const F = 'https://finance.tomatrailers.com';
-const on = () => ({ ...env, FINANCE_GOOGLE: '1' });
+const on = () => ({ ...env, FINANCE_GOOGLE: '1', AUTH: undefined }) /* the old way, kept as the way back; window.test.js covers the new one */;
 const b64u = (b) => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const part = (o) => b64u(new TextEncoder().encode(JSON.stringify(o)));
 

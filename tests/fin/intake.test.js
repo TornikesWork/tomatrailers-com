@@ -93,7 +93,7 @@ describe('telegram intake', () => {
 
 // With Google sign-in the site's list decides who may enter: losing the permission must close these doors too.
 describe('intake after a permission is taken away', () => {
-  const genv = () => Object.assign({}, env, { FINANCE_GOOGLE: '1', TELEGRAM_BOT_TOKEN: 'tok', TELEGRAM_WEBHOOK_SECRET: 'sec' });
+  const genv = () => Object.assign({}, env, { FINANCE_GOOGLE: '1', AUTH: undefined, TELEGRAM_BOT_TOKEN: 'tok', TELEGRAM_WEBHOOK_SECRET: 'sec' });
   const W = { email: 'worker@example.test', name: 'W', password: 'worker-pass-123', role: 'staff' };
   const grant = () => env.DB.batch([
     env.DB.prepare("INSERT INTO site_people (id, sub, email, name, picture, status, created, seen) VALUES ('pw','sub-w',?,'W','','approved',1,1)").bind(W.email),

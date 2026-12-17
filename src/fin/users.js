@@ -1,7 +1,7 @@
 import { json, bad, readJson } from './http.js';
-import { financeGoogle } from '../site/access.js';
+import { financeGoogle, financeShared } from '../site/access.js';
 import { audit } from './audit.js';
-import { hashPassword, verifyPassword, createSession, sessionCookie, clearCookie, readToken, sha256, tooManyFailures, recordFailure, safeEq } from './auth.js';
+import { hashPassword, verifyPassword, createSession, sessionCookie, clearCookie, readToken, sha256, tooManyFailures, recordFailure, safeEq, shownEmail } from './auth.js';
 
 const ROLES = ['owner', 'accountant', 'staff'];
 const MIN_PW = 10;
@@ -9,6 +9,9 @@ const PUBLIC_COLS = 'id, email, name, role, active, ai_consent_at, created';
 const normEmail = (e) => String(e || '').trim().toLowerCase().slice(0, 200);
 const validEmail = (e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
 const getUser = (db, id) => db.prepare(`SELECT ${PUBLIC_COLS} FROM fin_users WHERE id = ?`).bind(id).first();
+
+const shown = (u) => ({ ...u, email: shownEmail(u.email) });
+const PANEL = 'https://auth.tomatrailers.com/panel#work';
 
 const useGoogle = () => bad('შესვლა მხოლოდ Google-ით შეიძლება', 403);
 
@@ -57,10 +60,11 @@ const me = async ({ user }) => json({ user });
 
 async function listUsers({ env }) {
   const { results } = await env.DB.prepare(`SELECT ${PUBLIC_COLS} FROM fin_users ORDER BY created`).all();
-  return json({ users: results });
+  return json({ users: results.map(shown) });
 }
 
 async function createUserRoute({ req, env, user }) {
+  if (financeShared(env)) return bad('ახალ ადამიანს პანელიდან უშვებთ: ' + PANEL, 403);
   const b = await readJson(req);
   if (!b) return bad('Invalid request');
   const email = normEmail(b.email), name = String(b.name || '').trim().slice(0, 120);
@@ -87,6 +91,7 @@ async function updateUser({ req, env, user, params }) {
   const before = await getUser(env.DB, params.id);
   if (!before) return bad('Not found', 404);
   const next = { ...before };
+  if (financeShared(env)) for (const k of ['email', 'role', 'password']) delete b[k]; // these come from the panel
   if (b.email !== undefined) {
     next.email = normEmail(b.email);
     if (!validEmail(next.email)) return bad('არასწორი ელფოსტა');
@@ -112,10 +117,10 @@ async function updateUser({ req, env, user, params }) {
   if (!next.active || (b.password !== undefined && b.password !== '')) stmts.push(env.DB.prepare('DELETE FROM fin_sessions WHERE user_id = ?').bind(params.id));
   stmts.push(audit(env.DB, user.id, 'user.update', 'user', params.id, before, { ...next, password_changed: !!b.password }));
   await env.DB.batch(stmts);
-  return json({ user: await getUser(env.DB, params.id) });
+  return json({ user: shown(await getUser(env.DB, params.id)) });
 }
 
-const signin = async ({ env }) => json({ google: financeGoogle(env) });
+const signin = async ({ env }) => json({ google: financeGoogle(env), ...(financeShared(env) && { panel: PANEL }) });
 
 export const routes = [
   { method: 'GET', path: '/signin', public: true, handler: signin },
