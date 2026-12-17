@@ -149,7 +149,7 @@ async function monthCheck({ req, env }) {
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month) || month > day.slice(0, 7)) return bad('არასწორი თვე');
   const [y, m] = month.split('-').map(Number), end = new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
   const endMs = Date.parse(end) + 864e5 - 4 * 3600e3; // midnight in Tbilisi
-  const [docs, bank, recurring, posts, staff, run, negative, costs, lock] = await env.DB.batch([
+  const [docs, bank, recurring, posts, staff, run, negative, costs, lock, noCost] = await env.DB.batch([
     env.DB.prepare(`SELECT COUNT(*) AS n FROM fin_documents WHERE status IN ${WAITING_SQL} AND created < ?`).bind(endMs),
     env.DB.prepare("SELECT COUNT(*) AS n FROM fin_bank_lines WHERE status = 'new' AND date <= ?").bind(end),
     env.DB.prepare('SELECT id, name, created FROM fin_recurring WHERE active = 1'),
@@ -160,13 +160,14 @@ async function monthCheck({ req, env }) {
       WHERE ${MONEY} AND e.date <= ? GROUP BY a.id HAVING balance < 0 ORDER BY a.code`).bind(end),
     env.DB.prepare('SELECT COUNT(*) AS n, COUNT(DISTINCT purchase_id) AS p, MIN(purchase_id) AS id FROM fin_purchase_costs WHERE entry_id IS NULL AND date <= ?').bind(end),
     env.DB.prepare("SELECT value FROM fin_settings WHERE key = 'locked_until'"),
+    env.DB.prepare("SELECT COUNT(*) AS n FROM fin_sales WHERE status = 'delivered' AND cost_gel = 0 AND delivered_on BETWEEN ? AND ?").bind(month + '-01', end),
   ]);
   const closed = closedByCost(posts.results);
   const open = recurring.results.filter((r) => openPeriods(r, closed.get(r.id) || new Set(), month).includes(month) && new Date(r.created + 4 * 3600e3).toISOString().slice(0, 7) <= month);
   return json({
     month, end, ended: end < day, locked: (lock.results[0]?.value || '') >= end, locked_until: lock.results[0]?.value || '',
     documents: docs.results[0].n, bank: bank.results[0].n, recurring: open.map((r) => r.name), employees: staff.results[0].n, payroll: run.results[0] || null,
-    negative: negative.results, costs: { n: costs.results[0].n, purchase: costs.results[0].p === 1 ? costs.results[0].id : null },
+    no_cost: noCost.results[0].n, negative: negative.results, costs: { n: costs.results[0].n, purchase: costs.results[0].p === 1 ? costs.results[0].id : null },
   });
 }
 

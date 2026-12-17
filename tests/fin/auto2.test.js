@@ -47,8 +47,8 @@ it('profit by model counts delivered sales of the period, in GEL', async () => {
   await mk('5', {}); // not delivered
   const { models } = await get(c, '/reports/models?from=2026-12-01&to=2026-12-31');
   expect(models).toEqual([
-    { id: product_id, name: 'Teardrop 750', units: 2, net_gel: 350000, cost_gel: 80000, profit_gel: 270000 },
-    { id: null, name: null, units: 1, net_gel: 5000, cost_gel: 6000, profit_gel: -1000 },
+    { id: product_id, name: 'Teardrop 750', units: 2, no_cost: 0, net_gel: 350000, cost_gel: 80000, profit_gel: 270000 },
+    { id: null, name: null, units: 1, no_cost: 0, net_gel: 5000, cost_gel: 6000, profit_gel: -1000 },
   ]);
   const { pl } = await get(c, '/reports/statements?from=2026-12-01&to=2026-12-31');
   expect(pl.profit).toBe(269000); // the same money as in the P&L

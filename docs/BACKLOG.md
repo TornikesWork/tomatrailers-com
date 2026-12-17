@@ -5,11 +5,10 @@ Shared work list for every session, including the scheduled night runs. Top item
 ## Next
 1. Pages can be looked at without a server: `node tests/ui/demo.mjs`, then open tests/ui/demo-built.html in the built-in browser (made-up answers; add answers for a new page in tests/ui/demo.html). Every page was looked at this way at 390px on 2026-12-17 except documents, print and users; clicks with real data still need the local server.
 2. Contrast: white text on the accent colour #ff4b2b is below 4.5:1. It is the brand colour, so wait for the owner's answer below.
-3. Keyboard-only pass through the main tasks; screen reader check of the stacked phone tables.
+3. Screen reader check of the stacked phone tables. Keyboard: on 2026-12-17 every link, button and field of 23 pages was checked for a name and a tab stop.
 4. Bank CSV import, low priority: the owner said on 2026-12-16 that the project is in test mode before launch and real bank files are not needed yet. Do not ask for them; made-up samples are enough.
 5. An unattended run cannot start `finance-local`: it needs a person's approval. Use the demo page then.
-6. In `ask` the cancel button says „არა, დაბრუნება“: never use „დაბრუნება“ as the confirm label next to it.
-7. A cancelled booking whose days were taken by another booking cannot become active again, so its deposit return can never be undone. Rare; needs a way out if it ever happens.
+6. A cancelled booking whose days were taken by another booking cannot become active again, so its deposit return can never be undone. Rare; needs a way out if it ever happens.
 
 Remember: D1 allows 50 queries per request on the free plan (a batch counts as one) and 100 bound values per query. Never query in a loop; pass lists with json_each. Never use LIKE for text the user types: patterns over 50 bytes (16 Georgian letters) fail. Use `contains` from listing.js.
 
@@ -44,3 +43,4 @@ Remember: D1 allows 50 queries per request on the free plan (a batch counts as o
 - 2026-12-17 The deposit return of a cancelled booking cannot be undone until the booking is active again; a finished work order takes a new name, model, VIN and note, and can go back to production until it is sold. Looked at on the demo page only
 - 2026-12-17 Receipts uploaded without AI count as waiting (home page, month closing: they were left out and the month looked ready); inbox with search, a "waiting" filter and more than 50 receipts; a reminder closed by mistake comes back; purchases with costs not yet in the books. Looked at on the demo page only
 - 2026-12-17 Invoice and offer carry the date of the sale (the owner said yes); the link on a confirmed receipt opens the day of its entry; a handover sheet to print for a sale and a booking (#/print/sale-act, #/print/booking-act; a checklist, not a contract, not read by a lawyer). Looked at on the demo page only
+- 2026-12-17 A sale delivered without a cost no longer shows its whole price as profit: warning before delivery, filter on sales, model report, month closing. The cancel button of questions says only „არა“. The night's features (free units, undo of a payment, correcting and reopening orders, inbox, reminders, stock sheet) were tried with the local server and a real database

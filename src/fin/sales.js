@@ -117,7 +117,7 @@ async function fields(db, b, base, fetchFn) {
 
 const UNPAID = `(s.status IN ('reserved','delivered') AND s.price_minor > ${PAID})`;
 async function listSales({ req, env }) {
-  const f = listQuery(req, { statusCol: 's.status', statuses: STATUSES, special: { unpaid: UNPAID }, text: ['s.number', 's.title', 's.serial', 's.note', 'c.name'] });
+  const f = listQuery(req, { statusCol: 's.status', statuses: STATUSES, special: { unpaid: UNPAID, nocost: "s.status = 'delivered' AND s.cost_gel = 0" }, text: ['s.number', 's.title', 's.serial', 's.note', 'c.name'] });
   const [rows, unpaid] = await env.DB.batch([
     env.DB.prepare(`SELECT s.*, c.name AS customer_name, ${PAID} AS paid_minor
       FROM fin_sales s LEFT JOIN fin_parties c ON c.id = s.customer_id ${f.where} ORDER BY s.date DESC, s.created DESC, s.id LIMIT ? OFFSET ?`).bind(...f.binds),
@@ -266,7 +266,8 @@ async function models({ req, env }) {
   const by = new Map();
   for (const s of results) {
     const c = saleCalc(s, [], vf), id = s.product_id || null;
-    const m = by.get(id) || { id, name: s.product_name ?? null, units: 0, net_gel: 0, cost_gel: 0, profit_gel: 0 };
+    const m = by.get(id) || { id, name: s.product_name ?? null, units: 0, no_cost: 0, net_gel: 0, cost_gel: 0, profit_gel: 0 };
+    if (!s.cost_gel) m.no_cost++;
     m.units++; m.net_gel += c.net_gel; m.cost_gel += s.cost_gel; m.profit_gel += c.profit_gel;
     by.set(id, m);
   }

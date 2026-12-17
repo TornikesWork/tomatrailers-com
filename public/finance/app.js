@@ -27,7 +27,7 @@ function ask(text, { input, ok = 'დიახ', danger = false, only = false } 
     d.className = 'card ask';
     d.innerHTML = `<form><label ${input ? 'for="askv"' : ''}>${esc(text)}</label>
       ${input ? `<input id="askv" name="v" type="${input.type || 'text'}" ${input.mode ? `inputmode="${input.mode}"` : ''} value="${esc(input.value || '')}" ${input.required ? 'required' : ''}>` : ''}
-      <div class="row">${only ? '' : '<button type="button" class="btn ghost" data-no>არა, დაბრუნება</button>'}<button class="btn ${danger ? 'danger' : 'acc'}">${only ? 'გასაგებია' : ok}</button></div></form>`;
+      <div class="row">${only ? '' : '<button type="button" class="btn ghost" data-no>არა</button>'}<button class="btn ${danger ? 'danger' : 'acc'}">${only ? 'გასაგებია' : ok}</button></div></form>`;
     document.body.append(d);
     let out = null;
     d.querySelector('form').onsubmit = (e) => { e.preventDefault(); out = input ? d.querySelector('#askv').value : true; d.close(); };
@@ -966,7 +966,7 @@ async function viewSales() {
   const live = liveCheck();
   app.innerHTML = `<div class="row" style="justify-content:space-between"><h1>გაყიდვები</h1><a class="btn acc" href="#/sale/new">+ ახალი გაყიდვა</a></div>
     <div id="unpaid"></div><div class="row lbar" id="lbar"></div><div class="list" id="lrows"><p class="muted">იტვირთება…</p></div>`;
-  const d = await filteredList({ page: 'sales', path: '/sales', key: 'sales', statuses: { unpaid: 'გადაუხდელი', ...SSTATUS }, hint: 'ნომერი, კლიენტი, VIN…',
+  const d = await filteredList({ page: 'sales', path: '/sales', key: 'sales', statuses: { unpaid: 'გადაუხდელი', nocost: 'თვითღირებულების გარეშე', ...SSTATUS }, hint: 'ნომერი, კლიენტი, VIN…',
     card: (s) => `<a class="card entry ${s.status === 'cancelled' ? 'rev' : ''}" href="#/sale/${esc(s.id)}" style="display:block;text-decoration:none;margin-bottom:8px">
       <div class="row" style="justify-content:space-between"><b>${esc(s.number)} · ${esc(s.title)}</b><span class="badge">${SSTATUS[s.status]}</span></div>
       <div class="small muted">${esc(s.date)} · ${esc(s.customer_name || 'კლიენტი არ არის მითითებული')}</div>
@@ -1007,7 +1007,7 @@ async function viewSale(id) {
     ${c ? `<div class="tiles" style="margin-top:16px">
       <div class="card tile"><div class="small muted">ფასი</div><div class="big">${money(s.price_minor)} ${esc(s.currency)}</div>${c.vat_gel ? `<div class="small muted">დღგ-ს გარეშე ${money(c.net_gel)} ₾ · დღგ ${money(c.vat_gel)} ₾</div>` : ''}</div>
       <div class="card tile"><div class="small muted">გადახდილი</div><div class="big">${money(c.paid_minor)} ${esc(s.currency)}</div>${closed ? '' : `<div class="small ${c.balance_minor > 0 ? 'neg' : 'pos'}">დარჩა ${money(c.balance_minor)} ${esc(s.currency)}</div>`}</div>
-      <div class="card tile"><div class="small muted">მოგება</div><div class="big ${c.profit_gel < 0 ? 'neg' : 'pos'}">${money(c.profit_gel)} ₾</div><div class="small muted">${c.net_gel ? Math.round((c.profit_gel / c.net_gel) * 100) + '% მარჟა' : ''}</div></div>
+      <div class="card tile"><div class="small muted">მოგება</div>${s.cost_gel ? '' : '<div class="big">—</div><div class="small neg">თვითღირებულება ჩაწერილი არ არის, ამიტომ მოგება უცნობია.</div></div>'}${!s.cost_gel ? '' : `<div class="big ${c.profit_gel < 0 ? 'neg' : 'pos'}">${money(c.profit_gel)} ₾</div><div class="small muted">${c.net_gel ? Math.round((c.profit_gel / c.net_gel) * 100) + '% მარჟა' : ''}</div></div>`}
     </div>
     ${!closed && s.status !== 'quote' && c.balance_minor > 0 ? '<p><button class="btn ghost" id="rem">💬 შეხსენების ტექსტი კლიენტს</button></p>' : ''}
     <h2>გადახდები</h2><div class="card scroll"><table class="cards"><tr><th>თარიღი</th><th>სად შემოვიდა</th><th class="num">თანხა</th><th>შენიშვნა</th><th></th></tr>
@@ -1074,7 +1074,7 @@ async function viewSale(id) {
   const dl = $('#dlv');
   if (dl) dl.onclick = async () => {
     if (!(await mayLeave())) return;
-    const date = await ask('მიწოდების თარიღი', { input: { type: 'date', value: today(), required: true }, ok: 'მიწოდება' });
+    const date = await ask(`${s.cost_gel ? '' : 'ყურადღება: თვითღირებულება ჩაწერილი არ არის. მოგება ფასის ტოლი გამოჩნდება და საწყობიდან არაფერი ჩამოიწერება. '}მიწოდების თარიღი`, { input: { type: 'date', value: today(), required: true }, ok: 'მიწოდება' });
     if (!date) return;
     try { await api(`/sales/${encodeURIComponent(id)}/deliver`, { method: 'POST', body: { date } }); toast('მიწოდებულია'); viewSale(id); } catch (er) { say(er.message); }
   };
@@ -1367,8 +1367,8 @@ async function viewReports() {
         ${diff ? `<p class="err">ბალანსი არ ემთხვევა: ${money(diff)} ₾</p>` : '<p class="small pos">✓ ბალანსი ემთხვევა</p>'}</div>
     </div>
     ${models.length ? `<div class="card scroll" style="margin:16px 0"><h2 style="margin-top:0">მოგება მოდელების მიხედვით</h2><table class="cards"><tr><th>მოდელი</th><th class="num">მიწოდებული</th><th class="num">შემოსავალი ₾</th><th class="num">თვითღირებულება ₾</th><th class="num">მოგება ₾</th><th class="num">საშუალოდ ერთზე ₾</th></tr>
-      ${models.map((m) => `<tr><td>${m.name ? esc(m.name) : 'მოდელის გარეშე'}</td><td class="num">${m.units}</td><td class="num">${money(m.net_gel)}</td><td class="num">${money(m.cost_gel)}</td><td class="num ${m.profit_gel < 0 ? 'neg' : 'pos'}">${money(m.profit_gel)}</td><td class="num">${money(Math.round(m.profit_gel / m.units))}</td></tr>`).join('')}</table>
-      <p class="small muted">მხოლოდ ამ პერიოდში მიწოდებული გაყიდვები, დღგ-ის გარეშე. საერთო ხარჯები (ქირა, მარკეტინგი, ხელფასი) აქ არ აკლდება.</p></div>` : ''}
+      ${models.map((m) => `<tr><td>${m.name ? esc(m.name) : 'მოდელის გარეშე'}${m.no_cost ? `<div class="small neg">${m.no_cost} თვითღირებულების გარეშე</div>` : ''}</td><td class="num">${m.units}</td><td class="num">${money(m.net_gel)}</td><td class="num">${money(m.cost_gel)}</td><td class="num ${m.profit_gel < 0 ? 'neg' : 'pos'}">${money(m.profit_gel)}</td><td class="num">${money(Math.round(m.profit_gel / m.units))}</td></tr>`).join('')}</table>
+      <p class="small muted">მხოლოდ ამ პერიოდში მიწოდებული გაყიდვები, დღგ-ის გარეშე. საერთო ხარჯები (ქირა, მარკეტინგი, ხელფასი) აქ არ აკლდება.${models.some((m) => m.no_cost) ? ' <a href="#/sales?status=nocost">თვითღირებულების გარეშე მიწოდებული გაყიდვები</a> მოგებას ზრდის: რეალური მოგება ნაკლებია.' : ''}</p></div>` : ''}
     ${units.length ? `<div class="card scroll" style="margin:16px 0"><h2 style="margin-top:0">ქირა ერთეულების მიხედვით</h2><table class="cards"><tr><th>ერთეული</th><th class="num">ჯავშანი</th><th class="num">გაქირავებული დღე</th><th class="num">მიღებული ქირა ₾</th></tr>
       ${units.map((u) => `<tr><td>${esc(u.name)}</td><td class="num">${u.bookings}</td><td class="num">${u.days}</td><td class="num">${money(u.income_gel)}</td></tr>`).join('')}</table>
       <p class="small muted">ქირა ჩათვლილია გადახდის დღით, დღგ-ის და გირაოს გარეშე. დღეები: ამ პერიოდში მოხვედრილი ჯავშნები, გაუქმებულის გარდა.</p></div>` : ''}
@@ -2183,6 +2183,7 @@ async function viewClose() {
     [!d.bank, 'საბანკო ამონაწერი დამუშავებულია', `დასამუშავებელი საბანკო სტრიქონი: ${d.bank}`, '#/bank'],
     [!d.recurring.length, 'ყოველთვიური ხარჯები ჩაწერილია', `ჩაუწერელი ყოველთვიური ხარჯი: ${esc(d.recurring.join(', '))}`, '#/recurring'],
     [!d.costs.n, 'შესყიდვის ყველა ხარჯი ჟურნალშია', `შესყიდვის ხარჯი, რომელიც ჟურნალში ჯერ არ ჩაწერილა: ${d.costs.n}`, d.costs.purchase ? '#/purchase/' + esc(d.costs.purchase) : '#/purchases?status=unposted'],
+    [!d.no_cost, 'ყველა მიწოდებულ გაყიდვას თვითღირებულება აქვს', `თვითღირებულების გარეშე მიწოდებული გაყიდვა: ${d.no_cost}`, '#/sales?status=nocost'],
     ...(d.employees || p ? [[p?.status === 'posted', 'ხელფასი დარიცხულია', p ? 'ხელფასის უწყისი ჯერ მონახაზია' : 'ხელფასის უწყისი შექმნილი არ არის', p ? '#/run/' + esc(p.id) : '#/payroll']] : []),
     ...(p?.status === 'posted' ? [[p.paid && p.taxes, 'ხელფასი და მისი გადასახადები გადახდილია', [!p.paid && 'ხელფასი გასაცემია', !p.taxes && 'საშემოსავლო და საპენსიო გადასახდელია'].filter(Boolean).join(', '), '#/run/' + esc(p.id)]] : []),
     [!d.negative.length, 'არც ერთ ანგარიშზე ფული მინუსში არ არის', `მინუსშია: ${d.negative.map((a) => `${esc(a.code)} ${esc(a.name)} (${money(a.balance)} ₾)`).join(', ')}`, `#/account/${esc(d.negative[0]?.code || '')}?from=${month}-01&to=${d.end}`],
