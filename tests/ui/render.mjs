@@ -79,6 +79,7 @@ test('an offer prints as an offer, not as a demand for payment', async () => {
   assert.doesNotMatch(offer, /ინვოისი|IBAN|მოთხოვნა/);
   assert.match(invoice, /<h1[^>]*>ინვოისი<\/h1>/);
   assert.match(invoice, /IBAN/);
+  assert.match(invoice, /თარიღი: 2026-12-01/); // the day of the sale, the same on every print
   assert.match(await render('#/sale/s1', saleWorld(sale({ status: 'quote' }))), /🖨 შეთავაზება/);
 });
 

@@ -10,7 +10,6 @@ Shared work list for every session, including the scheduled night runs. Top item
 5. An unattended run cannot start `finance-local`: it needs a person's approval. Use the demo page then.
 6. In `ask` the cancel button says „არა, დაბრუნება“: never use „დაბრუნება“ as the confirm label next to it.
 7. A cancelled booking whose days were taken by another booking cannot become active again, so its deposit return can never be undone. Rare; needs a way out if it ever happens.
-8. A printed invoice shows the day it is printed, not the day of the sale, so a second print carries another date. Asked the owner below.
 
 Remember: D1 allows 50 queries per request on the free plan (a batch counts as one) and 100 bound values per query. Never query in a loop; pass lists with json_each. Never use LIKE for text the user types: patterns over 50 bytes (16 Georgian letters) fail. Use `contains` from listing.js.
 
@@ -27,7 +26,6 @@ Remember: D1 allows 50 queries per request on the free plan (a batch counts as o
 (write in Georgian, one line each)
 - ნარინჯისფერ ღილაკებზე თეთრი წარწერა ცუდად იკითხება მზეზე. გავამუქოთ ღილაკის ფერი ოდნავ, თუ ბრენდის ფერი უცვლელი დარჩეს?
 - თუ მომწოდებლის შეკვეთა დოლარშია და ლარით იხდით, ჩვენი ვალი იმავე წესით შევამციროთ, როგორც გაყიდვაზე (გადახდის დღის კურსით)?
-- ინვოისზე ახლა ბეჭდვის დღე იწერება. დავწეროთ გაყიდვის თარიღი, რომ ხელახლა დაბეჭდილზეც იგივე დარჩეს?
 
 ## Done
 - 2026-12-16 Reorder alerts, Georgian CSV headers, debts in every currency, helpful empty screens

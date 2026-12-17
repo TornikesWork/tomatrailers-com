@@ -1394,7 +1394,7 @@ async function viewPrint(kind, id) {
     const { sale: s, calc: c } = d;
     const p = parties.find((x) => x.id === s.customer_id);
     const vat = c.vat_gel > 0, offer = s.status === 'quote';
-    body = `${head}<div style="text-align:right"><h1 style="margin:0">${offer ? 'ფასის შეთავაზება' : 'ინვოისი'}</h1><div>№ ${esc(s.number)}</div><div class="small">${esc(today())}</div></div></div>
+    body = `${head}<div style="text-align:right"><h1 style="margin:0">${offer ? 'ფასის შეთავაზება' : 'ინვოისი'}</h1><div>№ ${esc(s.number)}</div><div class="small">თარიღი: ${esc(s.date)}</div></div></div>
       <p><b>მყიდველი:</b> ${esc(p?.name || 'მითითებული არ არის')}${p?.tax_id ? ' · ს/კ ' + esc(p.tax_id) : ''}${p?.contact ? '<br>' + esc(p.contact) : ''}</p>
       <table><tr><th>დასახელება</th><th class="num">რაოდ.</th><th class="num">თანხა ${esc(s.currency)}</th></tr>
         <tr><td>${esc(s.title)}${s.serial ? '<br><span class="small">სერიული / VIN: ' + esc(s.serial) + '</span>' : ''}</td><td class="num">1</td><td class="num">${money(s.price_minor)}</td></tr>
