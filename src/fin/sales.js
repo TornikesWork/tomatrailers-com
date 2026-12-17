@@ -71,6 +71,8 @@ export function saleCalc(s, payments, from) {
   return { price_gel, net_gel: net, vat_gel: vat, paid_gel, paid_minor, balance_minor: s.status === 'cancelled' ? 0 : s.price_minor - paid_minor, profit_gel: net - s.cost_gel };
 }
 
+// Two invoices with one number cannot be told apart. Sales that already share a number can still be saved.
+const NUMBER_TAKEN = 'ეს ნომერი უკვე არსებობს';
 const CHANGED = 'გაყიდვა ამასობაში შეიცვალა. განაახლეთ გვერდი და სცადეთ თავიდან.';
 const STATUSES = ['quote', 'reserved', 'delivered', 'cancelled'];
 async function view(db, id) {
@@ -142,11 +144,13 @@ export async function createSale({ req, env, user }, fetchFn = fetch) {
   try {
   await env.DB.batch([
     ...link,
-    env.DB.prepare('INSERT INTO fin_sales (id, number, date, customer_id, product_id, title, serial, currency, price_minor, rate_micro, cost_gel, status, note, created_by, created) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+    env.DB.prepare('INSERT INTO fin_sales (id, number, date, customer_id, product_id, title, serial, currency, price_minor, rate_micro, cost_gel, status, note, created_by, created) VALUES (?1,(SELECT ?2 WHERE NOT EXISTS (SELECT 1 FROM fin_sales WHERE number = ?2)),?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15)')
       .bind(s.id, s.number, s.date, s.customer_id, s.product_id, s.title, s.serial, s.currency, s.price_minor, s.rate_micro, s.cost_gel, s.status, s.note, user.id, Date.now()),
     audit(env.DB, user.id, 'sale.create', 'sale', s.id, null, { ...s, work_order_id: wo?.id }),
   ]);
   } catch (e) {
+    // A used number gives NULL above: nothing is saved and the work order is not linked either.
+    if (/NOT NULL constraint/i.test(String(e?.message))) return bad(NUMBER_TAKEN, 409);
     if (/CHECK constraint/i.test(String(e?.message))) return bad('ეს შეკვეთა უკვე გაყიდულია', 409);
     throw e;
   }
@@ -164,9 +168,9 @@ async function updateSale({ req, env, user, params }) {
   if (before.status === 'cancelled') return bad('გაუქმებულია', 409);
   const s = await fields(env.DB, b, before);
   // Only if it was not delivered or cancelled since it was read: otherwise this save would undo that.
-  const r = await env.DB.prepare('UPDATE fin_sales SET number=?, date=?, customer_id=?, product_id=?, title=?, serial=?, currency=?, price_minor=?, rate_micro=?, cost_gel=?, status=?, note=? WHERE id=? AND status=? AND revenue_entry_id IS ?')
-    .bind(s.number, s.date, s.customer_id, s.product_id, s.title, s.serial, s.currency, s.price_minor, s.rate_micro, s.cost_gel, s.status, s.note, s.id, before.status, before.revenue_entry_id).run();
-  if (!r.meta.changes) return bad(CHANGED, 409);
+  const r = await env.DB.prepare('UPDATE fin_sales SET number=?, date=?, customer_id=?, product_id=?, title=?, serial=?, currency=?, price_minor=?, rate_micro=?, cost_gel=?, status=?, note=? WHERE id=? AND status=? AND revenue_entry_id IS ? AND (? = ? OR NOT EXISTS (SELECT 1 FROM fin_sales WHERE number = ?))')
+    .bind(s.number, s.date, s.customer_id, s.product_id, s.title, s.serial, s.currency, s.price_minor, s.rate_micro, s.cost_gel, s.status, s.note, s.id, before.status, before.revenue_entry_id, s.number, before.number, s.number).run();
+  if (!r.meta.changes) return bad(s.number !== before.number && (await env.DB.prepare('SELECT 1 FROM fin_sales WHERE number = ?').bind(s.number).first()) ? NUMBER_TAKEN : CHANGED, 409);
   await audit(env.DB, user.id, 'sale.update', 'sale', s.id, before, s).run();
   return json(await view(env.DB, s.id));
 }
