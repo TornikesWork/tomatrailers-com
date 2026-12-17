@@ -35,7 +35,7 @@ async function render(hash, answers, out = {}) {
   for (let i = 0; i < 50; i++) await new Promise((r) => setImmediate(r));
   assert.deepEqual(missing, [], 'pages asked for something this test does not answer');
   assert.ok(!app.innerHTML.includes('class="err">Cannot') && !/undefined|NaN|\[object/.test(app.innerHTML), app.innerHTML.slice(0, 300));
-  Object.assign(out, { bookingText: ctx.bookingText, offerText: ctx.offerText });
+  Object.assign(out, { bookingText: ctx.bookingText, offerText: ctx.offerText, freeHtml: ctx.freeHtml });
   return app.innerHTML;
 }
 const ACC = { '/accounts': { accounts: [{ id: 'acc-1110', code: '1110', name: 'სალარო', type: 'asset', active: 1 }] } };
@@ -145,4 +145,16 @@ test('a customer or supplier can be added from inside the form', async () => {
   assert.match(await render('#/sale/s1', saleWorld(sale())), /data-addparty="customer"/);
   assert.match(await render('#/booking/b1', { ...ACC, ...UNITS, '/parties': { parties: [] }, '/bookings/b1': booking() }), /data-addparty="customer"/);
   assert.match(await render('#/purchase/new', { ...ACC, '/parties': { parties: [] }, '/next-number': { number: 'PO-1' } }), /data-addparty="supplier"/);
+});
+
+test('rentals: free units on chosen days are offered, the taken ones are named', async () => {
+  const out = {};
+  const html = await render('#/rentals/2026-12', { ...UNITS, '/bookings': { days_in_month: 31, units: UNITS['/rental-units'].units, bookings: [], occupancy: { percent: 0, booked_days: 0, capacity_days: 31, by_unit: { u1: 0 } } } }, out);
+  assert.match(html, /id="ff"/);
+  const unit = (id, name, free) => ({ id, name, free, price_gel: 30000, deposit_minor: 5000 });
+  const r = { start: '2026-12-20', end: '2026-12-23', days: 3 };
+  const some = out.freeHtml({ ...r, units: [unit('u1', 'T1', true), unit('u2', '<T2>', false)] });
+  assert.match(some, /href="#\/booking\/new\?unit=u1&amp;start=2026-12-20&amp;end=2026-12-23"/);
+  assert.match(some, /დაკავებულია: &lt;T2&gt;/);
+  assert.match(out.freeHtml({ ...r, units: [unit('u2', 'T2', false)] }), /ყველა დაკავებულია/);
 });

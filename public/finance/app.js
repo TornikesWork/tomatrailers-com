@@ -1062,8 +1062,15 @@ async function viewSale(id) {
 /* ---------- rentals ---------- */
 const BSTATUS = { booked: 'დაჯავშნილი', active: 'გატანილი', returned: 'დაბრუნებული', cancelled: 'გაუქმებული' };
 const shiftMonth = (m, n) => { const [y, mo] = m.split('-').map(Number); const d = new Date(Date.UTC(y, mo - 1 + n, 1)); return d.toISOString().slice(0, 7); };
+const plusDays = (d, n) => new Date(Date.parse(d) + n * 864e5).toISOString().slice(0, 10);
 const dayDiff = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
 
+function freeHtml(r) {
+  const free = r.units.filter((u) => u.free), busy = r.units.filter((u) => !u.free);
+  return `<p class="small muted">${esc(r.start)} → ${esc(r.end)} · ${r.days} დღე</p>${free.map((u) => `<div class="row" style="justify-content:space-between;margin:8px 0">
+      <span><b>${esc(u.name)}</b><br><span class="small muted">${money(u.price_gel)} ₾${u.deposit_minor ? ` · გირაო ${money(u.deposit_minor)} ₾` : ''}</span></span>
+      <a class="btn ghost" href="#/booking/new?${esc(new URLSearchParams({ unit: u.id, start: r.start, end: r.end }))}">დაჯავშნა</a></div>`).join('') || '<p><b>ამ დღეებში ყველა დაკავებულია.</b></p>'}${free.length && busy.length ? `<p class="small muted">დაკავებულია: ${busy.map((u) => esc(u.name)).join(', ')}</p>` : ''}`;
+}
 async function viewRentals(month) {
   const m = /^\d{4}-\d{2}$/.test(month || '') ? month : today().slice(0, 7);
   const live = liveCheck();
@@ -1085,6 +1092,10 @@ async function viewRentals(month) {
       ${d.units.map((u) => `<tr><td class="unit" title="${esc(u.name)}">${esc(u.name)}</td>${dayNums.map((x) => `<td class="${x === todayDay ? 'today' : ''}">${cell(u, x)}</td>`).join('')}<td class="num">${Math.round((d.occupancy.by_unit[u.id] / n) * 100)}</td></tr>`).join('')}
     </table></div><p class="small muted">ცარიელ უჯრაზე დაჭერა ქმნის ჯავშანს იმ დღიდან. დაბრუნების დღე თავისუფალია ახალი გატანისთვის.</p>`
     : '<p class="muted">ჯერ ერთეული არ გაქვთ. დაამატეთ ქვემოთ.</p>'}
+    ${d.units.length ? `<form class="card" id="ff"><b>რომელია თავისუფალი?</b><div class="row">
+      <div style="flex:1"><label>აღება</label><input type="date" name="start" required value="${today()}"></div>
+      <div style="flex:1"><label>დაბრუნება</label><input type="date" name="end" required value="${plusDays(today(), 2)}"></div></div>
+      <button class="btn" style="margin-top:10px">შემოწმება</button><div id="fr" aria-live="polite"></div></form>` : ''}
     <h2>ჯავშნები · ${mLabel(m)}</h2>
     <div class="list">${d.bookings.map((b) => `<a class="card entry" href="#/booking/${esc(b.id)}" style="display:block;text-decoration:none;margin-bottom:8px">
       <div class="row" style="justify-content:space-between"><b>${esc(b.unit_name)} · ${esc(b.party_name || b.customer_name)}</b><span class="badge">${BSTATUS[b.status]}</span></div>
@@ -1093,6 +1104,15 @@ async function viewRentals(month) {
     <h2>ერთეულები</h2><div id="units"></div>`;
   const td = $('.cal th.today'); // on a phone the month is wider than the screen: start at today
   if (td) { const box = td.closest('.scroll'); box.scrollLeft += td.getBoundingClientRect().left - $('.cal th.unit').getBoundingClientRect().right - 26; }
+  const ff = $('#ff');
+  if (ff) ff.onsubmit = async (e) => {
+    e.preventDefault();
+    const q = { start: ff.start.value, end: ff.end.value }, box = $('#fr');
+    try {
+      const r = await api('/rental-free?' + new URLSearchParams(q));
+      if (live()) box.innerHTML = freeHtml(r);
+    } catch (er) { if (live()) box.innerHTML = `<p class="err">${esc(er.message)}</p>`; }
+  };
   const { units } = await api('/rental-units');
   if (!live()) return;
   $('#units').innerHTML = `<div class="card scroll" ${units.length ? '' : 'hidden'}><table><tr><th>სახელი</th><th class="num">დღიური ₾</th><th class="num">გირაო ₾</th><th></th></tr>
@@ -1142,7 +1162,7 @@ async function viewBooking(arg) {
   const [{ units }, { parties }, d, srcOpts] = await Promise.all([api('/rental-units'), api('/parties?kind=customer'), isNew ? null : api('/bookings/' + encodeURIComponent(id)), moneyAccountsOpts()]);
   if (!live()) return;
   const start = q.get('start') || today();
-  const k = d ? d.booking : { unit_id: q.get('unit') || '', start_date: start, end_date: new Date(Date.parse(start) + 2 * 864e5).toISOString().slice(0, 10), customer_name: '', phone: '', note: '', status: 'booked' };
+  const k = d ? d.booking : { unit_id: q.get('unit') || '', start_date: start, end_date: q.get('end') || plusDays(start, 2), customer_name: '', phone: '', note: '', status: 'booked' };
   const c = d && d.calc;
   const active = units.filter((u) => u.active || u.id === k.unit_id);
   app.innerHTML = `<p><a href="#/rentals/${esc(k.start_date.slice(0, 7))}">← ქირა</a>${d ? ` · <a href="#/print/booking/${esc(k.id)}">🖨 დადასტურება</a>${k.status === 'cancelled' ? '' : ' · <button class="btn ghost small" id="msg">💬 ტექსტი კლიენტს</button>'}` : ''}</p><h1>${isNew ? 'ახალი ჯავშანი' : 'ჯავშანი · ' + esc(k.unit_name)} ${d ? `<span class="badge">${BSTATUS[k.status]}</span>` : ''}</h1>

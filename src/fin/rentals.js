@@ -142,6 +142,19 @@ async function bookingHistory({ req, env }) {
   return json({ bookings: rows, more });
 }
 
+// For a customer on the phone: which units can be taken on these days, and for how much.
+async function freeUnits({ req, env }) {
+  const u = new URL(req.url).searchParams, start = u.get('start'), end = u.get('end');
+  if (!isDate(start) || !isDate(end) || end <= start) return bad('დაბრუნების დღე აღების დღის შემდეგ უნდა იყოს');
+  const n = days(start, end);
+  if (n > 366) return bad('მაქსიმუმ 366 დღე');
+  const { results } = await env.DB.prepare(
+    `SELECT u.id, u.name, u.daily_rate_minor, u.deposit_minor, NOT EXISTS (SELECT 1 FROM fin_bookings o WHERE o.unit_id = u.id AND o.status <> 'cancelled' AND o.start_date < ?2 AND ?1 < o.end_date) AS free
+     FROM fin_rental_units u WHERE u.active = 1 ORDER BY u.name`
+  ).bind(start, end).all();
+  return json({ start, end, days: n, units: results.map((x) => ({ ...x, free: !!x.free, price_gel: x.daily_rate_minor * n })) });
+}
+
 async function createBooking({ req, env, user }) {
   const b = await readJson(req);
   if (!b) return bad('Invalid request');
@@ -258,6 +271,7 @@ export const routes = [
   { method: 'GET', path: '/rental-units', roles: OA, handler: listUnits },
   { method: 'POST', path: '/rental-units', roles: OA, handler: createUnit },
   { method: 'PUT', path: '/rental-units/:id', roles: OA, handler: updateUnit },
+  { method: 'GET', path: '/rental-free', roles: OA, handler: freeUnits },
   { method: 'GET', path: '/bookings', roles: OA, handler: listBookings },
   { method: 'GET', path: '/booking-list', roles: OA, handler: bookingHistory },
   { method: 'POST', path: '/bookings', roles: OA, handler: createBooking },
