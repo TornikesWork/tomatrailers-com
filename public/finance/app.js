@@ -1789,7 +1789,7 @@ async function viewWorkOrder(id) {
   };
   const reop = $('#reop');
   if (reop) reop.onclick = async () => {
-    if (!(await mayLeave()) || !(await ask('დავაბრუნო შეკვეთა წარმოებაში? ნაწილების დამატება და მოკლება ისევ შეგეძლებათ. მასალის ფასები ხელახლა დაფიქსირდება, როცა შეკვეთას დაასრულებთ.', { ok: 'დაბრუნება' }))) return;
+    if (!(await mayLeave()) || !(await ask('დავაბრუნო შეკვეთა წარმოებაში? ნაწილების დამატება და მოკლება ისევ შეგეძლებათ. მასალის ფასები ხელახლა დაფიქსირდება, როცა შეკვეთას დაასრულებთ.', { ok: 'კი, წარმოებაში' }))) return;
     try { await api(`/work-orders/${encodeURIComponent(id)}/reopen`, { method: 'POST' }); toast('შეკვეთა ისევ წარმოებაშია'); reload(); } catch (er) { say(er.message); }
   };
   const hf = $('#hf');

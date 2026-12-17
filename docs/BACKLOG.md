@@ -7,9 +7,8 @@ Shared work list for every session, including the scheduled night runs. Top item
 2. Contrast: white text on the accent colour #ff4b2b is below 4.5:1. It is the brand colour, so wait for the owner's answer below.
 3. Keyboard-only pass through the main tasks; screen reader check of the stacked phone tables.
 4. Bank CSV import, low priority: the owner said on 2026-12-16 that the project is in test mode before launch and real bank files are not needed yet. Do not ask for them; made-up samples are enough.
-5. A finished work order cannot be corrected at all, not even a missing VIN (the sale can). Allow name, VIN and note there?
-6. An unattended run cannot start `finance-local`: it needs a person's approval. Use the demo page then.
-7. On the entries page a deposit return of a cancelled booking can still be reversed: the deposit is then held on a booking that no list shows. Refuse it in reverseEntry until the booking is active again.
+5. An unattended run cannot start `finance-local`: it needs a person's approval. Use the demo page then.
+6. In `ask` the cancel button says „არა, დაბრუნება“: never use „დაბრუნება“ as the confirm label next to it.
 
 Remember: D1 allows 50 queries per request on the free plan (a batch counts as one) and 100 bound values per query. Never query in a loop; pass lists with json_each. Never use LIKE for text the user types: patterns over 50 bytes (16 Georgian letters) fail. Use `contains` from listing.js.
 
@@ -41,3 +40,4 @@ Remember: D1 allows 50 queries per request on the free plan (a batch counts as o
 - 2026-12-17 Month closing checklist (#/close), a new work order with the same parts, list of parts to buy, search opens the entry
 - 2026-12-17 A sale number is used once; which units are free on chosen days; a booking offers the new price when its days change; offers without an answer for a week in the to-do list. Looked at on the demo page only, not with the local server
 - 2026-12-17 A payment is undone on the page of the sale or booking (the old message told the owner to record an expense, which did not help); an open work order can be corrected; warnings for a repeated purchase number, VIN, customer or supplier; stock count sheet. Looked at on the demo page only
+- 2026-12-17 The deposit return of a cancelled booking cannot be undone until the booking is active again; a finished work order takes a new name, model, VIN and note, and can go back to production until it is sold. Looked at on the demo page only
