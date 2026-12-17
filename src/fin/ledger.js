@@ -99,6 +99,10 @@ export async function reverseEntry(env, user, entryId, memo) {
      FROM fin_booking_payments p WHERE p.entry_id = ? AND p.kind = 'deposit'`
   ).bind(entryId).first();
   if (dep && dep.held - dep.amount_minor < 0) throw new LedgerError('გირაო უკვე დაბრუნებულია: ჯერ შეაბრუნეთ დაბრუნების ჩანაწერი.', 409);
+  // Undoing a deposit return would leave the deposit held on a cancelled booking, which no list shows.
+  const HELD_CANCELLED = 'ეს ჯავშანი გაუქმებულია. ჯერ ჯავშანს შეუცვალეთ სტატუსი, მერე შეაბრუნეთ გირაოს დაბრუნება.';
+  const onCancelled = "kind = 'deposit_return' AND EXISTS (SELECT 1 FROM fin_bookings b WHERE b.id = booking_id AND b.status = 'cancelled')";
+  if (await db.prepare(`SELECT 1 FROM fin_booking_payments WHERE entry_id = ? AND ${onCancelled}`).bind(entryId).first()) throw new LedgerError(HELD_CANCELLED, 409);
   const lines = (await db.prepare('SELECT account_id, currency, amount_minor, rate_micro, debit_gel, credit_gel FROM fin_lines WHERE entry_id = ?').bind(entryId).all()).results;
   const rows = lines.map((l) => ({ ...l, debit_gel: l.credit_gel, credit_gel: l.debit_gel }));
   const id = crypto.randomUUID();
@@ -115,6 +119,8 @@ export async function reverseEntry(env, user, entryId, memo) {
     // Module records that point at this entry go back to "not posted" so they can be posted again.
     db.prepare('UPDATE fin_purchase_costs SET entry_id = NULL WHERE entry_id = ?').bind(entryId),
     db.prepare('DELETE FROM fin_sale_payments WHERE entry_id = ?').bind(entryId),
+    // Cancelled in the meantime: the invalid kind fails the CHECK and nothing is reversed.
+    db.prepare(`UPDATE fin_booking_payments SET kind = 'stale' WHERE entry_id = ? AND ${onCancelled}`).bind(entryId),
     db.prepare('DELETE FROM fin_booking_payments WHERE entry_id = ?').bind(entryId),
     db.prepare("UPDATE fin_sales SET status = 'reserved', delivered_on = NULL, revenue_entry_id = NULL WHERE revenue_entry_id = ?").bind(entryId),
     db.prepare("UPDATE fin_payroll_runs SET status = 'draft', entry_id = NULL WHERE entry_id = ?").bind(entryId),
@@ -128,6 +134,7 @@ export async function reverseEntry(env, user, entryId, memo) {
     await db.batch(stmts);
   } catch (err) {
     if (/UNIQUE/i.test(String(err?.message))) throw new LedgerError('ჩანაწერი უკვე შებრუნებულია', 409);
+    if (/CHECK constraint failed: kind/i.test(String(err?.message))) throw new LedgerError(HELD_CANCELLED, 409);
     throw err;
   }
   return { id };
