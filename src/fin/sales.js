@@ -140,7 +140,7 @@ export async function createSale({ req, env, user }, fetchFn = fetch) {
     if (b.product_id === undefined && wo.product_id) b.product_id = wo.product_id;
   }
   const s = await fields(env.DB, b, { id: crypto.randomUUID(), currency: 'GEL', status: 'reserved', cost_gel: 0, note: '', serial: null, customer_id: null, product_id: null }, fetchFn);
-  const link = wo ? [env.DB.prepare("UPDATE fin_work_orders SET sale_id = CASE WHEN sale_id IS NULL THEN ? ELSE 'stale' END WHERE id = ?").bind(s.id, wo.id)] : [];
+  const link = wo ? [env.DB.prepare("UPDATE fin_work_orders SET sale_id = CASE WHEN sale_id IS NULL AND status = 'done' THEN ? ELSE 'stale' END WHERE id = ?").bind(s.id, wo.id)] : [];
   try {
   await env.DB.batch([
     ...link,
@@ -151,7 +151,7 @@ export async function createSale({ req, env, user }, fetchFn = fetch) {
   } catch (e) {
     // A used number gives NULL above: nothing is saved and the work order is not linked either.
     if (/NOT NULL constraint/i.test(String(e?.message))) return bad(NUMBER_TAKEN, 409);
-    if (/CHECK constraint/i.test(String(e?.message))) return bad('ეს შეკვეთა უკვე გაყიდულია', 409);
+    if (/CHECK constraint/i.test(String(e?.message))) return bad('ეს შეკვეთა უკვე გაყიდულია ან აღარ არის დასრულებული', 409);
     throw e;
   }
   return json(await view(env.DB, s.id));

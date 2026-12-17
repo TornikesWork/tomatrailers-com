@@ -1772,7 +1772,7 @@ async function viewWorkOrder(id) {
         <div class="row"><div><label>საათები</label><input name="labor_hours" inputmode="decimal" value="${w.labor_hours}"></div><div><label>საათის ღირებულება ₾</label><input name="labor_rate" inputmode="decimal" value="${dec(w.labor_rate_minor)}"></div>
         <div style="flex:2"><label>შენიშვნა</label><input name="note" value="${esc(w.note)}" maxlength="1000"></div></div><button class="btn ghost">შენახვა</button></form>
       <p><button class="btn acc" id="done">დასრულება</button> <button class="btn ghost" id="cx">გაუქმება</button></p>`
-    : w.status === 'done' ? `${w.sale_id ? '' : `<p><a class="btn acc" href="#/sale/new?wo=${esc(w.id)}">გაყიდვა →</a></p>`}
+    : w.status === 'done' ? `${w.sale_id ? '' : `<p><a class="btn acc" href="#/sale/new?wo=${esc(w.id)}">გაყიდვა →</a> <button class="btn ghost" id="reop">↩ წარმოებაში დაბრუნება</button></p>`}
       <h2>შესწორება</h2><form class="card" id="hf">
         <div class="row"><div style="flex:2"><label>დასახელება</label><input name="title" required value="${esc(w.title)}"></div><div><label>მოდელი</label><select name="product_id"><option value="">—</option>${optList(products.filter((p) => p.active || p.id === w.product_id), w.product_id)}</select></div></div>
         <div class="row"><div><label>სერიული / VIN</label><input name="serial" value="${esc(w.serial || '')}"></div><div style="flex:2"><label>შენიშვნა</label><input name="note" value="${esc(w.note)}" maxlength="1000"></div></div>
@@ -1786,6 +1786,11 @@ async function viewWorkOrder(id) {
       location.hash = '#/wo/' + r.work_order.id;
       if (r.missing.length) copyText('საწყობში არ გეყოთ', r.missing.map((x) => `${x.name}: ${x.qty}`).join('\n'), 'დანარჩენი ნაწილები ახალ შეკვეთაში უკვე ჩაიწერა.'); else toast('შეკვეთა შეიქმნა');
     } catch (er) { say(er.message); }
+  };
+  const reop = $('#reop');
+  if (reop) reop.onclick = async () => {
+    if (!(await mayLeave()) || !(await ask('დავაბრუნო შეკვეთა წარმოებაში? ნაწილების დამატება და მოკლება ისევ შეგეძლებათ. მასალის ფასები ხელახლა დაფიქსირდება, როცა შეკვეთას დაასრულებთ.', { ok: 'დაბრუნება' }))) return;
+    try { await api(`/work-orders/${encodeURIComponent(id)}/reopen`, { method: 'POST' }); toast('შეკვეთა ისევ წარმოებაშია'); reload(); } catch (er) { say(er.message); }
   };
   const hf = $('#hf');
   if (hf) {

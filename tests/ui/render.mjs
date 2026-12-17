@@ -174,6 +174,7 @@ test('an open work order can be corrected, a finished one only in name, model, V
   assert.match(html, /name="serial" value="VIN9"/); assert.match(html, /value="m1" selected/); assert.match(html, /name="title"[^>]*value="A"/);
   assert.match(html, /href="#\/wo\/w2">WO-0</);
   const done = await render('#/wo/w1', world('done'));
+  assert.match(done, /id="reop"/); assert.doesNotMatch(html, /id="reop"/);
   assert.match(done, /name="serial" value="VIN9"/); assert.match(done, /name="note"/);
   assert.doesNotMatch(done, /name="(number|start_date|labor_hours|qty)"/);
   assert.doesNotMatch(await render('#/wo/w1', world('cancelled')), /name="serial"/);

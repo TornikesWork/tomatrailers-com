@@ -36,3 +36,36 @@ it('a finished work order takes a missing VIN, a name, model and note, and nothi
   expect((await put(c, `/work-orders/${w}`, { title: 'D' })).status).toBe(409);
   expect((await get(c, `/work-orders/${w}`)).work_order.title).toBe('B');
 });
+
+it('a work order finished by mistake goes back to production, until it is sold', async () => {
+  const c = await setupOwner();
+  const w = (await post(c, '/work-orders', { number: 'WO-1', title: 'A', start_date: '2026-12-01' })).data.work_order.id;
+  expect((await post(c, `/work-orders/${w}/reopen`)).status).toBe(409); // still open
+  await post(c, `/work-orders/${w}/materials`, { name: 'Wood', qty: '2', unit_cost: '10' });
+  await post(c, `/work-orders/${w}/done`, {});
+  const r = await post(c, `/work-orders/${w}/reopen`);
+  expect(r.data.work_order).toMatchObject({ status: 'open', done_date: null });
+  expect((await post(c, '/sales', { number: 'S-0', title: 'T', date: '2026-12-02', price: '100', work_order_id: w })).status).toBe(400);
+  await post(c, `/work-orders/${w}/materials`, { name: 'Glue', qty: '1', unit_cost: '5' });
+  expect((await post(c, `/work-orders/${w}/done`, {})).data.material_gel).toBe(2500);
+  const s = (await post(c, '/sales', { number: 'S-1', title: 'T', date: '2026-12-02', price: '100', work_order_id: w })).data.sale;
+  expect(s.cost_gel).toBe(2500);
+  expect((await post(c, `/work-orders/${w}/reopen`)).status).toBe(409);
+  expect((await get(c, `/work-orders/${w}`)).work_order.status).toBe('done');
+  expect((await post(c, '/work-orders/nope/reopen')).status).toBe(404);
+  await post(c, `/sales/${s.id}/cancel`);
+  expect((await post(c, `/work-orders/${w}/reopen`)).status).toBe(200);
+  await post(c, `/work-orders/${w}/cancel`);
+  expect((await post(c, `/work-orders/${w}/reopen`)).status).toBe(409);
+});
+
+it('a sale and a reopening at the same moment: only one of them happens', async () => {
+  const c = await setupOwner();
+  for (let i = 0; i < 5; i++) {
+    const w = (await post(c, '/work-orders', { number: 'R-' + i, title: 'A', start_date: '2026-12-01' })).data.work_order.id;
+    await post(c, `/work-orders/${w}/done`, {});
+    await Promise.all([post(c, '/sales', { number: 'RS-' + i, title: 'T', date: '2026-12-02', price: '1', work_order_id: w }), post(c, `/work-orders/${w}/reopen`)]);
+    const o = await env.DB.prepare('SELECT status, sale_id FROM fin_work_orders WHERE id = ?').bind(w).first();
+    expect(o.status === 'open' && o.sale_id !== null).toBe(false);
+  }
+});

@@ -271,6 +271,17 @@ async function finish({ req, env, user, params }) {
   if (!r[0].meta.changes) return bad('უკვე დახურულია', 409);
   return json(await view(db, v.work_order.id));
 }
+// Finished by mistake: back to production. Nothing is posted when an order is finished, so nothing has to be reversed;
+// while it is open the parts follow the purchase's cost again, and finishing it freezes them anew.
+async function reopen({ env, user, params }) {
+  const wo = await env.DB.prepare('SELECT * FROM fin_work_orders WHERE id = ?').bind(params.id).first();
+  if (!wo) return bad('Not found', 404);
+  if (wo.sale_id) return bad('შეკვეთა გაყიდვაზეა მიბმული. ჯერ გაყიდვა გააუქმეთ.', 409);
+  const r = await env.DB.prepare("UPDATE fin_work_orders SET status = 'open', done_date = NULL WHERE id = ? AND status = 'done' AND sale_id IS NULL").bind(wo.id).run();
+  if (!r.meta.changes) return bad('წარმოებაში მხოლოდ დასრულებული, გაუყიდავი შეკვეთა ბრუნდება. განაახლეთ გვერდი.', 409);
+  await audit(env.DB, user.id, 'wo.reopen', 'work_order', wo.id, { status: 'done', done_date: wo.done_date }, { status: 'open' }).run();
+  return json(await view(env.DB, wo.id));
+}
 async function cancel({ env, user, params }) {
   const wo = await env.DB.prepare('SELECT * FROM fin_work_orders WHERE id = ?').bind(params.id).first();
   if (!wo) return bad('Not found', 404);
@@ -294,5 +305,6 @@ export const routes = [
   { method: 'DELETE', path: '/work-orders/:id/materials/:mid', roles: OA, handler: removeMaterial },
   { method: 'POST', path: '/work-orders/:id/copy', roles: OA, handler: copy },
   { method: 'POST', path: '/work-orders/:id/done', roles: OA, handler: finish },
+  { method: 'POST', path: '/work-orders/:id/reopen', roles: OA, handler: reopen },
   { method: 'POST', path: '/work-orders/:id/cancel', roles: OA, handler: cancel },
 ];
