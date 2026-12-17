@@ -137,8 +137,8 @@ test('texts for the customer', async () => {
 
 test('reminders', async () => {
   const r = { id: 'r1', title: 'დაზღვევა', due_date: '2020-01-01', repeat_months: 12 };
-  const html = await render('#/reminders', { '/reminders': { reminders: [r], done: [] } });
-  assert.match(html, /class="neg">2020-01-01/); assert.match(html, /data-stop="r1"/);
+  const html = await render('#/reminders', { '/reminders': { reminders: [r], done: [{ ...r, id: 'r9' }] } });
+  assert.match(html, /class="neg">2020-01-01/); assert.match(html, /data-stop="r1"/); assert.match(html, /data-reopen="r9"/);
 });
 
 test('a customer or supplier can be added from inside the form', async () => {

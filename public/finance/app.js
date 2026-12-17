@@ -1528,10 +1528,16 @@ async function viewReminders() {
       <div class="row"><div><label>თარიღი</label><input type="date" name="due_date" required value="${today()}"></div>
         <div><label>გამეორება</label><select name="repeat_months">${Object.entries(EVERY).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></div></div>
       <p class="err" id="rfe"></p><button class="btn acc">შენახვა</button> <button type="reset" class="btn ghost">გასუფთავება</button></form>
-    ${done.length ? `<details class="card" style="margin-top:16px"><summary><b>ბოლოს შესრულებული</b></summary><ul class="plain">${done.map((r) => `<li>✓ ${esc(r.title)} <span class="small muted">${esc(r.due_date)}</span></li>`).join('')}</ul></details>` : ''}`;
+    ${done.length ? `<details class="card" style="margin-top:16px"><summary><b>ბოლოს შესრულებული</b></summary><ul class="plain">${done.map((r) => `<li>✓ ${esc(r.title)} <span class="small muted">${esc(r.due_date)}</span> <button class="btn ghost small" data-reopen="${esc(r.id)}" aria-label="სიაში დაბრუნება: ${esc(r.title)}">↩ სიაში დაბრუნება</button></li>`).join('')}</ul></details>` : ''}`;
   const f = $('#rf'), by = (id) => reminders.find((r) => r.id === id);
   app.onclick = async (e) => {
-    const { done: ok, edit, stop } = e.target.dataset, r = by(ok || edit || stop);
+    const { done: ok, edit, stop, reopen } = e.target.dataset, r = by(ok || edit || stop);
+    if (reopen) {
+      e.target.disabled = true;
+      try { await api(`/reminders/${encodeURIComponent(reopen)}/reopen`, { method: 'POST' }); toast('სიაში დაბრუნდა'); } catch (er) { toast(er.message); }
+      if (live()) viewReminders();
+      return;
+    }
     if (!r) return;
     if (edit) {
       f.id.value = r.id; f.title.value = r.title; f.due_date.value = r.due_date; f.repeat_months.value = r.repeat_months;

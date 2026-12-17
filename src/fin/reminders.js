@@ -72,10 +72,20 @@ async function done({ req, env, user, params }) {
   await audit(env.DB, user.id, 'reminder.done', 'reminder', x.id, { due_date: x.due_date }, { next }).run();
   return json({ next });
 }
+// Closed by mistake: it is open again with the same date.
+async function reopen({ env, user, params }) {
+  const x = await find(env, params.id);
+  if (!x) return bad('Not found', 404);
+  const r = await env.DB.prepare('UPDATE fin_reminders SET done_at = NULL WHERE id = ? AND done_at IS NOT NULL').bind(x.id).run();
+  if (!r.meta.changes) return bad('შეხსენება ისედაც აქტიურია', 409);
+  await audit(env.DB, user.id, 'reminder.reopen', 'reminder', x.id, { done_at: x.done_at }, { done_at: null }).run();
+  return json({ ok: true });
+}
 
 export const routes = [
   { method: 'GET', path: '/reminders', roles: OA, handler: list },
   { method: 'POST', path: '/reminders', roles: OA, handler: create },
   { method: 'PUT', path: '/reminders/:id', roles: OA, handler: update },
   { method: 'POST', path: '/reminders/:id/done', roles: OA, handler: done },
+  { method: 'POST', path: '/reminders/:id/reopen', roles: OA, handler: reopen },
 ];

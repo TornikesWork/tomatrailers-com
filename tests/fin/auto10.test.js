@@ -31,3 +31,14 @@ it('the inbox goes past the first page, finds by name and shows only what waits'
   const { cookie } = await createUser(c, { email: 's@toma.ge', name: 'S', role: 'staff', password: 'staff-pass-123' });
   expect((await get(cookie, '/documents?q=jpg&status=waiting')).documents).toEqual([]);
 });
+
+it('a reminder marked as done by mistake comes back', async () => {
+  const c = await setupOwner();
+  const r = (await post(c, '/reminders', { title: 'დაზღვევა', due_date: day(3) })).data.reminder.id;
+  expect((await post(c, `/reminders/${r}/reopen`)).status).toBe(409); // still open
+  await post(c, `/reminders/${r}/done`, {});
+  expect((await post(c, `/reminders/${r}/reopen`)).status).toBe(200);
+  const l = await get(c, '/reminders');
+  expect([l.reminders.map((x) => x.id), l.done]).toEqual([[r], []]);
+  expect((await post(c, '/reminders/none/reopen')).status).toBe(404);
+});
