@@ -987,7 +987,7 @@ async function viewSale(id) {
   const s = d ? d.sale : { number: next.number, date: today(), currency: 'GEL', status: 'reserved', title: wo ? wo.work_order.title : '', serial: wo?.work_order.serial || '', note: '', price_minor: 0, cost_gel: wo ? wo.material_gel : 0, product_id: wo?.work_order.product_id || null };
   const locked = !!s.revenue_entry_id, closed = s.status === 'cancelled';
   const c = d && d.calc;
-  app.innerHTML = `<p><a href="#/sales">← გაყიდვები</a>${d && !closed ? ` · <a href="#/print/sale/${esc(s.id)}">🖨 ${s.status === 'quote' ? 'შეთავაზება' : 'ინვოისი'}</a>${s.status === 'quote' ? ' · <button class="btn ghost small" id="msg">💬 ტექსტი კლიენტს</button>' : ''}` : ''}</p>${wo ? `<div class="card notice">წარმოების შეკვეთა ${esc(wo.work_order.number)}: თვითღირებულება = მასალა ${money(wo.material_gel)} ₾</div>` : ''}<h1>${isNew ? 'ახალი გაყიდვა' : esc(s.number) + ' · ' + esc(s.title)} ${d ? `<span class="badge">${SSTATUS[s.status]}</span>` : ''}</h1>
+  app.innerHTML = `<p><a href="#/sales">← გაყიდვები</a>${d && !closed ? ` · <a href="#/print/sale/${esc(s.id)}">🖨 ${s.status === 'quote' ? 'შეთავაზება' : 'ინვოისი'}</a>${s.status === 'quote' ? '' : ` · <a href="#/print/sale-act/${esc(s.id)}">🖨 მიღება-ჩაბარება</a>`}${s.status === 'quote' ? ' · <button class="btn ghost small" id="msg">💬 ტექსტი კლიენტს</button>' : ''}` : ''}</p>${wo ? `<div class="card notice">წარმოების შეკვეთა ${esc(wo.work_order.number)}: თვითღირებულება = მასალა ${money(wo.material_gel)} ₾</div>` : ''}<h1>${isNew ? 'ახალი გაყიდვა' : esc(s.number) + ' · ' + esc(s.title)} ${d ? `<span class="badge">${SSTATUS[s.status]}</span>` : ''}</h1>
     ${d?.same?.length ? `<div class="card notice">ეს სერიული ნომერი / VIN სხვა გაყიდვასაც აქვს: ${sameLinks(d.same, 'sale')}. გადაამოწმეთ, შეცდომით ხომ არ განმეორდა.</div>` : ''}
     <form class="card" id="sf">
       <div class="row"><div style="flex:1"><label>ნომერი</label><input name="number" required value="${esc(s.number)}" placeholder="S-2026-01"></div>
@@ -1191,7 +1191,7 @@ async function viewBooking(arg) {
   const k = d ? d.booking : { unit_id: q.get('unit') || '', start_date: start, end_date: q.get('end') || plusDays(start, 2), customer_name: '', phone: '', note: '', status: 'booked' };
   const c = d && d.calc;
   const active = units.filter((u) => u.active || u.id === k.unit_id);
-  app.innerHTML = `<p><a href="#/rentals/${esc(k.start_date.slice(0, 7))}">← ქირა</a>${d ? ` · <a href="#/print/booking/${esc(k.id)}">🖨 დადასტურება</a>${k.status === 'cancelled' ? '' : ' · <button class="btn ghost small" id="msg">💬 ტექსტი კლიენტს</button>'}` : ''}</p><h1>${isNew ? 'ახალი ჯავშანი' : 'ჯავშანი · ' + esc(k.unit_name)} ${d ? `<span class="badge">${BSTATUS[k.status]}</span>` : ''}</h1>
+  app.innerHTML = `<p><a href="#/rentals/${esc(k.start_date.slice(0, 7))}">← ქირა</a>${d ? ` · <a href="#/print/booking/${esc(k.id)}">🖨 დადასტურება</a>${k.status === 'cancelled' ? '' : ` · <a href="#/print/booking-act/${esc(k.id)}">🖨 მიღება-ჩაბარება</a>` + ' · <button class="btn ghost small" id="msg">💬 ტექსტი კლიენტს</button>'}` : ''}</p><h1>${isNew ? 'ახალი ჯავშანი' : 'ჯავშანი · ' + esc(k.unit_name)} ${d ? `<span class="badge">${BSTATUS[k.status]}</span>` : ''}</h1>
     ${d && STEP[k.status] ? `<p><button class="btn" id="step">${STEP[k.status][1]}</button></p>` : ''}
     <form class="card" id="bf">
       <div class="row"><div style="flex:2"><label>ერთეული</label><select name="unit_id" required>${optList(active, k.unit_id)}</select></div>
@@ -1382,7 +1382,22 @@ async function viewReports() {
 }
 
 /* ---------- printable invoice / rental confirmation ---------- */
-async function viewPrint(kind, id) {
+// What both sides look at when a camper changes hands; the boxes are filled in by hand.
+const ACT_ROWS = ['ძარა და საღებავი (ნაკაწრი, ჩაღუნვა)', 'კარი, ფანჯრები, საკეტები', 'განათება და მოხვევის მაჩვენებლები', 'საბურავები და სათადარიგო თვალი', 'საწევი მოწყობილობა და ჯაჭვი', 'შიდა სივრცე და აღჭურვილობა', 'გასაღებები (რაოდენობა)', 'დოკუმენტები'];
+function actHtml(head, d, parties) {
+  const s = d.sale, k = d.booking, cols = s ? ['შემოწმდა / შენიშვნა'] : ['გატანისას', 'დაბრუნებისას'];
+  const who = s ? parties.find((x) => x.id === s.customer_id) : null;
+  const info = s ? [['დასახელება', s.title], ['სერიული / VIN', s.serial || '____________________'], ['გაყიდვის ნომერი', s.number]]
+    : [['ობიექტი', k.unit_name], ['აღება', k.start_date], ['დაბრუნება', k.end_date], ['გირაო', money(k.deposit_minor) + ' ₾']];
+  const sign = (when) => `<p style="margin-top:28px"><b>${when}</b> თარიღი: ____ / ____ / ________</p><div class="row" style="margin-top:20px;justify-content:space-between"><div>ჩააბარა: ____________________</div><div>მიიღო: ____________________</div></div>`;
+  return `${head}<div style="text-align:right"><h1 style="margin:0">მიღება-ჩაბარების ფურცელი</h1></div></div>
+    <p><b>${s ? 'მყიდველი' : 'მოქირავნე'}:</b> ${esc(s ? who?.name || '____________________' : k.party_name || k.customer_name)}${who?.tax_id ? ' · ს/კ ' + esc(who.tax_id) : ''}${k?.phone ? ' · ' + esc(k.phone) : ''}</p>
+    <table>${info.map(([a, b]) => `<tr><td>${a}</td><td>${esc(b)}</td></tr>`).join('')}</table>
+    <table class="act"><tr><th>რა შემოწმდა</th>${cols.map((c) => `<th>${c}</th>`).join('')}</tr>${ACT_ROWS.map((r) => `<tr><td>${r}</td>${cols.map(() => '<td></td>').join('')}</tr>`).join('')}</table>
+    ${s ? sign('ჩაბარება.') : sign('გატანა.') + sign('დაბრუნება.')}`;
+}
+async function viewPrint(what, id) {
+  const [kind, act] = what.split('-');
   const live = liveCheck();
   const [{ settings: st }, { parties }, d] = await Promise.all([api('/settings'), api('/parties'), api((kind === 'sale' ? '/sales/' : '/bookings/') + encodeURIComponent(id))]);
   if (!live()) return;
@@ -1390,7 +1405,8 @@ async function viewPrint(kind, id) {
   const head = `<div class="doc-head"><div><b style="font-size:1.3em">${co('name') || 'Toma Trailers LLC'}</b><div class="small">${co('code') ? 'ს/კ ' + co('code') + '<br>' : ''}${co('address')}${co('phone') ? '<br>' + co('phone') : ''}</div></div>`;
   const bank = st.company_iban ? `<p class="small">გადახდა: ${co('bank')} · IBAN <b>${co('iban')}</b><br>დანიშნულება: ${kind === 'sale' ? 'ინვოისი ' + esc(d.sale.number) : 'ქირა ' + esc(d.booking.start_date)}</p>` : '<p class="small err noprint">ინვოისზე IBAN რომ დაიბეჭდოს, შეავსეთ რეკვიზიტები: „მეტი“ → „კომპანიის რეკვიზიტები“.</p>';
   let body;
-  if (kind === 'sale') {
+  if (act) body = actHtml(head, d, parties);
+  else if (kind === 'sale') {
     const { sale: s, calc: c } = d;
     const p = parties.find((x) => x.id === s.customer_id);
     const vat = c.vat_gel > 0, offer = s.status === 'quote';
@@ -1413,7 +1429,7 @@ async function viewPrint(kind, id) {
       ${k.note ? `<p class="small">${esc(k.note)}</p>` : ''}${bank}
       <div class="row" style="margin-top:48px;justify-content:space-between"><div>გამქირავებელი: ____________</div><div>მოქირავნე: ____________</div></div>`;
   }
-  app.innerHTML = `<div class="noprint row" style="margin-bottom:12px"><a href="#/${kind === 'sale' ? 'sale' : 'booking'}/${esc(id)}">← უკან</a><button class="btn acc" id="pr">🖨 ბეჭდვა / PDF</button></div><div class="card printdoc">${body}</div>`;
+  app.innerHTML = `<div class="noprint row" style="margin-bottom:12px"><a href="#/${kind === 'sale' ? 'sale' : 'booking'}/${esc(id)}">← უკან</a><button class="btn acc" id="pr">🖨 ბეჭდვა / PDF</button>${act ? '<span class="small muted">ეს შესამოწმებელი ფურცელია და არა ხელშეკრულება. ტექსტი იურისტს არ შეუმოწმებია.</span>' : ''}</div><div class="card printdoc">${body}</div>`;
   $('#pr').onclick = () => print();
 }
 

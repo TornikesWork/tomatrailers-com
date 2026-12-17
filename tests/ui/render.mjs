@@ -189,3 +189,14 @@ test('a customer who is already in the list is recognised by tax code or name', 
   assert.equal(ctx.sameParty(list, { name: 'გიორგი', tax_id: '' }), undefined);
   assert.equal(ctx.sameParty(list, { id: 'b', name: 'ნინო', tax_id: '' }), undefined);
 });
+
+test('a handover sheet prints for a sale and for a booking, without prices of the sale', async () => {
+  const base = { '/settings': { settings: {} }, '/parties': { parties: [party('x', 'ნინო')] } };
+  const s = await render('#/print/sale-act/s1', { ...base, '/sales/s1': sale({ customer_id: 'x', serial: 'VIN9' }) });
+  assert.match(s, /მიღება-ჩაბარების ფურცელი/); assert.match(s, /VIN9/); assert.match(s, /ნინო/); assert.doesNotMatch(s, /1\s000,00|IBAN/);
+  assert.match(s, /href="#\/sale\/s1"/);
+  const b = await render('#/print/booking-act/b1', { ...base, '/bookings/b1': booking({ deposit_minor: 5000 }) });
+  assert.match(b, /გატანისას/); assert.match(b, /დაბრუნებისას/); assert.match(b, /50,00 ₾/); assert.match(b, /href="#\/booking\/b1"/);
+  assert.match(await render('#/sale/s1', saleWorld(sale())), /print\/sale-act\/s1/);
+  assert.doesNotMatch(await render('#/sale/s1', saleWorld(sale({ status: 'quote' }))), /sale-act/);
+});
