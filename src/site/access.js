@@ -153,9 +153,21 @@ async function setPerson(req, env, id) {
   return json({ ok: true });
 }
 
+const PANEL = 'https://auth.tomatrailers.com/panel';
+
 /** null: not one of our paths. */
 export async function handleAccess(req, env, url) {
   const p = url.pathname, method = req.method;
+  // All three apps ask auth.tomatrailers.com now: the site has no sign-in of its own, and people are managed in its panel.
+  // The tables stay; without the AUTH binding everything here comes back.
+  if (financeShared(env)) {
+    if (p === '/people') return go(PANEL);
+    if (p === '/auth/start' || p === '/auth/callback') return go('/');
+    if (p === '/api/me') return json({ enabled: false, user: null });
+    if (p === '/api/logout') return json({ ok: true }, 200, { 'set-cookie': cookie(SESSION, '', 0) });
+    if (p.startsWith('/api/people')) return json({ error: 'moved', panel: PANEL }, 410);
+    return null;
+  }
   if (p === '/auth/start' || p === '/auth/callback') {
     if (!enabled(env) || method !== 'GET') return go('/');
     return p === '/auth/start' ? start(env, url) : callback(req, env, url);
