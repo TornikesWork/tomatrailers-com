@@ -9,7 +9,7 @@ Shared work list for every session, including the scheduled night runs. Top item
 4. Bank CSV import, low priority: the owner said on 2026-12-16 that the project is in test mode before launch and real bank files are not needed yet. Do not ask for them; made-up samples are enough.
 5. A finished work order cannot be corrected at all, not even a missing VIN (the sale can). Allow name, VIN and note there?
 6. An unattended run cannot start `finance-local`: it needs a person's approval. Use the demo page then.
-7. The stock can be counted on paper (CSV), but a difference cannot be recorded. Writing parts off changes the books, so it first needs a rule from the owner and the accountant.
+7. On the entries page a deposit return of a cancelled booking can still be reversed: the deposit is then held on a booking that no list shows. Refuse it in reverseEntry until the booking is active again.
 
 Remember: D1 allows 50 queries per request on the free plan (a batch counts as one) and 100 bound values per query. Never query in a loop; pass lists with json_each. Never use LIKE for text the user types: patterns over 50 bytes (16 Georgian letters) fail. Use `contains` from listing.js.
 
@@ -19,6 +19,7 @@ Remember: D1 allows 50 queries per request on the free plan (a batch counts as o
 - A supplier paid in another currency than the order: the payment does not reduce what we owe on the order (landed in purchases.js). Sales got this rule on 2026-12-17 (src/fin/paid.js); do the same here?
 - Exchange differences: a payment goes to 1410 at the rate of its day, delivery at the rate of the sale, so a small sum stays on 1410. Which account takes it? Ask the accountant.
 - Deleting data, changing sign-in or security, new paid services
+- The stock can be counted on paper (CSV), but a difference cannot be recorded. Writing parts off changes the books, so it first needs a rule from the owner and the accountant.
 - RS.ge export format and tax deadlines (the accountant has to confirm)
 
 ## Questions for the owner

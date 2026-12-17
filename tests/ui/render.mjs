@@ -163,6 +163,8 @@ test('a payment can be undone on the page of the sale or the booking', async () 
   const pay = { entry_id: 'e1', date: '2026-12-02', code: '1110', account_name: 'სალარო', amount_minor: 5000, currency: 'GEL', note: '', kind: 'rent' };
   assert.match(await render('#/sale/s1', saleWorld({ ...sale(), payments: [pay] })), /data-undo="e1"/);
   assert.match(await render('#/booking/b1', { ...ACC, ...UNITS, '/parties': { parties: [] }, '/bookings/b1': { ...booking(), payments: [pay] } }), /data-undo="e1"/);
+  // Undoing a deposit return here would leave a held deposit on a cancelled booking, where nobody sees it.
+  assert.doesNotMatch(await render('#/booking/b1', { ...ACC, ...UNITS, '/parties': { parties: [] }, '/bookings/b1': { ...booking({ status: 'cancelled' }, { rent_due: 0 }), payments: [pay] } }), /data-undo/);
 });
 
 test('an open work order can be corrected, a finished one is only shown', async () => {
