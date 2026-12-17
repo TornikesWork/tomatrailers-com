@@ -1817,6 +1817,7 @@ async function viewStock() {
   };
 }
 
+    ${rows.length ? '<p><a class="btn ghost" href="/api/fin/export/stock.csv" download>⬇ დასათვლელი სია (CSV)</a></p>' : ''}
 /* ---------- payroll ---------- */
 const RULE = { income_tax: 'საშემოსავლო გადასახადი', pension_employee: 'საპენსიო — დასაქმებული', pension_employer: 'საპენსიო — დამსაქმებელი', pension_deductible: 'საპენსიო აკლდება საშემოსავლოს ბაზას' };
 const ruleVal = (r) => (r.key === 'pension_deductible' ? (r.value_bp ? 'კი' : 'არა') : r.value_bp / 100 + '%');

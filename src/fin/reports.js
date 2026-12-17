@@ -246,6 +246,13 @@ async function salesCsv({ req, env }) {
     results.map((x) => [x.number, x.date, x.customer, x.tax_id, x.title, x.serial, SALE_KA[x.status], x.currency, formatMinor(x.price_minor), formatMinor(x.paid_minor), formatMinor(['reserved', 'delivered'].includes(x.status) ? x.price_minor - x.paid_minor : 0), formatMinor(x.cost_gel)]));
 }
 
+// A sheet for counting the parts by hand: what the app thinks is left, and an empty column for the real number.
+async function stockCsv({ env }) {
+  const items = (await stock(env.DB)).filter((i) => i.left > 0).sort((a, b) => a.name.localeCompare(b.name) || a.date.localeCompare(b.date));
+  return csv(`stock_${todayTbs()}.csv`, ['დასახელება', 'კოდი', 'შესყიდვა', 'თარიღი', 'ნაშთი აპში', 'დათვლილი', 'ერთეული ₾', 'ღირებულება ₾'],
+    items.map((i) => [i.name, i.sku, i.purchase_number, i.date, i.left, '', formatMinor(i.unit_cost_gel), formatMinor(Math.round(i.left * i.unit_cost_gel))]));
+}
+
 // VAT position for a period: output VAT (3410) minus input VAT (1810), from the ledger.
 async function vatReport({ req, env }) {
   const r = range(req);
@@ -262,6 +269,7 @@ async function vatReport({ req, env }) {
 const OA = ['owner', 'accountant'];
 export const routes = [
   { method: 'GET', path: '/export/sales.csv', roles: OA, handler: salesCsv },
+  { method: 'GET', path: '/export/stock.csv', roles: OA, handler: stockCsv },
   { method: 'GET', path: '/reports/vat', roles: OA, handler: vatReport },
   { method: 'GET', path: '/reports/summary', roles: OA, handler: summary },
   { method: 'GET', path: '/reports/todo', roles: OA, handler: todo },
