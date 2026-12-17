@@ -193,19 +193,22 @@ async function get({ env, params }) {
   const v = await view(env.DB, params.id);
   return v ? json(v) : bad('Not found', 404);
 }
+// What may still be corrected once the order is finished: none of it changes the cost.
+const AFTER_DONE = ['title', 'serial', 'product_id', 'note'];
 async function update({ req, env, user, params }) {
   const b = await readJson(req);
   if (!b) return bad('Invalid request');
   const before = await env.DB.prepare('SELECT * FROM fin_work_orders WHERE id = ?').bind(params.id).first();
   if (!before) return bad('Not found', 404);
-  if (before.status !== 'open') return bad('დასრულებულ/გაუქმებულ შეკვეთას ვეღარ შეცვლით', 409);
+  const CLOSED = before.status === 'cancelled' ? 'გაუქმებულ შეკვეთას ვეღარ შეცვლით' : 'შეკვეთა უკვე დასრულებულია. განაახლეთ გვერდი: შესწორდება მხოლოდ დასახელება, მოდელი, VIN და შენიშვნა.';
+  if (before.status === 'cancelled' || (before.status === 'done' && Object.keys(b).some((k) => !AFTER_DONE.includes(k)))) return bad(CLOSED, 409);
   const w = header(b, before);
   if (w.product_id !== before.product_id) await knownProduct(env.DB, w.product_id);
-  // Only while it is still open: it may have been finished or cancelled since it was read.
-  const r = await env.DB.prepare("UPDATE fin_work_orders SET number=?, title=?, serial=?, product_id=?, start_date=?, labor_hours=?, labor_rate_minor=?, note=? WHERE id=? AND status = 'open'")
-    .bind(w.number, w.title, w.serial, w.product_id, w.start_date, w.labor_hours, w.labor_rate_minor, w.note, w.id).run()
+  // Only while the status is the same: it may have been finished, reopened or cancelled since it was read.
+  const r = await env.DB.prepare("UPDATE fin_work_orders SET number=?, title=?, serial=?, product_id=?, start_date=?, labor_hours=?, labor_rate_minor=?, note=? WHERE id=? AND status=?")
+    .bind(w.number, w.title, w.serial, w.product_id, w.start_date, w.labor_hours, w.labor_rate_minor, w.note, w.id, before.status).run()
     .catch((e) => { throw /UNIQUE/i.test(String(e?.message)) ? new LedgerError('ეს ნომერი უკვე არსებობს', 409) : e; });
-  if (!r.meta.changes) return bad('დასრულებულ/გაუქმებულ შეკვეთას ვეღარ შეცვლით', 409);
+  if (!r.meta.changes) return bad('შეკვეთის სტატუსი ამასობაში შეიცვალა. განაახლეთ გვერდი.', 409);
   await audit(env.DB, user.id, 'wo.update', 'work_order', w.id, before, w).run();
   return json(await view(env.DB, w.id));
 }

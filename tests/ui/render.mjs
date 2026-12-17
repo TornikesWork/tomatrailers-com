@@ -167,13 +167,16 @@ test('a payment can be undone on the page of the sale or the booking', async () 
   assert.doesNotMatch(await render('#/booking/b1', { ...ACC, ...UNITS, '/parties': { parties: [] }, '/bookings/b1': { ...booking({ status: 'cancelled' }, { rent_due: 0 }), payments: [pay] } }), /data-undo/);
 });
 
-test('an open work order can be corrected, a finished one is only shown', async () => {
+test('an open work order can be corrected, a finished one only in name, model, VIN and note', async () => {
   const world = (status) => ({ '/materials': { items: [], groups: [], stock_value_gel: 0 }, '/products': { products: [{ id: 'm1', name: 'M750', active: 1 }] },
     '/work-orders/w1': { work_order: { id: 'w1', number: 'WO-1', title: 'A', serial: 'VIN9', status, start_date: '2026-12-01', labor_hours: 0, labor_rate_minor: 0, note: '', product_id: 'm1', product_name: 'M750' }, materials: [], material_gel: 0, labor_gel: 0, full_cost_gel: 0, same: [{ id: 'w2', number: 'WO-0' }] } });
   const html = await render('#/wo/w1', world('open'));
   assert.match(html, /name="serial" value="VIN9"/); assert.match(html, /value="m1" selected/); assert.match(html, /name="title"[^>]*value="A"/);
   assert.match(html, /href="#\/wo\/w2">WO-0</);
-  assert.doesNotMatch(await render('#/wo/w1', world('done')), /name="serial"/);
+  const done = await render('#/wo/w1', world('done'));
+  assert.match(done, /name="serial" value="VIN9"/); assert.match(done, /name="note"/);
+  assert.doesNotMatch(done, /name="(number|start_date|labor_hours|qty)"/);
+  assert.doesNotMatch(await render('#/wo/w1', world('cancelled')), /name="serial"/);
 });
 
 test('a customer who is already in the list is recognised by tax code or name', async () => {

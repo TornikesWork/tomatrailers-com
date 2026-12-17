@@ -29,7 +29,7 @@ it('a sale or booking with money on it says how to free it, and after undoing th
   expect(cash.balance_gel).toBe(0);
 });
 
-it('an open work order takes a new name, VIN and model; a finished one does not', async () => {
+it('an open work order takes a new name, VIN, model and hours; a finished one takes no hours', async () => {
   const c = await setupOwner();
   const p = (await post(c, '/products', { name: 'M750', kind: 'camper', price: '1', cost: '1' })).data.product.id;
   const w = (await post(c, '/work-orders', { number: 'WO-1', title: 'A', start_date: '2026-12-01' })).data.work_order.id;
@@ -37,7 +37,7 @@ it('an open work order takes a new name, VIN and model; a finished one does not'
   expect(r.data.work_order).toMatchObject({ title: 'B', serial: 'VIN9', product_id: p, product_name: 'M750', start_date: '2026-12-02', labor_hours: 3 });
   expect((await put(c, `/work-orders/${w}`, { product_id: 'nope' })).status).toBe(422);
   await post(c, `/work-orders/${w}/done`, {});
-  expect((await put(c, `/work-orders/${w}`, { title: 'C' })).status).toBe(409);
+  expect((await put(c, `/work-orders/${w}`, { title: 'C', labor_hours: '4' })).status).toBe(409);
 });
 
 it('a repeated purchase number or VIN is saved, and the page is told where else it is used', async () => {

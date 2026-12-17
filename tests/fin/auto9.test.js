@@ -21,3 +21,18 @@ it('the deposit return of a cancelled booking can only be undone once the bookin
   expect((await post(c, `/entries/${back}/reverse`, {})).status).toBe(200);
   expect((await get(c, `/bookings/${b}`)).calc.deposit_held).toBe(5000);
 });
+
+it('a finished work order takes a missing VIN, a name, model and note, and nothing else', async () => {
+  const c = await setupOwner();
+  const p = (await post(c, '/products', { name: 'M750', kind: 'camper', price: '1', cost: '1' })).data.product.id;
+  const w = (await post(c, '/work-orders', { number: 'WO-1', title: 'A', start_date: '2026-12-01' })).data.work_order.id;
+  await post(c, `/work-orders/${w}/done`, {});
+  const r = await put(c, `/work-orders/${w}`, { title: 'B', serial: 'VIN9', product_id: p, note: 'n' });
+  expect(r.data.work_order).toMatchObject({ status: 'done', title: 'B', serial: 'VIN9', product_id: p, note: 'n', number: 'WO-1' });
+  // The form of a page opened before the order was finished sends everything: it must not overwrite.
+  expect((await put(c, `/work-orders/${w}`, { number: 'WO-1', title: 'C', labor_hours: '5' })).status).toBe(409);
+  expect((await put(c, `/work-orders/${w}`, { title: '' })).status).toBe(422);
+  await post(c, `/work-orders/${w}/cancel`);
+  expect((await put(c, `/work-orders/${w}`, { title: 'D' })).status).toBe(409);
+  expect((await get(c, `/work-orders/${w}`)).work_order.title).toBe('B');
+});

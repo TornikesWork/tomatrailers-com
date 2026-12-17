@@ -1772,7 +1772,11 @@ async function viewWorkOrder(id) {
         <div class="row"><div><label>საათები</label><input name="labor_hours" inputmode="decimal" value="${w.labor_hours}"></div><div><label>საათის ღირებულება ₾</label><input name="labor_rate" inputmode="decimal" value="${dec(w.labor_rate_minor)}"></div>
         <div style="flex:2"><label>შენიშვნა</label><input name="note" value="${esc(w.note)}" maxlength="1000"></div></div><button class="btn ghost">შენახვა</button></form>
       <p><button class="btn acc" id="done">დასრულება</button> <button class="btn ghost" id="cx">გაუქმება</button></p>`
-    : w.status === 'done' && !w.sale_id ? `<p><a class="btn acc" href="#/sale/new?wo=${esc(w.id)}">გაყიდვა →</a></p>` : ''}`;
+    : w.status === 'done' ? `${w.sale_id ? '' : `<p><a class="btn acc" href="#/sale/new?wo=${esc(w.id)}">გაყიდვა →</a></p>`}
+      <h2>შესწორება</h2><form class="card" id="hf">
+        <div class="row"><div style="flex:2"><label>დასახელება</label><input name="title" required value="${esc(w.title)}"></div><div><label>მოდელი</label><select name="product_id"><option value="">—</option>${optList(products.filter((p) => p.active || p.id === w.product_id), w.product_id)}</select></div></div>
+        <div class="row"><div><label>სერიული / VIN</label><input name="serial" value="${esc(w.serial || '')}"></div><div style="flex:2"><label>შენიშვნა</label><input name="note" value="${esc(w.note)}" maxlength="1000"></div></div>
+        ${w.sale_id ? `<p class="small muted">გაყიდვას თავისი VIN და დასახელება აქვს: საჭიროების შემთხვევაში <a href="#/sale/${esc(w.sale_id)}">იქაც შეასწორეთ</a>.</p>` : ''}<button class="btn ghost">შენახვა</button></form>` : ''}`;
   const reload = () => viewWorkOrder(id);
   const cpw = $('#cpw');
   if (cpw) cpw.onclick = async () => {
@@ -1783,20 +1787,23 @@ async function viewWorkOrder(id) {
       if (r.missing.length) copyText('საწყობში არ გეყოთ', r.missing.map((x) => `${x.name}: ${x.qty}`).join('\n'), 'დანარჩენი ნაწილები ახალ შეკვეთაში უკვე ჩაიწერა.'); else toast('შეკვეთა შეიქმნა');
     } catch (er) { say(er.message); }
   };
+  const hf = $('#hf');
+  if (hf) {
+    watch(hf);
+    hf.onsubmit = async (e) => {
+      e.preventDefault();
+      try { await api('/work-orders/' + encodeURIComponent(id), { method: 'PUT', body: Object.fromEntries(new FormData(hf)) }); toast('შენახულია'); reload(); } catch (er) { say(er.message); }
+    };
+  }
   const mf = $('#mf');
   if (mf) {
     const toggle = () => $$('.manual', mf).forEach((x) => (x.style.display = mf.purchase_item_id.value ? 'none' : ''));
     mf.purchase_item_id.onchange = toggle; toggle();
-    watch($('#hf'));
     mf.onsubmit = async (e) => {
       e.preventDefault();
       if (!(await mayLeave())) return;
       const body = mf.purchase_item_id.value ? { purchase_item_id: Number(mf.purchase_item_id.value), qty: mf.qty.value } : { name: mf.name.value, unit_cost: mf.unit_cost.value, qty: mf.qty.value };
       try { await api(`/work-orders/${encodeURIComponent(id)}/materials`, { method: 'POST', body }); reload(); } catch (er) { $('#mfe').textContent = er.message; }
-    };
-    $('#hf').onsubmit = async (e) => {
-      e.preventDefault();
-      try { await api('/work-orders/' + encodeURIComponent(id), { method: 'PUT', body: Object.fromEntries(new FormData(e.target)) }); toast('შენახულია'); reload(); } catch (er) { say(er.message); }
     };
     $('#done').onclick = async () => { if (!(await mayLeave()) || !(await ask('დავასრულო? მასალის ფასები დაფიქსირდება.'))) return; try { await api(`/work-orders/${encodeURIComponent(id)}/done`, { method: 'POST', body: {} }); reload(); } catch (er) { say(er.message); } };
     $('#cx').onclick = async () => { if (!(await mayLeave()) || !(await ask('გავაუქმო შეკვეთა? მასალა საწყობში დაბრუნდება.'))) return; try { await api(`/work-orders/${encodeURIComponent(id)}/cancel`, { method: 'POST' }); reload(); } catch (er) { say(er.message); } };
