@@ -7,6 +7,8 @@ Shared work list for every session, including the scheduled night runs. Top item
 2. Contrast: white text on the accent colour #ff4b2b is below 4.5:1. It is the brand colour, so wait for the owner's answer below.
 3. Keyboard-only pass through the main tasks; screen reader check of the stacked phone tables.
 4. Bank CSV import, low priority: the owner said on 2026-12-16 that the project is in test mode before launch and real bank files are not needed yet. Do not ask for them; made-up samples are enough.
+5. Purchase numbers can still repeat. Left so on purpose: suppliers may share numbers. A warning (not a refusal) would be enough.
+6. An unattended run cannot start `finance-local`: it needs a person's approval. Use the demo page then.
 
 Remember: D1 allows 50 queries per request on the free plan (a batch counts as one) and 100 bound values per query. Never query in a loop; pass lists with json_each. Never use LIKE for text the user types: patterns over 50 bytes (16 Georgian letters) fail. Use `contains` from listing.js.
 
@@ -35,3 +37,4 @@ Remember: D1 allows 50 queries per request on the free plan (a batch counts as o
 - 2026-12-17 The owner left the choice to us: a payment in another currency reduces the debt at the rate of the payment day (src/fin/paid.js, migration 0020). Reminders with a date (migration 0021). Warning before unsaved changes are lost. One-tap "taken" and "returned" on a booking, texts for the customer, the same parts ordered again, a finished work order ignores a late save
 - 2026-12-17 Add a customer or supplier from inside the sale, booking and purchase form; the back button also asks about unsaved changes; entries easier to read on a phone
 - 2026-12-17 Month closing checklist (#/close), a new work order with the same parts, list of parts to buy, search opens the entry
+- 2026-12-17 A sale number is used once; which units are free on chosen days; a booking offers the new price when its days change; offers without an answer for a week in the to-do list. Looked at on the demo page only, not with the local server
