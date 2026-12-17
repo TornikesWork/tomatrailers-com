@@ -84,7 +84,7 @@ export async function requireUser(req, env) {
   if (!role) return null;
   if (role !== user.role) {
     const r = await env.DB.prepare('UPDATE fin_users SET role = ? WHERE id = ? AND role = ?').bind(role, user.id, user.role).run();
-    if (r.meta.changes) await audit(env.DB, null, 'user.update', 'user', user.id, { role: user.role }, { role }).run();
+    if (r.meta.changes) await audit(env.DB, null, 'user.update', 'user', user.id, { role: user.role }, { role, by: 'auth.tomatrailers.com' }).run();
   }
   return { id: user.id, email: shownEmail(user.email), name: user.name, role, ai_consent_at: user.ai_consent_at };
 }

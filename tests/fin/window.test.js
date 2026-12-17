@@ -16,6 +16,7 @@ const down = () => { throw new Error('down'); };
 const as = (role) => () => ({ role });
 const who = (id, { role = 'staff', google = true, was = [], ...over } = {}) => ({
   person: { id: `a-${id}`, name: id, email: `${id}@example.test`, emailOk: true, picture: '', ...over }, role, was,
+  google: google ? { sub: `sub-${id}`, email: over.email || `${id}@example.test`, name: id } : null,
   accounts: [google ? { provider: 'google', subject: `sub-${id}` } : { provider: 'facebook', subject: `fb-${id}` }],
 });
 async function enter(answer) {
@@ -72,6 +73,12 @@ describe('finance through the shared window', () => {
     expect(asked).toEqual([{ site: 'finance', person: 'a-ana' }]);
   });
 
+  it("the owner's first sign-in makes the owner account", async () => {
+    may = down;
+    const { cookie } = await enter(who('owner', { role: 'owner' }));
+    expect(await me(cookie)).toMatchObject({ email: 'owner@example.test', role: 'owner' });
+  });
+
   it('the owner keeps the account, their open session and the app while the list is down', async () => {
     await before('owner', 'owner');
     const { createSession } = await import('../../src/fin/auth.js');
@@ -90,6 +97,10 @@ describe('finance through the shared window', () => {
       expect(user.id).not.toBe('u-owner');
     }
     expect(await row('id', 'u-owner')).toMatchObject({ email: 'owner@example.test', role: 'owner', auth: null });
+    may = down;
+    for (const [id, over] of [['t3', { role: 'owner', email: 'owner@example.test', google: false }], ['t4', { role: 'owner' }], ['t5', { email: 'owner@example.test' }]]) await enter(who(id, over));
+    const owners = (await env.DB.prepare("SELECT COUNT(*) AS n FROM fin_users WHERE role = 'owner'").first()).n;
+    expect(owners).toBe(1);
   });
 
   it('an account already joined to one person is not given to another with the same old Google number', async () => {

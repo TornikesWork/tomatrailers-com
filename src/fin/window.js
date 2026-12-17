@@ -36,7 +36,7 @@ export async function financeWindow(req, env, url) {
  * The finance account of this person: by their number there, or an older number of theirs, or through the Google number the site's list already knew.
  * The address alone never finds an account. An account found keeps its address and everything else.
  */
-async function accountOf(env, { person: p, accounts, was, role }) {
+async function accountOf(env, { person: p, accounts, was, role, google }) {
   const db = env.DB;
   const mine = (id) => db.prepare('SELECT id, active FROM fin_users WHERE auth = ?').bind(id).first();
   const now = await mine(p.id);
@@ -51,8 +51,9 @@ async function accountOf(env, { person: p, accounts, was, role }) {
     const u = await take(await db.prepare("SELECT u.id, u.active FROM site_people s JOIN fin_users u ON u.email = s.email WHERE s.sub = ? AND s.email <> '' AND u.auth IS NULL").bind(subject).first());
     if (u) return u;
   }
+  // A new owner account only for the owner's own Google sign-in, as the window says too; the profile's address never decides it.
+  const level = role === 'owner' && google && isSiteOwner(env, google.email) ? 'owner' : LEVELS.includes(role) ? role : null;
   let email = p.emailOk === true ? cleanEmail(p.email) : '';
-  const level = isSiteOwner(env, email) ? 'owner' : LEVELS.includes(role) ? role : null;
   if (!level) return null;
   // Somebody else's account may hold the address: theirs stays theirs.
   if (!email || (await db.prepare('SELECT 1 FROM fin_users WHERE lower(email) = ?').bind(email).first())) email = NO_EMAIL + p.id;
