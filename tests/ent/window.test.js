@@ -80,6 +80,22 @@ describe('enterprise through the shared window', () => {
     expect(await allowed(env, '', 'finance')).toBe(false);
   });
 
+  it('signing in here never changes the address finance knows somebody by', async () => {
+    await fakeGoogle(); await google('ana'); await grant('ana', 'approved', 'finance'); vi.restoreAllMocks();
+    for (const over of [{ email: '', emailOk: false }, { email: 'ana@example.test', emailOk: false }, { email: 'new@example.test' }]) {
+      await enter(who('ana', over));
+      expect((await row('ana')).email).toBe('ana@example.test');
+      expect(await allowed(env, 'ana@example.test', 'finance')).toBe(true);
+    }
+  });
+
+  it('a row without an address gets the first confirmed one', async () => {
+    await enter(who('bo', { emailOk: false }, []));
+    expect((await row('bo')).email).toBe('');
+    await enter(who('bo'));
+    expect((await row('bo')).email).toBe('bo@example.test');
+  });
+
   it('after two accounts are joined the person keeps their number', async () => {
     await enter(who('one', {}, []));
     const { id } = await row('one');

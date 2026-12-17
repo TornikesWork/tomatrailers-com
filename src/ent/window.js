@@ -28,7 +28,7 @@ export async function windowReturn(req, env) {
 
 /**
  * Our row for this person: by their number there, by a Google number proven there, or by a number from before two accounts were joined. Never by address.
- * An address Google did not confirm is not written: the site's lists and the owner are found by address.
+ * An address already in the row stays: finance knows its people and their receipts by it. An unconfirmed one is never written: the site's lists and the owner are found by address.
  */
 export async function rowOf(db, { person: p, accounts, was }) {
   const find = async (column, keys) => {
@@ -39,7 +39,7 @@ export async function rowOf(db, { person: p, accounts, was }) {
   const picture = /^https:\/\/[\w.-]+\.googleusercontent\.com\//.test(p.picture || '') ? p.picture : '';
   const id = (await find('auth', [p.id])) || (await find('sub', google)) || (await find('auth', was || []));
   if (id) {
-    await db.prepare('UPDATE site_people SET auth = ?, email = ?, name = ?, picture = ?, seen = ? WHERE id = ?').bind(p.id, email, name, picture, now, id).run();
+    await db.prepare(`UPDATE site_people SET auth = ?, email = CASE email WHEN '' THEN ? ELSE email END, name = ?, picture = ?, seen = ? WHERE id = ?`).bind(p.id, email, name, picture, now, id).run();
     return id;
   }
   await db.prepare('INSERT OR IGNORE INTO site_people (id, sub, auth, email, name, picture, created, seen) VALUES (?,?,?,?,?,?,?,?)')
