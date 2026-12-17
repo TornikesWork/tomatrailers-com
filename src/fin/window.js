@@ -59,7 +59,11 @@ async function accountOf(env, { person: p, accounts, was, role, google }) {
     const u = await take(await db.prepare('SELECT id, active FROM fin_users WHERE lower(email) = ? AND auth IS NULL').bind(email).first());
     if (u) return u;
     if (await db.prepare('SELECT 1 FROM fin_users WHERE lower(email) = ?').bind(email).first()) return null; // held by somebody else's number: the owner's address is never moved
-    await createAccount(db, { email, name: String(p.name || '?').slice(0, 100), auth: p.id }, 'owner');
+    try {
+      await createAccount(db, { email, name: String(p.name || '?').slice(0, 100), auth: p.id }, 'owner');
+    } catch (e) {
+      if (!(await mine(p.id))) throw e; // two tabs at once: the other one made it
+    }
     return mine(p.id);
   }
   let email = p.emailOk === true ? cleanEmail(p.email) : '';
