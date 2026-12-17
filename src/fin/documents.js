@@ -6,7 +6,7 @@ import { extractDocument } from './ai.js';
 
 export const MAX_BYTES = 20 * 1024 * 1024;
 export const MIME = ['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif', 'application/pdf'];
-const COLS = 'd.id, d.filename, d.mime, d.size, d.sha256, d.source, d.uploaded_by, d.no_ai, d.status, d.extracted, d.ai_error, d.ai_attempts, d.entry_id, d.created, u.name AS uploaded_by_name';
+const COLS = 'd.id, d.filename, d.mime, d.size, d.sha256, d.source, d.uploaded_by, d.no_ai, d.status, d.extracted, d.ai_error, d.ai_attempts, d.entry_id, (SELECT e.date FROM fin_entries e WHERE e.id = d.entry_id) AS entry_date, d.created, u.name AS uploaded_by_name';
 const STATUSES = ['new', 'extracted', 'failed', 'confirmed', 'rejected', 'skipped'];
 // Not entered in the books yet. 'skipped' only means that AI did not read it: a person still has to.
 export const WAITING = ['new', 'extracted', 'failed', 'skipped'];

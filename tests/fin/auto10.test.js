@@ -52,3 +52,11 @@ it('purchases whose costs are not in the books yet can be listed', async () => {
   expect((await post(c, `/purchases/${ids[1]}/costs/${cost}/post`, { account_id: 'acc-1110' })).status).toBe(200);
   expect(await open()).toEqual([]);
 });
+
+it('a confirmed receipt knows the day of its entry, so its link opens the right day', async () => {
+  const c = await setupOwner(), id = await upload(c, 9, 'old.jpg');
+  expect((await get(c, '/documents/' + id)).document.entry_date).toBe(null);
+  const lines = ['debit', 'credit'].map((side, i) => ({ account_id: i ? 'acc-1110' : 'acc-7110', side, amount: '5', currency: 'GEL' }));
+  expect((await post(c, `/documents/${id}/confirm`, { date: '2026-03-04', memo: 'x', lines })).status).toBe(200);
+  expect((await get(c, '/documents/' + id)).document.entry_date).toBe('2026-03-04');
+});

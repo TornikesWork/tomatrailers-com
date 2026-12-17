@@ -387,7 +387,7 @@ async function viewDoc(id) {
     <dt>სტატუსი</dt><dd>${badge(d.status)}</dd><dt>ფაილი</dt><dd>${esc(d.filename)}</dd>
     <dt>ატვირთა</dt><dd>${esc(d.uploaded_by_name || '')}, ${esc(dt(d.created))}</dd>
     ${d.ai_error ? `<dt>AI</dt><dd class="err" style="margin:0">${esc(d.ai_error)} (ცდა ${d.ai_attempts})</dd>` : ''}
-    ${d.entry_id ? `<dt>ჩანაწერი</dt><dd><a href="#/entries">ჩანაწერებში ნახვა</a></dd>` : ''}</dl></div>`;
+    ${d.entry_id && isOA() ? `<dt>ჩანაწერი</dt><dd><a href="#/entries?from=${esc(d.entry_date)}&to=${esc(d.entry_date)}">${esc(d.entry_date)}: ნახვა ჩანაწერებში</a></dd>` : ''}</dl></div>`;
   if (d.extracted) {
     right += `<h2>AI-მ ამოიკითხა <span class="small muted">(სანდოობა ${Math.round((x.confidence || 0) * 100)}%)</span></h2><div class="card"><dl class="kv">
       <dt>მომწოდებელი</dt><dd>${esc(x.vendor_name || '—')}</dd><dt>ს/კ</dt><dd>${esc(x.vendor_tax_id || '—')}</dd>
