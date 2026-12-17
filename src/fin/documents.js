@@ -1,5 +1,6 @@
 import { json, bad, readJson } from './http.js';
 import { audit } from './audit.js';
+import { listQuery } from './listing.js';
 import { sha256 } from './auth.js';
 import { extractDocument } from './ai.js';
 
@@ -69,17 +70,18 @@ async function uploadRoute({ req, env, ctx, user }) {
 }
 
 async function listRoute({ req, env, user }) {
-  const u = new URL(req.url).searchParams;
-  const where = [], args = [];
-  if (!canSeeAll(user)) { where.push('d.uploaded_by = ?'); args.push(user.id); }
-  if (STATUSES.includes(u.get('status'))) { where.push('d.status = ?'); args.push(u.get('status')); }
-  const limit = Math.min(Math.max(parseInt(u.get('limit')) || 50, 1), 200);
-  const offset = Math.max(parseInt(u.get('offset')) || 0, 0);
+  const f = listQuery(req, {
+    statusCol: 'd.status', statuses: STATUSES, special: { waiting: `d.status IN ${WAITING_SQL}` },
+    text: ['d.filename', ...['vendor_name', 'doc_number', 'total', 'doc_date'].map((k) => `json_extract(d.extracted, '$.${k}')`)],
+  });
+  const all = canSeeAll(user);
+  const where = all ? f.where : 'WHERE d.uploaded_by = ?' + f.where.replace('WHERE', ' AND');
   const { results } = await env.DB.prepare(
     `SELECT ${COLS} FROM fin_documents d LEFT JOIN fin_users u ON u.id = d.uploaded_by
-     ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY d.created DESC LIMIT ? OFFSET ?`
-  ).bind(...args, limit, offset).all();
-  return json({ documents: results.map(shape) });
+     ${where} ORDER BY d.created DESC, d.id LIMIT ? OFFSET ?`
+  ).bind(...(all ? [] : [user.id]), ...f.binds).all();
+  const { rows, more } = f.page(results);
+  return json({ documents: rows.map(shape), more });
 }
 
 async function getRoute({ env, user, params }) {

@@ -16,3 +16,18 @@ it('a receipt uploaded without AI still waits for an entry: home page and month 
   expect((await get(c, '/reports/month-check?month=' + month)).documents).toBe(0);
   expect((await get(c, '/reports/summary')).inbox.waiting).toBe(0);
 });
+
+it('the inbox goes past the first page, finds by name and shows only what waits', async () => {
+  const c = await setupOwner();
+  const ids = [];
+  for (const [i, n] of ['ბენზინი.jpg', 'ღერძი.jpg', 'ქირა.jpg'].entries()) ids.push(await upload(c, i + 1, n));
+  const first = await get(c, '/documents?limit=2'), rest = await get(c, '/documents?limit=2&offset=2');
+  expect([first.documents.length, first.more, rest.documents.length, rest.more]).toEqual([2, true, 1, false]);
+  expect(new Set([...first.documents, ...rest.documents].map((d) => d.id)).size).toBe(3);
+  expect((await get(c, '/documents?q=' + encodeURIComponent('ღერძი'))).documents.map((d) => d.id)).toEqual([ids[1]]);
+  await post(c, `/documents/${ids[0]}/reject`, {});
+  expect((await get(c, '/documents?status=waiting')).documents.length).toBe(2);
+  // The search must not show staff what others uploaded.
+  const { cookie } = await createUser(c, { email: 's@toma.ge', name: 'S', role: 'staff', password: 'staff-pass-123' });
+  expect((await get(cookie, '/documents?q=jpg&status=waiting')).documents).toEqual([]);
+});

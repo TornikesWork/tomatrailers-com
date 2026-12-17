@@ -271,22 +271,24 @@ async function uploadFiles(files, noAi) {
   loadList();
 }
 
+const docItem = (d) => {
+  const x = d.extracted || {};
+  const sub = [x.vendor_name, x.total && `${x.total} ${x.currency || ''}`, x.doc_date].filter(Boolean).join(' · ');
+  return `<a class="item" data-doc="${esc(d.id)}" href="#/doc/${esc(d.id)}"><div><b>${esc(d.filename)}</b><div class="small muted">${esc(sub || dt(d.created))}${isOA() ? ' · ' + esc(d.uploaded_by_name || '') : ''}</div></div>${badge(d.status)}</a>`;
+};
 async function loadList() {
-  const st = $('#flt') ? $('#flt').value : '';
+  if (!$('#drop')) return; // an upload that ended after the page was left
+  await filteredList({ page: 'inbox', path: '/documents', key: 'documents', statuses: { waiting: 'დასამუშავებელი', ...STATUS }, hint: 'ფაილი, მომწოდებელი, თანხა…', card: docItem,
+    none: '<p class="muted pad">დოკუმენტები ჯერ არ არის. გადაუღეთ ქვითარს ფოტო და ზემოთ ატვირთეთ.</p>' });
+}
+// Receipts that AI is still reading are asked for again one by one, so the pages already opened stay in place.
+async function refreshReading() {
   const live = liveCheck();
-  const { documents } = await api('/documents' + (st ? '?status=' + st : ''));
-  const box = $('#list');
-  if (!live()) return;
-  if (!box) return;
-  box.innerHTML = documents.length
-    ? documents.map((d) => {
-        const x = d.extracted || {};
-        const sub = [x.vendor_name, x.total && `${x.total} ${x.currency || ''}`, x.doc_date].filter(Boolean).join(' · ');
-        return `<a class="item" href="#/doc/${esc(d.id)}"><div><b>${esc(d.filename)}</b><div class="small muted">${esc(sub || dt(d.created))}${isOA() ? ' · ' + esc(d.uploaded_by_name || '') : ''}</div></div>${badge(d.status)}</a>`;
-      }).join('')
-    : st ? '<p class="muted pad">ამ სტატუსით დოკუმენტი არ არის.</p>' : '<p class="muted pad">დოკუმენტები ჯერ არ არის. გადაუღეთ ქვითარს ფოტო და ზემოთ ატვირთეთ.</p>';
-  clearInterval(route.poll);
-  if (documents.some((d) => d.status === 'new')) route.poll = setInterval(loadList, 8000);
+  for (const el of $$('#lrows [data-doc]').filter((x) => $('.b-new', x)).slice(0, 10)) {
+    const { document: d } = await api('/documents/' + encodeURIComponent(el.dataset.doc));
+    if (!live()) return;
+    if (d.status !== 'new' && el.isConnected) el.outerHTML = docItem(d);
+  }
 }
 
 async function viewInbox() {
@@ -295,15 +297,14 @@ async function viewInbox() {
       <input type="file" id="file" accept="image/*,application/pdf,.heic,.heif" multiple hidden></label>
     <div class="row" style="margin-top:8px"><label class="row small" style="margin:0"><input type="checkbox" id="noai"> AI-ს გარეშე (ხელით შევიყვან)</label></div>
     <div id="prog" class="prog"></div>
-    <div class="row" style="justify-content:space-between;margin-top:20px"><h2 style="margin:0">დოკუმენტები</h2>
-      <select id="flt" aria-label="სტატუსი" style="width:auto"><option value="">ყველა</option>${Object.entries(STATUS).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></div>
-    <div class="card list" id="list" style="padding:0;margin-top:10px"></div>`;
+    <h2>დოკუმენტები</h2><div class="row lbar" id="lbar"></div>
+    <div class="card list" id="lrows" style="padding:0"></div>`;
   const drop = $('#drop'), file = $('#file');
   file.onchange = () => { uploadFiles([...file.files], $('#noai').checked); file.value = ''; };
   drop.ondragover = (e) => { e.preventDefault(); drop.classList.add('over'); };
   drop.ondragleave = () => drop.classList.remove('over');
   drop.ondrop = (e) => { e.preventDefault(); drop.classList.remove('over'); uploadFiles([...e.dataTransfer.files], $('#noai').checked); };
-  $('#flt').onchange = loadList;
+  route.poll = setInterval(() => refreshReading().catch(() => {}), 8000);
   await loadList();
   await takeShared();
 }
@@ -510,7 +511,7 @@ async function viewHome() {
       <a class="btn ghost" href="#/quick/transfer">⇄ გადარიცხვა</a>
       <a class="btn ghost" href="#/inbox">📎 ქვითრის ატვირთვა</a>
     </div>
-    ${pending ? `<a class="card notice" href="#/inbox">შემოსულებში დასამუშავებელია: <b>${pending}</b>
+    ${pending ? `<a class="card notice" href="#/inbox?status=waiting">შემოსულებში დასამუშავებელია: <b>${pending}</b>
       ${d.inbox.extracted ? ` · ამოკითხული, დასადასტურებელი ${d.inbox.extracted}` : ''}${d.inbox.failed ? ` · შეცდომით ${d.inbox.failed}` : ''} →</a>` : ''}
     ${todoHtml(td)}
     ${fresh ? `<div class="card todo"><h2 style="margin-top:0">საიდან დავიწყო</h2><ul>
@@ -2156,7 +2157,7 @@ async function viewClose() {
   if (!live()) return;
   const p = d.payroll, row = (ok, good, bad, href) => `<li>${ok ? `✅ ${good}` : `<a href="${href}">⚠️ ${bad} →</a>`}</li>`;
   const checks = [
-    [!d.documents, 'ყველა ქვითარი დამუშავებულია', `დასამუშავებელი ქვითარი: ${d.documents}`, '#/inbox'],
+    [!d.documents, 'ყველა ქვითარი დამუშავებულია', `დასამუშავებელი ქვითარი: ${d.documents}`, '#/inbox?status=waiting'],
     [!d.bank, 'საბანკო ამონაწერი დამუშავებულია', `დასამუშავებელი საბანკო სტრიქონი: ${d.bank}`, '#/bank'],
     [!d.recurring.length, 'ყოველთვიური ხარჯები ჩაწერილია', `ჩაუწერელი ყოველთვიური ხარჯი: ${esc(d.recurring.join(', '))}`, '#/recurring'],
     [!d.costs.n, 'შესყიდვის ყველა ხარჯი ჟურნალშია', `შესყიდვის ხარჯი, რომელიც ჟურნალში ჯერ არ ჩაწერილა: ${d.costs.n}`, d.costs.purchase ? '#/purchase/' + esc(d.costs.purchase) : '#/purchases'],
