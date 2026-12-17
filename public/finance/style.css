@@ -96,7 +96,7 @@ input:disabled,select:disabled{opacity:.55;cursor:not-allowed}
   .grid2>.card{margin-bottom:24px}
 }
 .doc-head{display:flex;justify-content:space-between;gap:16px;margin-bottom:20px;flex-wrap:wrap}
-.printdoc table{width:100%}
+.printdoc table{width:100%}.printdoc .row>div{overflow-wrap:anywhere}
 .act{margin-top:16px}.act th,.act td{border:1px solid #999;padding:8px}.act td:first-child{width:40%}.act tr>td{height:36px}
 @media print{.printdoc{max-width:none}}
 details.card{margin-bottom:10px}
