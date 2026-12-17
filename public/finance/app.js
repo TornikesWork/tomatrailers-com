@@ -501,7 +501,7 @@ async function viewHome() {
   const owed = td.owed_totals || [], owedN = owed.reduce((t, x) => t + x.n, 0);
   // Nothing recorded in six months and no money anywhere: show the first steps instead of only zeros.
   const fresh = d.money.every((m) => !m.balance_gel) && d.months.every((m) => !m.income_gel && !m.expense_gel);
-  const pending = d.inbox.new + d.inbox.extracted + d.inbox.failed;
+  const pending = d.inbox.waiting;
   const from = d.month + '-01', to = today();
   app.innerHTML = `<h1>მთავარი</h1>
     <div class="row quick">

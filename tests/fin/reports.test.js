@@ -28,7 +28,7 @@ describe('summary report', () => {
       { month: '2026-12', income_gel: 50000, expense_gel: 12050 },
     ]);
     expect(r.data.categories).toEqual([{ code: '7110', name: 'მასალები', amount_gel: 12050 }]);
-    expect(r.data.inbox).toEqual({ new: 0, extracted: 0, failed: 0 });
+    expect(r.data.inbox).toEqual({ new: 0, extracted: 0, failed: 0, waiting: 0 });
   });
   it('rejects a bad month and hides from staff', async () => {
     const c = await setupOwner();

@@ -5,6 +5,7 @@ import { isDate } from './rates.js';
 import { csv, range, monthsBack, MONEY } from './reports.js';
 import { openPeriods, closedByCost, oldestPeriod } from './recurring.js';
 import { SALE_PAID } from './paid.js';
+import { WAITING_SQL } from './documents.js';
 import { loadMany, landed, vatFromSetting } from './purchases.js';
 
 const OA = ['owner', 'accountant'];
@@ -149,7 +150,7 @@ async function monthCheck({ req, env }) {
   const [y, m] = month.split('-').map(Number), end = new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
   const endMs = Date.parse(end) + 864e5 - 4 * 3600e3; // midnight in Tbilisi
   const [docs, bank, recurring, posts, staff, run, negative, costs, lock] = await env.DB.batch([
-    env.DB.prepare("SELECT COUNT(*) AS n FROM fin_documents WHERE status IN ('new','extracted','failed') AND created < ?").bind(endMs),
+    env.DB.prepare(`SELECT COUNT(*) AS n FROM fin_documents WHERE status IN ${WAITING_SQL} AND created < ?`).bind(endMs),
     env.DB.prepare("SELECT COUNT(*) AS n FROM fin_bank_lines WHERE status = 'new' AND date <= ?").bind(end),
     env.DB.prepare('SELECT id, name, created FROM fin_recurring WHERE active = 1'),
     env.DB.prepare('SELECT recurring_id, period FROM fin_recurring_posts WHERE period >= ?').bind(oldestPeriod(month)),

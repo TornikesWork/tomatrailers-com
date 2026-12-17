@@ -3,6 +3,7 @@ import { formatMinor } from './money.js';
 import { isDate } from './rates.js';
 import { stock, stockGroups } from './production.js';
 import { SALE_PAID, PAYMENT_WORTH } from './paid.js';
+import { WAITING } from './documents.js';
 import { openPeriods, closedByCost, oldestPeriod } from './recurring.js';
 
 const isMonth = (m) => /^\d{4}-(0[1-9]|1[0-2])$/.test(m || '');
@@ -46,7 +47,7 @@ async function summary({ req, env }) {
        FROM fin_lines l JOIN fin_entries e ON e.id = l.entry_id JOIN fin_accounts a ON a.id = l.account_id
        WHERE a.type = 'expense' AND substr(e.date, 1, 7) = ? GROUP BY a.id HAVING amount_gel != 0 ORDER BY amount_gel DESC`
     ).bind(month),
-    db.prepare("SELECT status, COUNT(*) AS n FROM fin_documents WHERE status IN ('new','extracted','failed') GROUP BY status"),
+    db.prepare('SELECT status, COUNT(*) AS n FROM fin_documents GROUP BY status'),
   ]);
   const byMonth = Object.fromEntries(pl.results.map((r) => [r.month, r]));
   const counts = Object.fromEntries(inbox.results.map((r) => [r.status, r.n]));
@@ -55,7 +56,7 @@ async function summary({ req, env }) {
     money: money.results.filter((r) => r.active || r.balance_gel).map(({ code, name, balance_gel }) => ({ code, name, balance_gel })),
     months: list.map((m) => ({ month: m, income_gel: byMonth[m]?.income_gel || 0, expense_gel: byMonth[m]?.expense_gel || 0 })),
     categories: cats.results,
-    inbox: { new: counts.new || 0, extracted: counts.extracted || 0, failed: counts.failed || 0 },
+    inbox: { new: counts.new || 0, extracted: counts.extracted || 0, failed: counts.failed || 0, waiting: WAITING.reduce((t, s) => t + (counts[s] || 0), 0) },
   });
 }
 

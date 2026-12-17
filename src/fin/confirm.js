@@ -1,9 +1,7 @@
 import { json, bad, readJson } from './http.js';
 import { audit } from './audit.js';
 import { postEntry } from './ledger.js';
-import { loadDocument } from './documents.js';
-
-export const CONFIRMABLE = ['new', 'extracted', 'failed', 'skipped'];
+import { loadDocument, WAITING as CONFIRMABLE } from './documents.js';
 
 // Statements run in the same batch as the entry. If the document stopped being confirmable
 // after we read it (e.g. rejected meanwhile), the CASE writes an invalid status, the CHECK
