@@ -813,7 +813,7 @@ async function viewPurchases() {
   app.innerHTML = `<div class="row" style="justify-content:space-between"><h1>შესყიდვები</h1><a class="btn acc" href="#/purchase/new">+ ახალი შესყიდვა</a></div>
     <p class="small muted">შეკვეთა მომწოდებელთან → გადახდები → ტრანსპორტი, ბაჟი, დღგ → ნაწილის საბოლოო თვითღირებულება.</p>
     <div class="row lbar" id="lbar"></div><div class="list" id="lrows"><p class="muted">იტვირთება…</p></div>`;
-  await filteredList({ page: 'purchases', path: '/purchases', key: 'purchases', statuses: PSTATUS, hint: 'ნომერი, მომწოდებელი, ნაწილი…',
+  await filteredList({ page: 'purchases', path: '/purchases', key: 'purchases', statuses: { unposted: 'ხარჯი ჟურნალში ჩასაწერია', ...PSTATUS }, hint: 'ნომერი, მომწოდებელი, ნაწილი…',
     card: (p) => `<a class="card entry" href="#/purchase/${esc(p.id)}" style="display:block;text-decoration:none;margin-bottom:8px">
       <div class="row" style="justify-content:space-between"><b>${esc(p.number)}</b><span class="badge">${PSTATUS[p.status]}</span></div>
       <div class="small muted">${esc(p.date)} · ${esc(p.supplier_name || 'მომწოდებელი არ არის მითითებული')} · ${p.item_count} პოზიცია</div>
@@ -2166,7 +2166,7 @@ async function viewClose() {
     [!d.documents, 'ყველა ქვითარი დამუშავებულია', `დასამუშავებელი ქვითარი: ${d.documents}`, '#/inbox?status=waiting'],
     [!d.bank, 'საბანკო ამონაწერი დამუშავებულია', `დასამუშავებელი საბანკო სტრიქონი: ${d.bank}`, '#/bank'],
     [!d.recurring.length, 'ყოველთვიური ხარჯები ჩაწერილია', `ჩაუწერელი ყოველთვიური ხარჯი: ${esc(d.recurring.join(', '))}`, '#/recurring'],
-    [!d.costs.n, 'შესყიდვის ყველა ხარჯი ჟურნალშია', `შესყიდვის ხარჯი, რომელიც ჟურნალში ჯერ არ ჩაწერილა: ${d.costs.n}`, d.costs.purchase ? '#/purchase/' + esc(d.costs.purchase) : '#/purchases'],
+    [!d.costs.n, 'შესყიდვის ყველა ხარჯი ჟურნალშია', `შესყიდვის ხარჯი, რომელიც ჟურნალში ჯერ არ ჩაწერილა: ${d.costs.n}`, d.costs.purchase ? '#/purchase/' + esc(d.costs.purchase) : '#/purchases?status=unposted'],
     ...(d.employees || p ? [[p?.status === 'posted', 'ხელფასი დარიცხულია', p ? 'ხელფასის უწყისი ჯერ მონახაზია' : 'ხელფასის უწყისი შექმნილი არ არის', p ? '#/run/' + esc(p.id) : '#/payroll']] : []),
     ...(p?.status === 'posted' ? [[p.paid && p.taxes, 'ხელფასი და მისი გადასახადები გადახდილია', [!p.paid && 'ხელფასი გასაცემია', !p.taxes && 'საშემოსავლო და საპენსიო გადასახდელია'].filter(Boolean).join(', '), '#/run/' + esc(p.id)]] : []),
     [!d.negative.length, 'არც ერთ ანგარიშზე ფული მინუსში არ არის', `მინუსშია: ${d.negative.map((a) => `${esc(a.code)} ${esc(a.name)} (${money(a.balance)} ₾)`).join(', ')}`, `#/account/${esc(d.negative[0]?.code || '')}?from=${month}-01&to=${d.end}`],

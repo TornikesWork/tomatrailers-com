@@ -202,7 +202,7 @@ const itemStmts = (db, pid, items) => [
 ];
 
 async function listPurchases({ req, env }) {
-  const f = listQuery(req, { statusCol: 'p.status', statuses: STATUSES, text: ['p.number', 'p.note', 's.name',
+  const f = listQuery(req, { statusCol: 'p.status', statuses: STATUSES, special: { unposted: 'EXISTS (SELECT 1 FROM fin_purchase_costs c WHERE c.purchase_id = p.id AND c.entry_id IS NULL)' }, text: ['p.number', 'p.note', 's.name',
     "(SELECT group_concat(i.name || ' ' || COALESCE(i.sku, ''), ' | ') FROM fin_purchase_items i WHERE i.purchase_id = p.id)"] });
   const q = `SELECT p.*, s.name AS supplier_name,
       (SELECT COALESCE(SUM(ROUND(qty * unit_price_minor)), 0) FROM fin_purchase_items i WHERE i.purchase_id = p.id) AS goods_minor,

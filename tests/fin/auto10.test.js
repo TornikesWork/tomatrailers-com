@@ -42,3 +42,13 @@ it('a reminder marked as done by mistake comes back', async () => {
   expect([l.reminders.map((x) => x.id), l.done]).toEqual([[r], []]);
   expect((await post(c, '/reminders/none/reopen')).status).toBe(404);
 });
+
+it('purchases whose costs are not in the books yet can be listed', async () => {
+  const c = await setupOwner(), ids = [];
+  for (const n of ['A', 'B']) ids.push((await post(c, '/purchases', { number: n, date: '2026-12-01', currency: 'GEL', items: [] })).data.purchase.id);
+  const cost = (await post(c, `/purchases/${ids[1]}/costs`, { kind: 'freight', date: '2026-12-02', amount: '10', currency: 'GEL' })).data.costs[0].id;
+  const open = async () => (await get(c, '/purchases?status=unposted')).purchases.map((p) => p.number);
+  expect(await open()).toEqual(['B']);
+  expect((await post(c, `/purchases/${ids[1]}/costs/${cost}/post`, { account_id: 'acc-1110' })).status).toBe(200);
+  expect(await open()).toEqual([]);
+});
