@@ -244,7 +244,7 @@ async function cancel({ env, user, params }) {
   if (!s) return bad('Not found', 404);
   if (s.revenue_entry_id) return bad('მიწოდებული გაყიდვა: ჯერ შეაბრუნეთ მიწოდების ჩანაწერი „ჩანაწერებში“', 409);
   const paid = await env.DB.prepare('SELECT COUNT(*) AS n FROM fin_sale_payments WHERE sale_id = ?').bind(s.id).first();
-  if (paid.n) return bad('გადახდები აქვს. დაბრუნება ჩაწერეთ ხარჯად/გადარიცხვად, მერე გააუქმეთ.', 409);
+  if (paid.n) return bad('გადახდები აქვს. თუ თანხა დაუბრუნეთ, გადახდების სიაში შეაბრუნეთ თითოეული გადახდა, მერე გააუქმეთ.', 409);
   const [r] = await env.DB.batch([
     env.DB.prepare("UPDATE fin_sales SET status = 'cancelled' WHERE id = ?1 AND revenue_entry_id IS NULL AND NOT EXISTS (SELECT 1 FROM fin_sale_payments WHERE sale_id = ?1)").bind(s.id),
     env.DB.prepare("UPDATE fin_work_orders SET sale_id = NULL WHERE sale_id = ?1 AND EXISTS (SELECT 1 FROM fin_sales WHERE id = ?1 AND status = 'cancelled')").bind(s.id),

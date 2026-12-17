@@ -51,6 +51,7 @@ async function updateUnit({ req, env, user, params }) {
 
 /* ---------- bookings ---------- */
 const STATUSES = ['booked', 'active', 'returned', 'cancelled'];
+const HAS_MONEY = 'გადახდილი თანხა ან გირაო აქვს. თუ ქირა დაუბრუნეთ, გადახდების სიაში შეაბრუნეთ ის გადახდა; გირაოზე ჩაწერეთ „გირაოს დაბრუნება“. მერე გააუქმეთ.';
 // Inserts/updates only when no other live booking of the unit overlaps [start, end).
 const NO_OVERLAP = `NOT EXISTS (SELECT 1 FROM fin_bookings o WHERE o.unit_id = ?1 AND o.id <> ?2 AND o.status <> 'cancelled' AND o.start_date < ?4 AND ?3 < o.end_date)`;
 
@@ -184,7 +185,7 @@ async function updateBooking({ req, env, user, params }) {
   const k = await fields(env.DB, b, before);
   if (k.status === 'cancelled') {
     const v = await view(env.DB, k.id);
-    if (v.calc.rent_paid || v.calc.deposit_held) return bad('გადახდილი თანხა ან გირაო აქვს. ჯერ დააბრუნეთ, მერე გააუქმეთ.', 409);
+    if (v.calc.rent_paid || v.calc.deposit_held) return bad(HAS_MONEY, 409);
   }
   const r = await env.DB.batch([
     env.DB.prepare(
@@ -195,7 +196,7 @@ async function updateBooking({ req, env, user, params }) {
          ELSE ${NO_OVERLAP} END`
     ).bind(k.unit_id, k.id, k.start_date, k.end_date, k.customer_id, k.customer_name, k.phone, k.price_minor, k.deposit_minor, k.status, k.note),
   ]);
-  if (!r[0].meta.changes) return bad(k.status === 'cancelled' ? 'გადახდილი თანხა ან გირაო აქვს. ჯერ დააბრუნეთ, მერე გააუქმეთ.' : 'ეს ერთეული ამ დღეებში დაკავებულია', 409);
+  if (!r[0].meta.changes) return bad(k.status === 'cancelled' ? HAS_MONEY : 'ეს ერთეული ამ დღეებში დაკავებულია', 409);
   await audit(env.DB, user.id, 'booking.update', 'booking', k.id, before, k).run();
   return json(await view(env.DB, k.id));
 }

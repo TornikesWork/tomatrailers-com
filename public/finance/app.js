@@ -697,6 +697,16 @@ function bindAddParty(form, field) {
     d.showModal();
   };
 }
+// A wrong or returned payment is undone by reversing its entry: the money goes back out today and the payment leaves the sale or the booking.
+function bindUndo(again) {
+  app.onclick = async (e) => {
+    const id = e.target.dataset.undo;
+    if (!id || !(await mayLeave())) return;
+    const memo = await ask('რატომ აბრუნებთ ამ გადახდას? (მაგ. თანხა დაუბრუნდა, შეცდომით ჩაიწერა) გადახდა სიიდან მოიხსნება, ჩანაწერი კი დღევანდელი თარიღით შებრუნდება.', { input: {}, ok: 'შებრუნება', danger: true });
+    if (memo === null) return;
+    try { await api(`/entries/${encodeURIComponent(id)}/reverse`, { method: 'POST', body: { memo } }); toast('გადახდა შებრუნდა'); again(); } catch (er) { say(er.message); }
+  };
+}
 const moneyAccountsOpts = async (extra = []) => {
   const accs = (await accounts()).filter((a) => a.active && (isMoney(a) || extra.includes(a.id)));
   return accs.map((a) => `<option value="${esc(a.id)}">${esc(a.code)} ${esc(a.name)}</option>`).join('');
@@ -986,8 +996,8 @@ async function viewSale(id) {
       <div class="card tile"><div class="small muted">მოგება</div><div class="big ${c.profit_gel < 0 ? 'neg' : 'pos'}">${money(c.profit_gel)} ₾</div><div class="small muted">${c.net_gel ? Math.round((c.profit_gel / c.net_gel) * 100) + '% მარჟა' : ''}</div></div>
     </div>
     ${!closed && s.status !== 'quote' && c.balance_minor > 0 ? '<p><button class="btn ghost" id="rem">💬 შეხსენების ტექსტი კლიენტს</button></p>' : ''}
-    <h2>გადახდები</h2><div class="card scroll"><table class="cards"><tr><th>თარიღი</th><th>სად შემოვიდა</th><th class="num">თანხა</th><th>შენიშვნა</th></tr>
-      ${d.payments.map((p) => `<tr><td>${esc(p.date)}</td><td>${esc(p.code)} ${esc(p.account_name)}</td><td class="num">${money(p.amount_minor)} ${esc(p.currency)}${p.worth_minor != null ? `<div class="small muted">= ${money(p.worth_minor)} ${esc(s.currency)}</div>` : ''}</td><td>${esc(p.note)}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">ჯერ არ არის.</td></tr>'}</table></div>
+    <h2>გადახდები</h2><div class="card scroll"><table class="cards"><tr><th>თარიღი</th><th>სად შემოვიდა</th><th class="num">თანხა</th><th>შენიშვნა</th><th></th></tr>
+      ${d.payments.map((p) => `<tr><td>${esc(p.date)}</td><td>${esc(p.code)} ${esc(p.account_name)}</td><td class="num">${money(p.amount_minor)} ${esc(p.currency)}${p.worth_minor != null ? `<div class="small muted">= ${money(p.worth_minor)} ${esc(s.currency)}</div>` : ''}</td><td>${esc(p.note)}</td><td><button class="btn ghost small" data-undo="${esc(p.entry_id)}">შებრუნება</button></td></tr>`).join('') || '<tr><td colspan="5" class="muted">ჯერ არ არის.</td></tr>'}</table></div>
     ${closed ? '' : `<form class="card" id="payf" style="margin-top:10px"><div class="row">
       <div style="flex:1"><label>თარიღი</label><input type="date" name="date" value="${today()}" required></div>
       <div style="flex:1"><label>თანხა</label><input name="amount" inputmode="decimal" required value="${c.balance_minor > 0 ? dec(c.balance_minor) : ''}"></div>
@@ -1003,6 +1013,7 @@ async function viewSale(id) {
   const sf = $('#sf');
   watch(sf);
   bindAddParty(sf, 'customer_id');
+  bindUndo(() => viewSale(id));
   if ($('#msg')) $('#msg').onclick = () => textFor((st) => offerText(d, st));
   if (sf.product_id) sf.product_id.onchange = () => {
     const p = products.find((x) => x.id === sf.product_id.value);
@@ -1184,8 +1195,8 @@ async function viewBooking(arg) {
     ${c ? `<div class="tiles" style="margin-top:16px">
       <div class="card tile"><div class="small muted">ქირა · ${c.days} დღე</div><div class="big">${money(k.price_minor)} ₾</div>${k.status === 'cancelled' ? '' : `<div class="small ${c.rent_due > 0 ? 'neg' : 'pos'}">დარჩა ${money(c.rent_due)} ₾</div>`}</div>
       <div class="card tile"><div class="small muted">გირაო ინახება</div><div class="big">${money(c.deposit_held)} ₾</div><div class="small muted">მოთხოვნილი ${money(k.deposit_minor)} ₾</div></div></div>
-    <h2>გადახდები</h2><div class="card scroll"><table class="cards"><tr><th>თარიღი</th><th>ტიპი</th><th>ანგარიში</th><th class="num">₾</th></tr>
-      ${d.payments.map((p) => `<tr><td>${esc(p.date)}</td><td>${{ rent: 'ქირა', deposit: 'გირაო', deposit_return: 'გირაოს დაბრუნება' }[p.kind]}</td><td>${esc(p.code)} ${esc(p.account_name)}</td><td class="num">${money(p.amount_minor)}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">ჯერ არ არის.</td></tr>'}</table></div>
+    <h2>გადახდები</h2><div class="card scroll"><table class="cards"><tr><th>თარიღი</th><th>ტიპი</th><th>ანგარიში</th><th class="num">₾</th><th></th></tr>
+      ${d.payments.map((p) => `<tr><td>${esc(p.date)}</td><td>${{ rent: 'ქირა', deposit: 'გირაო', deposit_return: 'გირაოს დაბრუნება' }[p.kind]}</td><td>${esc(p.code)} ${esc(p.account_name)}</td><td class="num">${money(p.amount_minor)}</td><td><button class="btn ghost small" data-undo="${esc(p.entry_id)}">შებრუნება</button></td></tr>`).join('') || '<tr><td colspan="5" class="muted">ჯერ არ არის.</td></tr>'}</table></div>
     ${k.status === 'cancelled' ? '' : `<form class="card" id="bpf" style="margin-top:10px"><div class="row">
       <div style="flex:1"><label>ტიპი</label><select name="kind"><option value="rent">ქირა</option><option value="deposit">გირაო (მიღება)</option><option value="deposit_return">გირაოს დაბრუნება</option></select></div>
       <div style="flex:1"><label>თარიღი</label><input type="date" name="date" value="${today()}" required></div>
@@ -1195,6 +1206,7 @@ async function viewBooking(arg) {
   const f = $('#bf');
   watch(f);
   bindAddParty(f, 'customer_id');
+  bindUndo(() => viewBooking(id));
   if ($('#msg')) $('#msg').onclick = () => textFor((st) => bookingText(d, st));
   if ($('#step')) $('#step').onclick = async (e) => {
     const btn = e.currentTarget;

@@ -158,3 +158,9 @@ test('rentals: free units on chosen days are offered, the taken ones are named',
   assert.match(some, /დაკავებულია: &lt;T2&gt;/);
   assert.match(out.freeHtml({ ...r, units: [unit('u2', 'T2', false)] }), /ყველა დაკავებულია/);
 });
+
+test('a payment can be undone on the page of the sale or the booking', async () => {
+  const pay = { entry_id: 'e1', date: '2026-12-02', code: '1110', account_name: 'სალარო', amount_minor: 5000, currency: 'GEL', note: '', kind: 'rent' };
+  assert.match(await render('#/sale/s1', saleWorld({ ...sale(), payments: [pay] })), /data-undo="e1"/);
+  assert.match(await render('#/booking/b1', { ...ACC, ...UNITS, '/parties': { parties: [] }, '/bookings/b1': { ...booking(), payments: [pay] } }), /data-undo="e1"/);
+});
