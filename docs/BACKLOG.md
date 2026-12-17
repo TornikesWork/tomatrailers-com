@@ -9,6 +9,7 @@ Shared work list for every session, including the scheduled night runs. Top item
 4. Bank CSV import, low priority: the owner said on 2026-12-16 that the project is in test mode before launch and real bank files are not needed yet. Do not ask for them; made-up samples are enough.
 5. An unattended run cannot start `finance-local`: it needs a person's approval. Use the demo page then.
 6. In `ask` the cancel button says „არა, დაბრუნება“: never use „დაბრუნება“ as the confirm label next to it.
+7. A cancelled booking whose days were taken by another booking cannot become active again, so its deposit return can never be undone. Rare; needs a way out if it ever happens.
 
 Remember: D1 allows 50 queries per request on the free plan (a batch counts as one) and 100 bound values per query. Never query in a loop; pass lists with json_each. Never use LIKE for text the user types: patterns over 50 bytes (16 Georgian letters) fail. Use `contains` from listing.js.
 
