@@ -35,6 +35,7 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:now
 .b-new{color:var(--warn)}.b-extracted{color:var(--s1)}.b-failed{color:var(--bad)}.b-confirmed{color:var(--ok)}.b-rejected,.b-skipped{color:var(--mute)}
 .list a.item{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:12px;border-bottom:1px solid var(--line);text-decoration:none}
 .list a.item:hover{background:var(--soft)}
+.list a.item .badge{flex-shrink:0}.card.list>p:not(.pad),.card.list>.btn{margin:12px}
 .preview{width:100%;min-height:420px;border:1px solid var(--line);border-radius:12px;background:var(--soft)}
 img.preview{min-height:0;object-fit:contain;max-height:80vh}
 .lines .ln{display:grid;grid-template-columns:minmax(120px,2fr) minmax(104px,1.2fr) minmax(76px,1fr) minmax(72px,.8fr) minmax(76px,1fr) auto;gap:6px;margin-bottom:6px}

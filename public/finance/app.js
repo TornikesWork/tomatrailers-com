@@ -274,7 +274,7 @@ async function uploadFiles(files, noAi) {
 const docItem = (d) => {
   const x = d.extracted || {};
   const sub = [x.vendor_name, x.total && `${x.total} ${x.currency || ''}`, x.doc_date].filter(Boolean).join(' · ');
-  return `<a class="item" data-doc="${esc(d.id)}" href="#/doc/${esc(d.id)}"><div><b>${esc(d.filename)}</b><div class="small muted">${esc(sub || dt(d.created))}${isOA() ? ' · ' + esc(d.uploaded_by_name || '') : ''}</div></div>${badge(d.status)}</a>`;
+  return `<a class="item" data-doc="${esc(d.id)}" href="#/doc/${esc(d.id)}"><div><b>${esc(d.filename)}</b><div class="small muted">${esc(sub || dt(d.created))}${isOA() && d.uploaded_by_name ? ' · ' + esc(d.uploaded_by_name) : ''}</div></div>${badge(d.status)}</a>`;
 };
 async function loadList() {
   if (!$('#drop')) return; // an upload that ended after the page was left
