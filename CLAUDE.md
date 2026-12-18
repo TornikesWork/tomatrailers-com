@@ -1,7 +1,7 @@
 # Toma Finance — handover for any new session
 
 Owner: Toma Trailers LLC (Georgia). O1 cargo trailers + teardrop campers (sales, some rentals), parts from China, TikTok marketing.
-This repo also serves tomatrailers.com (marketing site); the finance app lives at finance.tomatrailers.com.
+This repo also serves tomatrailers.com (one-page showcase, edited from the auth.tomatrailers.com panel through the `SiteContent` entrypoint; see README); the finance app lives at finance.tomatrailers.com.
 
 ## How to talk to the owner (IMPORTANT)
 - Reply in Georgian, short and concrete, English technical terms in parentheses. The owner does NOT know English: translate any English text you show.

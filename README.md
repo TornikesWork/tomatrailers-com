@@ -1,31 +1,20 @@
 # tomatrailers.com
 
-International brand site for TomaTrailers (cargo trailers and teardrop campers).
+International brand site for TomaTrailers (cargo trailers and teardrop campers): one page, no menu, no sign-in.
 
-- Static pages in `public/` (6 languages: EN, KA, HY, AZ, RU, ZH), routed client-side.
-- `src/worker.js`: Cloudflare Worker API
-  - `GET /api/models`: visible models
-  - `POST /api/contact`: contact form, stored in D1 and emailed via Email Routing
-  - `/api/admin/*`: password-protected admin (models CRUD, photo upload to KV, messages)
-  - `/img/*`: photos from KV
-- Admin panel: `/admin`
-
-## Cloudflare setup
-
-Bindings (see `wrangler.jsonc`): D1 `DB`, KV `IMAGES` (auto-created on first deploy), `send_email` `MAILER`.
-
-Secrets / variables to set on the Worker:
-- `ADMIN_PASSWORD`: admin panel password (secret)
-- `CONTACT_TO`: address that receives contact form mail; must be a verified destination in Email Routing (secret)
-- `CONTACT_FROM`: sender on the domain, default `website@tomatrailers.com`
+- The Worker renders the page on the server in 6 languages: `/` (English), `/ka`, `/hy`, `/az`, `/ru`, `/zh` (`src/site/page.js`, style `public/site.css`). Raise `?v=` in both files when the style changes.
+- Texts, photos, links and models are edited from the panel at auth.tomatrailers.com through the `SiteContent` entrypoint (service binding; `src/site/content.js`). Saved versions are kept in D1 `site_content` (the last 30, for undo); photos in KV `IMAGES` under `u/`. Without any saved version the page shows `DEFAULTS`.
+- Old pages (`/cargo-trailers`, `/about`, …) redirect to their section; unknown paths are a 404; `/sitemap.xml`; `/privacy` stays (Google sign-in links to it).
+- The password admin (`/admin`, `/api/admin/*`) and the contact form are gone. Their tables `models` and `messages` stay; `ADMIN_PASSWORD`, `CONTACT_TO` and `CONTACT_FROM` are no longer read.
 
 ## Local dev
 
 ```
 npm install
-echo "ADMIN_PASSWORD=test" > .dev.vars
-npm run dev
+npx wrangler d1 migrations apply tomatrailers-com-db --local
+npx wrangler dev --port 8821 --local-upstream localhost:8821
 ```
+Without `--local-upstream` wrangler gives the Worker the live address over http, and the page redirects to https forever.
 
 ## ფინანსები (`finance.tomatrailers.com`)
 

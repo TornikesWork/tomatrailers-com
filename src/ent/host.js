@@ -19,8 +19,8 @@ export async function enterpriseHost(req, env, ctx, url) {
   const assetUrl = new URL(url);
   assetUrl.pathname = p === '/' ? '/enterprise/' : '/enterprise' + p;
   const res = await env.ASSETS.fetch(new Request(assetUrl, req));
-  // The asset store answers an unknown path with the public site's page; that does not belong here.
-  if (p !== '/' && (res.headers.get('content-type') || '').includes('text/html')) return new Response(null, { status: 302, headers: { location: '/' } });
+  // An unknown path: the public site's page is rendered by the Worker now, so the asset store answers 404 (once it gave that page's HTML).
+  if (p !== '/' && (res.status === 404 || (res.headers.get('content-type') || '').includes('text/html'))) return new Response(null, { status: 302, headers: { location: '/' } });
   const out = new Response(res.body, res);
   for (const [k, v] of Object.entries(HEADERS)) out.headers.set(k, v);
   return out;
