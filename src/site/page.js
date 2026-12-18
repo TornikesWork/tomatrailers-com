@@ -42,7 +42,7 @@ const heroBack = () => `${SVG('back')}
 <rect class="sky" width="1600" height="900" fill="url(#sky)"/>
 <circle class="sun" cx="1170" cy="560" r="92" fill="#FF4B2B"/>
 <g class="far"><path d="M0 640 L120 560 L190 600 L300 470 L360 520 L430 430 L520 540 L600 500 L700 380 L770 450 L850 400 L960 520 L1040 470 L1130 560 L1230 450 L1320 520 L1420 430 L1520 540 L1600 500 V900 H0Z" fill="#2A4A63"/>
-<path d="M700 380 L770 450 L742 438 L720 458 L700 420 L680 452 L660 440Z M430 430 L470 482 L448 474 L430 490 L414 470Z M1420 430 L1458 474 L1436 466 L1420 482 L1402 462Z M1230 450 L1262 488 L1244 482 L1228 494 L1212 478Z" fill="#E6EDF1" opacity=".9"/></g>
+<path d="M430 430 L470 482 L448 474 L430 490 L414 470Z M1420 430 L1458 474 L1436 466 L1420 482 L1402 462Z M1230 450 L1262 488 L1244 482 L1228 494 L1212 478Z" fill="#E6EDF1" opacity=".9"/></g>
 </svg>`;
 const heroFront = () => `${SVG('front')}<g class="near"><path d="M0 720 L140 650 L260 690 L380 610 L520 680 L640 640 L780 700 L920 630 L1060 690 L1200 640 L1340 700 L1480 650 L1600 690 V900 H0Z" fill="#183247"/></g>
 <path d="M0 790 Q400 770 800 785 T1600 780 V900 H0Z" fill="#0F2233"/>
@@ -60,14 +60,14 @@ const heroFront = () => `${SVG('front')}<g class="near"><path d="M0 720 L140 650
 </g>
 </g></svg>`;
 
-const cargoArt = () => `<svg viewBox="0 0 520 300" role="img" aria-label=""><path d="M30 262 H500" stroke="#13293D" stroke-width="2" opacity=".25"/>
+const cargoArt = () => `<svg viewBox="0 0 520 300" aria-hidden="true"><path d="M30 262 H500" stroke="#13293D" stroke-width="2" opacity=".25"/>
 <rect x="70" y="70" width="330" height="168" rx="10" fill="#13293D"/><rect x="70" y="70" width="330" height="12" rx="6" fill="#FF4B2B"/>
 <path d="M98 102 H372 M98 140 H372 M98 178 H372 M98 216 H372" stroke="#2A4A63" stroke-width="2"/><rect x="330" y="98" width="46" height="124" rx="4" fill="none" stroke="#5E7C93" stroke-width="2"/><circle cx="366" cy="160" r="3" fill="#E6EDF1"/>
 <rect x="392" y="190" width="10" height="18" rx="2" fill="#FF4B2B"/><rect x="66" y="236" width="338" height="10" rx="3" fill="#0B1A27"/>
 <path d="M70 230 L20 244 H8" stroke="#0B1A27" stroke-width="8" stroke-linecap="round" fill="none"/><circle cx="12" cy="244" r="7" fill="#0B1A27"/>
 <path d="M200 236 a40 40 0 0 1 80 0" fill="#E4ECF0"/><circle cx="240" cy="246" r="30" fill="#0B1A27"/><circle cx="240" cy="246" r="11" fill="#8B98A2"/></svg>`;
 
-const camperArt = () => `<svg viewBox="0 0 520 300" role="img" aria-label=""><path d="M30 262 H500" stroke="#13293D" stroke-width="2" opacity=".25"/>
+const camperArt = () => `<svg viewBox="0 0 520 300" aria-hidden="true"><path d="M30 262 H500" stroke="#13293D" stroke-width="2" opacity=".25"/>
 <path d="M78 232 C78 120 160 58 268 62 C366 66 432 140 446 232 Z" fill="#13293D"/>
 <path d="M340 76 C396 104 436 160 446 232 H392 C392 170 376 120 330 90Z" fill="#2A4A63"/><path d="M392 232 C392 170 376 120 330 90" stroke="#FF4B2B" stroke-width="3" fill="none"/>
 <rect x="170" y="122" width="62" height="92" rx="24" fill="#2A4A63" stroke="#5E7C93" stroke-width="2"/><circle cx="220" cy="170" r="4" fill="#E6EDF1"/>
@@ -97,7 +97,7 @@ function head({ lang, title, description, path, noindex }) {
   return `<!DOCTYPE html><html lang="${lang}" data-lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>${esc(title)}</title><meta name="description" content="${esc(description)}">${noindex ? '<meta name="robots" content="noindex">' : `<link rel="canonical" href="${ORIGIN}${path}">${alt}<link rel="alternate" hreflang="x-default" href="${ORIGIN}/">`}
 <meta name="theme-color" content="#0F2233"><meta property="og:type" content="website"><meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(description)}"><meta property="og:url" content="${ORIGIN}${path}"><meta property="og:site_name" content="Toma Trailers">
-<link rel="icon" href="/favicon.svg" type="image/svg+xml">${fonts}<link rel="stylesheet" href="/site.css?v=4"></head>`;
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">${fonts}<link rel="stylesheet" href="/site.css?v=5"></head>`;
 }
 
 function langMenu(lang, u) {

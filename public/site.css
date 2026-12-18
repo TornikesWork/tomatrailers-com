@@ -86,7 +86,7 @@ p { margin: 0 0 1em; }
 
 /* ---------- about ---------- */
 .about { padding-block: clamp(80px, 12vw, 170px); }
-.about h2 { font-size: 1rem; font-family: var(--body); font-weight: 600; color: var(--steel); margin-bottom: 18px; letter-spacing: 0; }
+.about h2 { font-size: 1rem; font-family: var(--body); font-weight: 600; color: #46637A; margin-bottom: 18px; letter-spacing: 0; }
 [data-lang='ka'] .about h2, [data-lang='hy'] .about h2 { font-stretch: 100%; font-weight: 600; }
 .lede { font-family: var(--display); font-weight: 500; font-size: clamp(1.5rem, 3.4vw, 2.75rem); line-height: 1.22; max-width: 26ch; }
 [data-lang='ka'] .lede, [data-lang='hy'] .lede { max-width: 32ch; }
