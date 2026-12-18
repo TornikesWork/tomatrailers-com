@@ -43,10 +43,8 @@ const set = (cookie, id, body, origin = M) =>
 const idOf = async (owner, who) => (await (await people(owner)).json()).people.find((p) => p.email === `${who}@example.test`).id;
 
 describe('sign-in', () => {
-  it('a visitor is nobody, and the public site stays open', async () => {
+  it('a visitor is nobody', async () => {
     expect(await me('')).toEqual({ enabled: true, user: null });
-    expect((await get('/')).status).toBe(200);
-    expect((await get('/api/models')).status).toBe(200);
   });
 
   it('a bad nonce, an unverified address or a wrong state gives no session', async () => {

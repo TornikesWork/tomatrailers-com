@@ -2,11 +2,18 @@
 
 International brand site for TomaTrailers (cargo trailers and teardrop campers): one page, no menu, no sign-in.
 
-- The Worker renders the page on the server in 6 languages: `/` (English), `/ka`, `/hy`, `/az`, `/ru`, `/zh` (`src/site/page.js`, style `public/site.css`). Raise `?v=` in both files when the style changes.
-- Texts, photos, links and models are edited from the panel at auth.tomatrailers.com through the `SiteContent` entrypoint (service binding; `src/site/content.js`). Saved versions are kept in D1 `site_content` (the last 30, for undo); photos in KV `IMAGES` under `u/`. Without any saved version the page shows `DEFAULTS`.
+**Two Workers in this repo since 2026-12-18:**
+- `tomatrailers-site` (folder `site/`, config `site/wrangler.jsonc`) is tomatrailers.com and www. It is deployed by hand: `npm run deploy:site` (Workers Builds deploys only `tomatrailers-com`). Pushing to `main` does not release the site, and releasing the site does not touch finance or enterprise.
+- `tomatrailers-com` (root `wrangler.jsonc`) is finance.tomatrailers.com and enterprise.tomatrailers.com. Never add tomatrailers.com or www back to its routes: each deploy would take the address from the site.
+- The site hands the tomatrailers-com Worker, through the `FIN` service binding, the paths on its address that are not the page: `/hooks/telegram` (finance's Telegram webhook), `/people`, `/auth/*`, `/api/me`, `/api/logout`, `/api/people*`, `/finance*`, `/enterprise*`, `/api/fin/*`, `/api/ent/*`, and for now `/api/contact` (the mail secret `CONTACT_TO` lives on tomatrailers-com). See `FORWARD` in site/src/worker.js.
+- Phase 1 (now): both Workers use the same D1 `tomatrailers-com-db` and KV `IMAGES`; the site tables come from `migrations/`. tomatrailers-com keeps a copy of `SiteContent` until the panel's `SITE` binding points at `tomatrailers-site`. Phase 2: the site gets its own D1 and its own mail, and tomatrailers-com drops `SiteContent`, `/api/contact` and the `site/src` imports.
+
+The site:
+- Rendered on the server in 6 languages: `/` (English), `/ka`, `/hy`, `/az`, `/ru`, `/zh` (`site/src/page.js`, style `site/public/site.css`). Raise `?v=` in page.js and privacy.html when the style changes. Languages are shown as flags with their own names.
+- Texts, photos, links and models are edited from the panel at auth.tomatrailers.com through the `SiteContent` entrypoint (service binding; `site/src/content.js`). Saved versions are kept in D1 `site_content` (the last 30, for undo); photos in KV `IMAGES` under `u/`. Without any saved version the page shows `DEFAULTS`.
 - Old pages (`/cargo-trailers`, `/about`, …) redirect to their section; unknown paths are a 404; `/sitemap.xml`; `/privacy` stays (Google sign-in links to it).
-- The password admin (`/admin`, `/api/admin/*`) is gone; `ADMIN_PASSWORD` is no longer read.
-- The contact form (src/site/contact.js) posts to `/api/contact` without JavaScript, keeps each message in `messages` (migration 0025) and mails it to the secret `CONTACT_TO` from `CONTACT_FROM` through the `MAILER` binding; at most 5 an hour per IP, plus a hidden field robots fill in. The panel reads them through `SiteContent.messages({ limit })` (read only, no IP).
+- The contact form (site/src/contact.js) posts to `/api/contact` without JavaScript, keeps each message in `messages` (migration 0025) and mails it to the secret `CONTACT_TO` from `CONTACT_FROM` through the `MAILER` binding; at most 5 an hour per IP, plus a hidden field robots fill in. The panel reads them through `SiteContent.messages({ limit })` (read only, no IP).
+- Tests: `npx vitest run --config site/vitest.config.mjs` (`npm test` runs both Workers).
 
 ## Local dev
 

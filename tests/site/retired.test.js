@@ -20,10 +20,6 @@ describe('the site without a sign-in of its own', () => {
     expect((await env.DB.prepare('SELECT COUNT(*) AS n FROM site_people').first()).n).toBe(1);
   });
 
-  it('the rest of the site works as before', async () => {
-    expect((await get('/api/models')).status).toBe(200);
-    expect((await get('/')).status).toBe(200);
-  });
 
   it('without the AUTH binding the old sign-in comes back', async () => {
     const old = { ...e, AUTH: undefined };

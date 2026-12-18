@@ -4,7 +4,8 @@
   "scripts": {
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
-    "test": "vitest run"
+    "test": "vitest run && vitest run --config site/vitest.config.mjs",
+    "deploy:site": "wrangler deploy -c site/wrangler.jsonc"
   },
   "devDependencies": {
     "@cloudflare/vitest-plugin": "^1.11.3",

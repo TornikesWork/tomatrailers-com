@@ -31,9 +31,7 @@ it('main host redirects /finance to the finance host and refuses the finance API
   expect((await get(M + '/api/fin/me')).status).toBe(404);
 });
 
-it('main site still works', async () => {
-  expect((await get(M + '/api/models')).status).toBe(200);
-  const home = await get(M + '/');
-  expect(home.status).toBe(200);
-  expect(await home.text()).not.toContain('Toma Finance');
+it('the main address is the tomatrailers-site Worker now, and finance never shows there', async () => {
+  expect((await get(M + '/api/models')).status).toBe(404);
+  expect(await (await get(M + '/')).text()).not.toContain('Toma Finance');
 });

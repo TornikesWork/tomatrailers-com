@@ -17,9 +17,8 @@
   "services": [{ "binding": "AUTH", "service": "toma-auth", "entrypoint": "Sites" }],
   "send_email": [{ "name": "MAILER" }],
   "vars": { "CONTACT_FROM": "website@tomatrailers.com", "GEMINI_MODEL": "gemini-flash-latest", "FINANCE_HOST": "finance.tomatrailers.com", "ENTERPRISE_HOST": "enterprise.tomatrailers.com" },
+  // tomatrailers.com and www belong to the tomatrailers-site Worker (site/wrangler.jsonc): never add them back here, or each deploy takes the address from it.
   "routes": [
-    { "pattern": "tomatrailers.com", "custom_domain": true },
-    { "pattern": "www.tomatrailers.com", "custom_domain": true },
     { "pattern": "finance.tomatrailers.com", "custom_domain": true },
     { "pattern": "enterprise.tomatrailers.com", "custom_domain": true }
   ],

@@ -1,0 +1,20 @@
+{
+  // tomatrailers.com on its own. Deploy: npx wrangler deploy -c site/wrangler.jsonc (Workers Builds deploys only tomatrailers-com).
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "tomatrailers-site",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": true },
+  // Phase 1: the same database and photo store as tomatrailers-com, so the panel and the page never disagree while the move happens.
+  // No migrations from here: the site tables come from ../migrations, applied by tomatrailers-com's build.
+  "d1_databases": [{ "binding": "DB", "database_name": "tomatrailers-com-db", "database_id": "e447d77b-a96f-4d25-8cc3-e79d542dd3f9" }],
+  "kv_namespaces": [{ "binding": "IMAGES", "id": "0a490f42f4cb46e1bec5158ebda65d60" }],
+  // The paths on this address that belong to finance (Telegram hook, old sign-in paths, contact form mail for now).
+  "services": [{ "binding": "FIN", "service": "tomatrailers-com" }],
+  "workers_dev": false,
+  "routes": [
+    { "pattern": "tomatrailers.com", "custom_domain": true },
+    { "pattern": "www.tomatrailers.com", "custom_domain": true }
+  ],
+  "observability": { "enabled": true }
+}

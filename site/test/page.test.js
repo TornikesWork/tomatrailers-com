@@ -1,8 +1,8 @@
-// The one-page tomatrailers.com and the SiteContent entrypoint the panel at auth.tomatrailers.com calls.
+// tomatrailers.com (the tomatrailers-site Worker) and the SiteContent entrypoint the panel at auth.tomatrailers.com calls.
 import { describe, it, expect, beforeEach } from 'vitest';
 import { env } from 'cloudflare:workers';
-import worker, { SiteContent } from '../../src/worker.js';
-import { site, DEFAULTS, cleanContent, forgetContent, LANGS } from '../../src/site/content.js';
+import worker, { SiteContent } from '../src/worker.js';
+import { site, DEFAULTS, cleanContent, forgetContent, LANGS } from '../src/content.js';
 
 const M = 'https://tomatrailers.com', ctx = { waitUntil() {}, passThroughOnException() {} };
 const get = (path, init = {}) => worker.fetch(new Request(path.startsWith('http') ? path : M + path, init), env, ctx);
@@ -64,30 +64,16 @@ describe('the page', () => {
     expect(css.headers.get('cache-control')).toContain('immutable');
   });
 
-  it('no longer has the password admin', async () => {
+  it('has no password admin', async () => {
     expect((await get('/api/admin/login', { method: 'POST', headers: { origin: M }, body: '{"password":"admin-test"}' })).status).toBe(404);
   });
 
-  it('keeps a contact form message, comes back to the page, and refuses junk, robots and other sites', async () => {
-    const post = (fields, origin = M) => get('/api/contact', { method: 'POST', headers: { origin, 'cf-connecting-ip': '203.0.113.9' }, body: new URLSearchParams(fields) });
-    const ok = await post({ lang: 'ru', name: 'Ana', email: 'ana@example.com', phone: '+995 555', msg: 'Hello' });
-    expect(ok.status).toBe(303);
-    expect(ok.headers.get('location')).toBe(M + '/ru?sent=1#contact');
-    const row = await env.DB.prepare("SELECT name, email, msg, lang FROM messages WHERE email = 'ana@example.com'").first();
-    expect(row).toEqual({ name: 'Ana', email: 'ana@example.com', msg: 'Hello', lang: 'ru' });
-    expect((await post({ lang: 'ka', name: 'x', email: 'not-an-email', msg: 'y' })).headers.get('location')).toBe(M + '/ka?sent=0#contact');
-    await post({ name: 'bot', email: 'bot@example.com', msg: 'spam', web: 'http://spam' });
-    expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM messages WHERE email = 'bot@example.com'").first('n')).toBe(0);
-    expect((await post({ name: 'a', email: 'a@example.com', msg: 'b' }, 'https://evil.example')).status).toBe(403);
-    await post({ lang: 'ka', name: 'Nino', email: 'nino@example.com', msg: 'Second' });
-    const list = (await site.messages(env, { limit: 1 })).messages;
-    expect(list).toHaveLength(1);
-    expect(list[0]).toMatchObject({ name: 'Nino', email: 'nino@example.com', msg: 'Second', lang: 'ka' });
-    expect(list[0]).not.toHaveProperty('ip');
-    expect((await site.messages(env, { limit: 'x' })).messages.length).toBeGreaterThanOrEqual(2);
-    await env.DB.exec('ALTER TABLE messages RENAME TO messages_away');
-    expect(await site.messages(env)).toEqual({ messages: [] });
-    await env.DB.exec('ALTER TABLE messages_away RENAME TO messages');
+  it('hands finance its paths on this address, and shows the form answer to one visitor only', async () => {
+    for (const [path, method] of [['/hooks/telegram', 'POST'], ['/people', 'GET'], ['/api/me', 'GET'], ['/api/contact', 'POST'], ['/finance', 'GET'], ['/enterprise/x', 'GET'], ['/auth/start', 'GET'], ['/api/fin/x', 'GET']]) {
+      const r = await get(path, { method });
+      expect(await r.text(), path).toBe(`fin ${method} ${path}`);
+    }
+    for (const path of ['/peoples', '/api/models-x', '/financed']) expect((await get(path)).status, path).toBe(404);
     const back = await get('/ru?sent=1');
     expect(back.headers.get('cache-control')).toBe('no-store');
     expect(await back.text()).toContain('Сообщение отправлено');
@@ -97,6 +83,16 @@ describe('the page', () => {
 describe('editing from the panel', () => {
   it('the Worker exports the entrypoint with every method', () => {
     for (const m of ['get', 'save', 'history', 'restore', 'upload', 'saveModel', 'deleteModel', 'orderModels', 'messages']) expect(typeof SiteContent.prototype[m]).toBe('function');
+  });
+
+  it('reads contact form messages newest first, without IP, and a missing table is none', async () => {
+    const add = (name, created) => env.DB.prepare('INSERT INTO messages (name, email, phone, msg, lang, ip, created) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(name, name + '@example.com', '', 'Hi', 'ka', '203.0.113.9', created).run();
+    await add('Ana', 1); await add('Nino', 2);
+    const list = (await site.messages(env, { limit: 1 })).messages;
+    expect(list).toEqual([{ id: 2, name: 'Nino', email: 'Nino@example.com', phone: '', msg: 'Hi', lang: 'ka', created: 2 }]);
+    expect((await site.messages(env, { limit: 'x' })).messages).toHaveLength(2);
+    await env.DB.exec('DROP TABLE messages');
+    expect(await site.messages(env)).toEqual({ messages: [] });
   });
 
   it('starts from the defaults, saves, and the page shows the saved words', async () => {

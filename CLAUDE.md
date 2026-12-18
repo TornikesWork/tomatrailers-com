@@ -1,7 +1,7 @@
 # Toma Finance — handover for any new session
 
 Owner: Toma Trailers LLC (Georgia). O1 cargo trailers + teardrop campers (sales, some rentals), parts from China, TikTok marketing.
-This repo also serves tomatrailers.com (one-page showcase, edited from the auth.tomatrailers.com panel through the `SiteContent` entrypoint; see README); the finance app lives at finance.tomatrailers.com.
+This repo also holds tomatrailers.com: since 2026-12-18 its own Worker `tomatrailers-site` in `site/` (one-page showcase, edited from the auth.tomatrailers.com panel through the `SiteContent` entrypoint; deployed by hand with `npm run deploy:site`, not by pushing main; see README). The finance app lives at finance.tomatrailers.com; the root Worker `tomatrailers-com` serves only finance and enterprise and must never get tomatrailers.com or www back in its routes.
 
 ## How to talk to the owner (IMPORTANT)
 - Reply in Georgian, short and concrete, English technical terms in parentheses. The owner does NOT know English: translate any English text you show.
@@ -17,7 +17,7 @@ This repo also serves tomatrailers.com (one-page showcase, edited from the auth.
 - Frontend: vanilla JS SPA, Georgian UI: public/finance/app.js, style.css. Hash routes. Backend: src/fin/*.js (router.js registers all routes).
 - Access: NO outer lock (the owner removed Cloudflare Access on 2026-12-16). The only gate: the shared window auth.tomatrailers.com (src/fin/window.js; needs FINANCE_GOOGLE=1 and the `AUTH` binding). People and their levels (accountant, staff) are set at auth.tomatrailers.com/panel and asked on every request by `levelOf` in src/fin/auth.js (app, Telegram, email); the owner is OWNER_EMAIL and works even if that service is down. An account is found by its `auth` number or, once, through the Google number site_people already knew: never by address alone, and its address never changes there. Without the `AUTH` binding the old Google sign-in and the list at tomatrailers.com/people come back. Public routes are only signin, setup, login, logout (setup and login refuse in Google mode). Never add another public finance route. Before deleting FINANCE_GOOGLE, turn Access back on, or the password form is open to the internet.
 - Deploy: push to GitHub `main` → Workers Builds runs `npx wrangler d1 migrations apply DB --remote && npx wrangler deploy`.
-- Tests: `npx vitest run` (vitest + @cloudflare/vitest-plugin, helpers in tests/fin/helpers.js). Page HTML: `node --test tests/ui/render.mjs`. Look without a server: `node tests/ui/demo.mjs`, open tests/ui/demo-built.html. All must pass before pushing. Local run: `npx wrangler dev --port 8799` → http://localhost:8799/finance/ (Playwright is available in cloud sessions).
+- Tests: `npm test` runs both Workers (`npx vitest run` = finance/enterprise; `npx vitest run --config site/vitest.config.mjs` = the site). (vitest + @cloudflare/vitest-plugin, helpers in tests/fin/helpers.js). Page HTML: `node --test tests/ui/render.mjs`. Look without a server: `node tests/ui/demo.mjs`, open tests/ui/demo-built.html. All must pass before pushing. Local run: `npx wrangler dev --port 8799` → http://localhost:8799/finance/ (Playwright is available in cloud sessions).
 
 ## Design rules that must not be broken
 - Money is integer tetri (minor units). Double-entry ledger: src/fin/ledger.js `postEntry`. Never edit posted entries; reverse them (`reverseEntry`).

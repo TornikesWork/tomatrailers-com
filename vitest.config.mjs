@@ -25,6 +25,7 @@ export default defineConfig(async () => {
         },
       }),
     ],
-    test: { setupFiles: ['./tests/apply-migrations.js'] },
+    // site/ is the tomatrailers-site Worker, with its own config (site/vitest.config.mjs).
+    test: { setupFiles: ['./tests/apply-migrations.js'], exclude: ['**/node_modules/**', 'site/**'] },
   };
 });
