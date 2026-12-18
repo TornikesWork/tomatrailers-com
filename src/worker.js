@@ -9,8 +9,7 @@ import { enterpriseHost } from './ent/host.js';
 import { handleEnterprise } from './ent/router.js';
 import { entDaily } from './ent/backup.js';
 // tomatrailers.com itself is the tomatrailers-site Worker (site/). It hands this Worker the paths below, on that address, through a service binding.
-// SiteContent stays here only until the panel at auth.tomatrailers.com points its SITE binding at tomatrailers-site.
-import { site } from '../site/src/content.js';
+// The panel edits the page through tomatrailers-site#SiteContent. Only the contact form's mail is still sent from here (it holds CONTACT_TO).
 import { handleContact } from '../site/src/contact.js';
 
 const json = (data, status = 200, headers = {}) =>
@@ -56,20 +55,6 @@ export class Access extends WorkerEntrypoint {
   check(profile, resource) {
     return check(this.env, profile, resource);
   }
-}
-
-/* ---------- the page's texts, photos and models, edited from auth.tomatrailers.com ---------- */
-// Like Access: only a Worker with a service binding reaches it. The panel decides who may edit; this only checks the data.
-export class SiteContent extends WorkerEntrypoint {
-  get() { return site.get(this.env); }
-  save(q) { return site.save(this.env, q); }
-  history() { return site.history(this.env); }
-  restore(q) { return site.restore(this.env, q); }
-  upload(q) { return site.upload(this.env, q); }
-  saveModel(q) { return site.saveModel(this.env, q); }
-  deleteModel(q) { return site.deleteModel(this.env, q); }
-  orderModels(q) { return site.orderModels(this.env, q); }
-  messages(q) { return site.messages(this.env, q); }
 }
 
 /* ---------- router ---------- */

@@ -1,7 +1,7 @@
-// The contact form, still answered by tomatrailers-com (tomatrailers-site hands it /api/contact), and the SiteContent kept here until the panel moves.
+// The contact form, still answered by tomatrailers-com (tomatrailers-site hands it /api/contact), which no longer offers SiteContent (the panel uses tomatrailers-site#SiteContent).
 import { describe, it, expect } from 'vitest';
 import { env } from 'cloudflare:workers';
-import worker, { SiteContent } from '../../src/worker.js';
+import worker, * as old from '../../src/worker.js';
 import { site } from '../../site/src/content.js';
 
 const M = 'https://tomatrailers.com', ctx = { waitUntil() {}, passThroughOnException() {} };
@@ -30,8 +30,9 @@ describe('tomatrailers.com paths kept here', () => {
     await env.DB.exec('ALTER TABLE messages_away RENAME TO messages');
   });
 
-  it('still offers SiteContent to the panel until it points at tomatrailers-site, and no longer serves the page', async () => {
-    for (const m of ['get', 'save', 'history', 'restore', 'upload', 'saveModel', 'deleteModel', 'orderModels', 'messages']) expect(typeof SiteContent.prototype[m]).toBe('function');
+  it('no longer offers SiteContent nor serves the page', async () => {
+    expect(old.SiteContent).toBeUndefined();
+    expect(typeof old.Access).toBe('function');
     expect(await (await get('/ka')).text()).not.toContain('Toma Trailers');
   });
 });
