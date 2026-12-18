@@ -10,6 +10,7 @@ import { handleEnterprise } from './ent/router.js';
 import { entDaily } from './ent/backup.js';
 import { site, loadContent, listModels } from './site/content.js';
 import { renderPage, renderMissing, langOfPath, langOfRequest, sitemap } from './site/page.js';
+import { handleContact } from './site/contact.js';
 
 const json = (data, status = 200, headers = {}) =>
   new Response(JSON.stringify(data), {
@@ -42,7 +43,10 @@ async function publicSite(req, env, url) {
     const c = await loadContent(env);
     let models = [];
     try { models = await listModels(env.DB, true); } catch { models = []; } // a fresh database has no models table until the panel adds one
-    return html(renderPage(lang, c.content, models));
+    // ?sent= is where the contact form comes back to: that answer is for one visitor and is never cached.
+    const sent = url.searchParams.get('sent');
+    const note = sent === '1' ? 'sent' : sent === '0' ? 'fail' : '';
+    return html(renderPage(lang, c.content, models, { note }), 200, note ? 'no-store' : undefined);
   }
   if (p === '/sitemap.xml') return new Response(sitemap(), { headers: { 'content-type': 'application/xml; charset=utf-8', 'cache-control': 'public, max-age=3600' } });
   const res = await env.ASSETS.fetch(req);
@@ -154,6 +158,7 @@ export default {
     }
     if (p.startsWith('/api/fin/')) return handleFinance(req, env, ctx);
     if (p.startsWith('/api/ent/')) return handleEnterprise(req, env, ctx);
+    if (p === '/api/contact' && method === 'POST') return handleContact(req, env, url);
     if (p === '/api/models' && method === 'GET') {
       let models = [];
       try { models = await listModels(env.DB, true); } catch { models = []; }

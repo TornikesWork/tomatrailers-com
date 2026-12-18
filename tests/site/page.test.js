@@ -24,9 +24,17 @@ describe('the page', () => {
     }
   });
 
-  it('has no menu, no sign-in, no form and no placeholders', async () => {
+  it('has no menu, no sign-in, no WhatsApp ask buttons and no placeholders', async () => {
     const h = await text('/');
-    for (const gone of ['<nav id="nav"', 'Sign in', '<form', 'will be added', '/app.js']) expect(h).not.toContain(gone);
+    for (const gone of ['<nav id="nav"', 'Sign in', 'will be added', '/app.js', 'class="ask"', 'class="float"', '?text=']) expect(h).not.toContain(gone);
+  });
+
+  it('shows the languages as flags with their own names, and every way to reach us', async () => {
+    const h = await text('/ka');
+    for (const l of LANGS) expect(h).toContain(`<symbol id="f-${l}"`);
+    expect(h).toContain('<use href="#f-ka"/></svg><span>ქართული</span>');
+    expect(h).toContain('<span>中文</span>');
+    for (const w of ['+995 599 36 15 80', 'WhatsApp', 'Telegram', 'Viber', 'WeChat', 'info@tomatrailers.com', 'action="/api/contact"', 'name="lang" value="ka"']) expect(h).toContain(w);
   });
 
   it('sends old pages to their section and makes unknown ones a real 404', async () => {
@@ -56,9 +64,24 @@ describe('the page', () => {
     expect(css.headers.get('cache-control')).toContain('immutable');
   });
 
-  it('no longer has the password admin or the contact form', async () => {
+  it('no longer has the password admin', async () => {
     expect((await get('/api/admin/login', { method: 'POST', headers: { origin: M }, body: '{"password":"admin-test"}' })).status).toBe(404);
-    expect((await get('/api/contact', { method: 'POST', headers: { origin: M }, body: '{}' })).status).toBe(404);
+  });
+
+  it('keeps a contact form message, comes back to the page, and refuses junk, robots and other sites', async () => {
+    const post = (fields, origin = M) => get('/api/contact', { method: 'POST', headers: { origin, 'cf-connecting-ip': '203.0.113.9' }, body: new URLSearchParams(fields) });
+    const ok = await post({ lang: 'ru', name: 'Ana', email: 'ana@example.com', phone: '+995 555', msg: 'Hello' });
+    expect(ok.status).toBe(303);
+    expect(ok.headers.get('location')).toBe(M + '/ru?sent=1#contact');
+    const row = await env.DB.prepare("SELECT name, email, msg, lang FROM messages WHERE email = 'ana@example.com'").first();
+    expect(row).toEqual({ name: 'Ana', email: 'ana@example.com', msg: 'Hello', lang: 'ru' });
+    expect((await post({ lang: 'ka', name: 'x', email: 'not-an-email', msg: 'y' })).headers.get('location')).toBe(M + '/ka?sent=0#contact');
+    await post({ name: 'bot', email: 'bot@example.com', msg: 'spam', web: 'http://spam' });
+    expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM messages WHERE email = 'bot@example.com'").first('n')).toBe(0);
+    expect((await post({ name: 'a', email: 'a@example.com', msg: 'b' }, 'https://evil.example')).status).toBe(403);
+    const back = await get('/ru?sent=1');
+    expect(back.headers.get('cache-control')).toBe('no-store');
+    expect(await back.text()).toContain('Сообщение отправлено');
   });
 });
 

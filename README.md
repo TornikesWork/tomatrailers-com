@@ -5,7 +5,8 @@ International brand site for TomaTrailers (cargo trailers and teardrop campers):
 - The Worker renders the page on the server in 6 languages: `/` (English), `/ka`, `/hy`, `/az`, `/ru`, `/zh` (`src/site/page.js`, style `public/site.css`). Raise `?v=` in both files when the style changes.
 - Texts, photos, links and models are edited from the panel at auth.tomatrailers.com through the `SiteContent` entrypoint (service binding; `src/site/content.js`). Saved versions are kept in D1 `site_content` (the last 30, for undo); photos in KV `IMAGES` under `u/`. Without any saved version the page shows `DEFAULTS`.
 - Old pages (`/cargo-trailers`, `/about`, …) redirect to their section; unknown paths are a 404; `/sitemap.xml`; `/privacy` stays (Google sign-in links to it).
-- The password admin (`/admin`, `/api/admin/*`) and the contact form are gone. Their tables `models` and `messages` stay; `ADMIN_PASSWORD`, `CONTACT_TO` and `CONTACT_FROM` are no longer read.
+- The password admin (`/admin`, `/api/admin/*`) is gone; `ADMIN_PASSWORD` is no longer read.
+- The contact form (src/site/contact.js) posts to `/api/contact` without JavaScript, keeps each message in `messages` (migration 0025) and mails it to the secret `CONTACT_TO` from `CONTACT_FROM` through the `MAILER` binding; at most 5 an hour per IP, plus a hidden field robots fill in.
 
 ## Local dev
 
