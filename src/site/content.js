@@ -278,4 +278,14 @@ export const site = {
     if (list.length) await env.DB.batch(list.map((id, i) => env.DB.prepare('UPDATE models SET sort=? WHERE id=?').bind(i, id)));
     return { ok: true, models: await listModels(env.DB, false) };
   },
+  /** Contact form messages, newest first, read only and without the sender's IP. A missing table is no messages. */
+  async messages(env, { limit } = {}) {
+    const n = Math.min(500, Math.max(1, Math.floor(Number(limit)) || 100));
+    try {
+      const { results } = await env.DB.prepare('SELECT id, name, email, phone, msg, lang, created FROM messages ORDER BY created DESC, id DESC LIMIT ?').bind(n).all();
+      return { messages: results || [] };
+    } catch {
+      return { messages: [] };
+    }
+  },
 };

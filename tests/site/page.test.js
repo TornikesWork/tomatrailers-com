@@ -79,6 +79,15 @@ describe('the page', () => {
     await post({ name: 'bot', email: 'bot@example.com', msg: 'spam', web: 'http://spam' });
     expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM messages WHERE email = 'bot@example.com'").first('n')).toBe(0);
     expect((await post({ name: 'a', email: 'a@example.com', msg: 'b' }, 'https://evil.example')).status).toBe(403);
+    await post({ lang: 'ka', name: 'Nino', email: 'nino@example.com', msg: 'Second' });
+    const list = (await site.messages(env, { limit: 1 })).messages;
+    expect(list).toHaveLength(1);
+    expect(list[0]).toMatchObject({ name: 'Nino', email: 'nino@example.com', msg: 'Second', lang: 'ka' });
+    expect(list[0]).not.toHaveProperty('ip');
+    expect((await site.messages(env, { limit: 'x' })).messages.length).toBeGreaterThanOrEqual(2);
+    await env.DB.exec('ALTER TABLE messages RENAME TO messages_away');
+    expect(await site.messages(env)).toEqual({ messages: [] });
+    await env.DB.exec('ALTER TABLE messages_away RENAME TO messages');
     const back = await get('/ru?sent=1');
     expect(back.headers.get('cache-control')).toBe('no-store');
     expect(await back.text()).toContain('Сообщение отправлено');
@@ -87,7 +96,7 @@ describe('the page', () => {
 
 describe('editing from the panel', () => {
   it('the Worker exports the entrypoint with every method', () => {
-    for (const m of ['get', 'save', 'history', 'restore', 'upload', 'saveModel', 'deleteModel', 'orderModels']) expect(typeof SiteContent.prototype[m]).toBe('function');
+    for (const m of ['get', 'save', 'history', 'restore', 'upload', 'saveModel', 'deleteModel', 'orderModels', 'messages']) expect(typeof SiteContent.prototype[m]).toBe('function');
   });
 
   it('starts from the defaults, saves, and the page shows the saved words', async () => {

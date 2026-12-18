@@ -110,6 +110,7 @@ export class SiteContent extends WorkerEntrypoint {
   saveModel(q) { return site.saveModel(this.env, q); }
   deleteModel(q) { return site.deleteModel(this.env, q); }
   orderModels(q) { return site.orderModels(this.env, q); }
+  messages(q) { return site.messages(this.env, q); }
 }
 
 /* ---------- router ---------- */
