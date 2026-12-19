@@ -7,12 +7,12 @@ export const pathOf = (lang) => (lang === 'en' ? '/' : '/' + lang);
 
 /** Words of the page itself; the rest comes from the content the panel edits. */
 const UI = {
-  en: { call: 'Call', mail: 'Email', lang: 'Language', privacy: 'Privacy', follow: 'Follow us', models: 'Models', gone: 'This page does not exist.', home: 'Go to the home page', skip: 'Skip to contacts', name: 'Your name', email: 'Email', phone: 'Phone (optional)', msg: 'Message', send: 'Send', sent: 'Thank you. Your message is sent, we will reply by email.', fail: 'The message was not sent. Please check the fields, or email or call us.', wechat: 'Find us in WeChat by this ID:', form: 'Write to us' },
-  ka: { call: 'დარეკვა', mail: 'ელფოსტა', lang: 'ენა', privacy: 'კონფიდენციალურობა', follow: 'გამოგვყევით', models: 'მოდელები', gone: 'ასეთი გვერდი არ არსებობს.', home: 'მთავარ გვერდზე გადასვლა', skip: 'კონტაქტებზე გადასვლა', name: 'თქვენი სახელი', email: 'ელფოსტა', phone: 'ტელეფონი (სურვილისამებრ)', msg: 'შეტყობინება', send: 'გაგზავნა', sent: 'გმადლობთ. შეტყობინება გაიგზავნა, ელფოსტით გიპასუხებთ.', fail: 'შეტყობინება ვერ გაიგზავნა. შეამოწმეთ ველები, ან მოგვწერეთ ელფოსტით ან დაგვირეკეთ.', wechat: 'WeChat-ში მოგვძებნეთ ამით:', form: 'მოგვწერეთ' },
-  hy: { call: 'Զանգել', mail: 'Էլ. փոստ', lang: 'Լեզու', privacy: 'Գաղտնիություն', follow: 'Հետևեք մեզ', models: 'Մոդելներ', gone: 'Այս էջը գոյություն չունի։', home: 'Գլխավոր էջ', skip: 'Անցնել կոնտակտներին', name: 'Ձեր անունը', email: 'Էլ. փոստ', phone: 'Հեռախոս (ըստ ցանկության)', msg: 'Հաղորդագրություն', send: 'Ուղարկել', sent: 'Շնորհակալություն։ Հաղորդագրությունն ուղարկված է, կպատասխանենք էլ. փոստով։', fail: 'Հաղորդագրությունը չուղարկվեց։ Ստուգեք դաշտերը, կամ գրեք էլ. փոստով կամ զանգահարեք։', wechat: 'Գտեք մեզ WeChat-ում այս ID-ով՝', form: 'Գրեք մեզ' },
-  az: { call: 'Zəng et', mail: 'E-poçt', lang: 'Dil', privacy: 'Məxfilik', follow: 'Bizi izləyin', models: 'Modellər', gone: 'Belə səhifə yoxdur.', home: 'Ana səhifəyə keçin', skip: 'Əlaqəyə keçin', name: 'Adınız', email: 'E-poçt', phone: 'Telefon (istəyə görə)', msg: 'Mesaj', send: 'Göndər', sent: 'Təşəkkür edirik. Mesajınız göndərildi, e-poçtla cavab verəcəyik.', fail: 'Mesaj göndərilmədi. Sahələri yoxlayın, və ya e-poçtla yazın, ya da zəng edin.', wechat: 'WeChat-da bizi bu ID ilə tapın:', form: 'Bizə yazın' },
-  ru: { call: 'Позвонить', mail: 'Почта', lang: 'Язык', privacy: 'Конфиденциальность', follow: 'Мы в соцсетях', models: 'Модели', gone: 'Такой страницы нет.', home: 'На главную', skip: 'Перейти к контактам', name: 'Ваше имя', email: 'Почта', phone: 'Телефон (необязательно)', msg: 'Сообщение', send: 'Отправить', sent: 'Спасибо. Сообщение отправлено, мы ответим по почте.', fail: 'Сообщение не отправлено. Проверьте поля, или напишите на почту, или позвоните.', wechat: 'Найдите нас в WeChat по этому ID:', form: 'Напишите нам' },
-  zh: { call: '致电', mail: '邮箱', lang: '语言', privacy: '隐私政策', follow: '关注我们', models: '型号', gone: '此页面不存在。', home: '返回首页', skip: '跳到联系方式', name: '您的姓名', email: '邮箱', phone: '电话（选填）', msg: '留言', send: '发送', sent: '谢谢！留言已发送，我们会通过邮件回复。', fail: '留言未发送。请检查填写内容，或发邮件、致电联系我们。', wechat: '在微信中搜索此 ID 添加我们：', form: '给我们留言' },
+  en: { range: 'What we build', rights: 'All rights reserved.', call: 'Call', mail: 'Email', lang: 'Language', privacy: 'Privacy', follow: 'Follow us', models: 'Models', gone: 'This page does not exist.', home: 'Go to the home page', skip: 'Skip to contacts', name: 'Your name', email: 'Email', phone: 'Phone (optional)', msg: 'Message', send: 'Send', sent: 'Thank you. Your message is sent, we will reply by email.', fail: 'The message was not sent. Please check the fields, or email or call us.', wechat: 'Find us in WeChat by this ID:', form: 'Write to us' },
+  ka: { range: 'ჩვენი წარმოება', rights: 'ყველა უფლება დაცულია.', call: 'დარეკვა', mail: 'ელფოსტა', lang: 'ენა', privacy: 'კონფიდენციალურობა', follow: 'გამოგვყევით', models: 'მოდელები', gone: 'ასეთი გვერდი არ არსებობს.', home: 'მთავარ გვერდზე გადასვლა', skip: 'კონტაქტებზე გადასვლა', name: 'თქვენი სახელი', email: 'ელფოსტა', phone: 'ტელეფონი (სურვილისამებრ)', msg: 'შეტყობინება', send: 'გაგზავნა', sent: 'გმადლობთ. შეტყობინება გაიგზავნა, ელფოსტით გიპასუხებთ.', fail: 'შეტყობინება ვერ გაიგზავნა. შეამოწმეთ ველები, ან მოგვწერეთ ელფოსტით ან დაგვირეკეთ.', wechat: 'WeChat-ში მოგვძებნეთ ამით:', form: 'მოგვწერეთ' },
+  hy: { range: 'Մեր արտադրանքը', rights: 'Բոլոր իրավունքները պաշտպանված են։', call: 'Զանգել', mail: 'Էլ. փոստ', lang: 'Լեզու', privacy: 'Գաղտնիություն', follow: 'Հետևեք մեզ', models: 'Մոդելներ', gone: 'Այս էջը գոյություն չունի։', home: 'Գլխավոր էջ', skip: 'Անցնել կոնտակտներին', name: 'Ձեր անունը', email: 'Էլ. փոստ', phone: 'Հեռախոս (ըստ ցանկության)', msg: 'Հաղորդագրություն', send: 'Ուղարկել', sent: 'Շնորհակալություն։ Հաղորդագրությունն ուղարկված է, կպատասխանենք էլ. փոստով։', fail: 'Հաղորդագրությունը չուղարկվեց։ Ստուգեք դաշտերը, կամ գրեք էլ. փոստով կամ զանգահարեք։', wechat: 'Գտեք մեզ WeChat-ում այս ID-ով՝', form: 'Գրեք մեզ' },
+  az: { range: 'İstehsalımız', rights: 'Bütün hüquqlar qorunur.', call: 'Zəng et', mail: 'E-poçt', lang: 'Dil', privacy: 'Məxfilik', follow: 'Bizi izləyin', models: 'Modellər', gone: 'Belə səhifə yoxdur.', home: 'Ana səhifəyə keçin', skip: 'Əlaqəyə keçin', name: 'Adınız', email: 'E-poçt', phone: 'Telefon (istəyə görə)', msg: 'Mesaj', send: 'Göndər', sent: 'Təşəkkür edirik. Mesajınız göndərildi, e-poçtla cavab verəcəyik.', fail: 'Mesaj göndərilmədi. Sahələri yoxlayın, və ya e-poçtla yazın, ya da zəng edin.', wechat: 'WeChat-da bizi bu ID ilə tapın:', form: 'Bizə yazın' },
+  ru: { range: 'Что мы производим', rights: 'Все права защищены.', call: 'Позвонить', mail: 'Почта', lang: 'Язык', privacy: 'Конфиденциальность', follow: 'Мы в соцсетях', models: 'Модели', gone: 'Такой страницы нет.', home: 'На главную', skip: 'Перейти к контактам', name: 'Ваше имя', email: 'Почта', phone: 'Телефон (необязательно)', msg: 'Сообщение', send: 'Отправить', sent: 'Спасибо. Сообщение отправлено, мы ответим по почте.', fail: 'Сообщение не отправлено. Проверьте поля, или напишите на почту, или позвоните.', wechat: 'Найдите нас в WeChat по этому ID:', form: 'Напишите нам' },
+  zh: { range: '我们的产品', rights: '版权所有。', call: '致电', mail: '邮箱', lang: '语言', privacy: '隐私政策', follow: '关注我们', models: '型号', gone: '此页面不存在。', home: '返回首页', skip: '跳到联系方式', name: '您的姓名', email: '邮箱', phone: '电话（选填）', msg: '留言', send: '发送', sent: '谢谢！留言已发送，我们会通过邮件回复。', fail: '留言未发送。请检查填写内容，或发邮件、致电联系我们。', wechat: '在微信中搜索此 ID 添加我们：', form: '给我们留言' },
 };
 
 /** Only the letters a language needs: Georgian, Armenian and Chinese pages do not download Latin display fonts and the other way round. */
@@ -35,31 +35,6 @@ const pretty = (tel) => {
 /* ---------- drawings ---------- */
 export const LOGO_MARK = `<svg class="mark" viewBox="0 0 64 40" aria-hidden="true"><path d="M6 32C6 15 17 5 33 5c13 0 23 9 25 21l1 6z" fill="currentColor"/><path d="M14 27c1-9 8-15 17-15" fill="none" stroke="var(--logo-cut,#13293D)" stroke-width="3.2" stroke-linecap="round"/><circle cx="37" cy="33" r="6.2" fill="#FF4B2B"/><circle cx="37" cy="33" r="2.2" fill="var(--logo-cut,#13293D)"/><path d="M6 32H1" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>`;
 
-// Two layers of one landscape: the name stands between them, so the near ridge passes in front of its letters.
-const SVG = (cls) => `<svg class="land ${cls}" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMax slice" aria-hidden="true">`;
-const heroBack = () => `${SVG('back')}
-<defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0F2233"/><stop offset=".55" stop-color="#1D3B54"/><stop offset=".86" stop-color="#6E5A5C"/><stop offset="1" stop-color="#D88A64"/></linearGradient></defs>
-<rect class="sky" width="1600" height="900" fill="url(#sky)"/>
-<circle class="sun" cx="1170" cy="560" r="92" fill="#FF4B2B"/>
-<g class="far"><path d="M0 640 L120 560 L190 600 L300 470 L360 520 L430 430 L520 540 L600 500 L700 380 L770 450 L850 400 L960 520 L1040 470 L1130 560 L1230 450 L1320 520 L1420 430 L1520 540 L1600 500 V900 H0Z" fill="#2A4A63"/>
-<path d="M430 430 L470 482 L448 474 L430 490 L414 470Z M1420 430 L1458 474 L1436 466 L1420 482 L1402 462Z M1230 450 L1262 488 L1244 482 L1228 494 L1212 478Z" fill="#E6EDF1" opacity=".9"/></g>
-</svg>`;
-const heroFront = () => `${SVG('front')}<g class="near"><path d="M0 720 L140 650 L260 690 L380 610 L520 680 L640 640 L780 700 L920 630 L1060 690 L1200 640 L1340 700 L1480 650 L1600 690 V900 H0Z" fill="#183247"/></g>
-<path d="M0 790 Q400 770 800 785 T1600 780 V900 H0Z" fill="#0F2233"/>
-<path class="road" d="M0 812 Q400 792 800 807 T1600 802" fill="none" stroke="#FF4B2B" stroke-width="3" stroke-dasharray="26 22" opacity=".75"/>
-<g class="rig"><g transform="translate(820 694)">
- <path d="M10 96 C10 40 52 12 104 14 C150 16 182 50 188 96 Z" fill="#E6EDF1"/>
- <path d="M150 22 C172 36 186 62 188 96 H158 C158 66 152 42 136 26Z" fill="#B9C6CE"/>
- <rect x="64" y="46" width="34" height="40" rx="12" fill="#B9C6CE"/><ellipse cx="136" cy="54" rx="15" ry="11" fill="#1D3B54"/>
- <rect x="4" y="94" width="190" height="6" rx="3" fill="#0B1A27"/><circle cx="112" cy="104" r="15" fill="#0B1A27"/><circle cx="112" cy="104" r="5" fill="#8B98A2"/>
- <path d="M10 96 L-34 88" stroke="#0B1A27" stroke-width="5" stroke-linecap="round"/></g>
- <g transform="translate(590 712)"><path d="M8 78 V46 C8 38 14 34 22 33 L52 30 L80 6 C84 2 88 1 94 1 H168 C176 1 180 5 182 12 L190 46 V78 Z" fill="#2A4A63"/>
- <path d="M60 31 L84 10 H118 V31Z M126 10 H164 C168 10 171 12 172 16 L177 31 H126Z" fill="#0F2233" opacity=".85"/><rect x="2" y="70" width="194" height="10" rx="4" fill="#0B1A27"/>
- <rect x="8" y="44" width="10" height="7" rx="2" fill="#F3E3B0"/><rect x="184" y="44" width="8" height="10" rx="2" fill="#FF4B2B"/>
- <circle cx="50" cy="82" r="17" fill="#0B1A27"/><circle cx="50" cy="82" r="6" fill="#8B98A2"/><circle cx="152" cy="82" r="17" fill="#0B1A27"/><circle cx="152" cy="82" r="6" fill="#8B98A2"/></g>
-</g>
-</g></svg>`;
-
 const cargoArt = () => `<svg viewBox="0 0 520 300" aria-hidden="true"><path d="M30 262 H500" stroke="#13293D" stroke-width="2" opacity=".25"/>
 <rect x="70" y="70" width="330" height="168" rx="10" fill="#13293D"/><rect x="70" y="70" width="330" height="12" rx="6" fill="#FF4B2B"/>
 <path d="M98 102 H372 M98 140 H372 M98 178 H372 M98 216 H372" stroke="#2A4A63" stroke-width="2"/><rect x="330" y="98" width="46" height="124" rx="4" fill="none" stroke="#5E7C93" stroke-width="2"/><circle cx="366" cy="160" r="3" fill="#E6EDF1"/>
@@ -74,6 +49,25 @@ const camperArt = () => `<svg viewBox="0 0 520 300" aria-hidden="true"><path d="
 <ellipse cx="300" cy="136" rx="30" ry="21" fill="#E4ECF0" opacity=".9"/><path d="M110 190 C120 140 160 104 210 96" stroke="#E6EDF1" stroke-width="4" fill="none" opacity=".55" stroke-linecap="round"/>
 <rect x="70" y="228" width="384" height="10" rx="4" fill="#0B1A27"/><path d="M78 226 L28 240 H14" stroke="#0B1A27" stroke-width="8" stroke-linecap="round" fill="none"/><circle cx="18" cy="240" r="7" fill="#0B1A27"/>
 <path d="M240 234 a42 42 0 0 1 84 0" fill="#E4ECF0"/><circle cx="282" cy="244" r="30" fill="#0B1A27"/><circle cx="282" cy="244" r="11" fill="#8B98A2"/><path d="M252 232 a30 30 0 0 1 60 0" stroke="#FF4B2B" stroke-width="5" fill="none"/></svg>`;
+
+const motoArt = () => `<svg viewBox="0 0 520 300" aria-hidden="true"><path d="M30 262 H500" stroke="#13293D" stroke-width="2" opacity=".25"/>
+<circle cx="172" cy="166" r="34" fill="none" stroke="#13293D" stroke-width="11"/><circle cx="352" cy="166" r="34" fill="none" stroke="#13293D" stroke-width="11"/>
+<circle cx="172" cy="166" r="6" fill="#5E7C93"/><circle cx="352" cy="166" r="6" fill="#5E7C93"/>
+<path d="M172 166 L224 124 H298 L352 166" fill="none" stroke="#2A4A63" stroke-width="8" stroke-linejoin="round"/>
+<rect x="232" y="126" width="46" height="30" rx="7" fill="#5E7C93"/><path d="M196 118 C206 100 226 96 246 98 H262 C282 96 296 102 304 110 L296 126 H206Z" fill="#13293D"/>
+<path d="M352 166 L326 84 M314 80 H340" stroke="#13293D" stroke-width="7" stroke-linecap="round" fill="none"/><path d="M262 98 C272 86 288 84 300 92" stroke="#FF4B2B" stroke-width="5" fill="none" stroke-linecap="round"/>
+<path d="M398 204 V176 L424 204Z" fill="#2A4A63"/><rect x="92" y="202" width="344" height="8" rx="3" fill="#FF4B2B"/><rect x="88" y="210" width="352" height="12" rx="3" fill="#0B1A27"/>
+<path d="M92 216 L40 234 H24" stroke="#0B1A27" stroke-width="8" stroke-linecap="round" fill="none"/><circle cx="28" cy="234" r="7" fill="#0B1A27"/>
+<path d="M226 222 a40 40 0 0 1 80 0" fill="#E4ECF0"/><circle cx="266" cy="236" r="28" fill="#0B1A27"/><circle cx="266" cy="236" r="10" fill="#8B98A2"/></svg>`;
+
+const tentArt = () => `<svg viewBox="0 0 520 300" aria-hidden="true"><path d="M30 262 H500" stroke="#13293D" stroke-width="2" opacity=".25"/>
+<path d="M76 176 V122 C76 98 94 84 120 84 H350 C376 84 394 98 394 122 V176Z" fill="#5E7C93"/>
+<path d="M156 86 V174 M236 86 V174 M316 86 V174" stroke="#4A6A82" stroke-width="3"/><path d="M76 122 C76 98 94 84 120 84 H350 C376 84 394 98 394 122" fill="none" stroke="#2A4A63" stroke-width="4"/>
+${[112, 196, 276, 356].map((x) => `<rect x="${x}" y="166" width="10" height="20" rx="2" fill="#FF4B2B"/>`).join('')}
+<rect x="70" y="174" width="330" height="56" rx="5" fill="#13293D"/><path d="M84 202 H386" stroke="#2A4A63" stroke-width="2"/>
+<rect x="392" y="190" width="10" height="16" rx="2" fill="#FF4B2B"/><rect x="66" y="228" width="338" height="10" rx="3" fill="#0B1A27"/>
+<path d="M70 232 L20 246 H8" stroke="#0B1A27" stroke-width="8" stroke-linecap="round" fill="none"/><circle cx="12" cy="246" r="7" fill="#0B1A27"/>
+<path d="M200 236 a40 40 0 0 1 80 0" fill="#E4ECF0"/><circle cx="240" cy="246" r="30" fill="#0B1A27"/><circle cx="240" cy="246" r="11" fill="#8B98A2"/></svg>`;
 
 const ICON = {
   wa: 'M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm5.3 14.1c-.2.6-1.3 1.2-1.8 1.3-.5 0-1 .2-3.3-.7-2.8-1.1-4.5-3.9-4.7-4.1-.1-.2-1.1-1.5-1.1-2.9s.7-2.1 1-2.4c.3-.3.6-.4.8-.4h.6c.2 0 .4 0 .6.5l.9 2.1c.1.2.1.4 0 .6l-.4.6-.4.5c-.1.1-.3.3-.1.6.1.3.6 1.1 1.4 1.8 1 .9 1.8 1.1 2.1 1.3.3.1.4.1.6-.1l.8-1c.2-.3.4-.2.6-.1l2 1c.3.1.5.2.5.3.1.2.1.6-.1 1.1z',
@@ -117,12 +111,12 @@ const langLink = (l, lang) => `<a href="${pathOf(l)}" hreflang="${l}" lang="${l}
 function head({ lang, title, description, path, noindex }) {
   const alt = LANGS.map((l) => `<link rel="alternate" hreflang="${l}" href="${ORIGIN}${pathOf(l)}">`).join('');
   // The name is set in Unbounded in every language; pages in other scripts load only its letters of "Toma Trailers".
-  const brand = FONTS[lang].includes('Unbounded') ? '' : '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Unbounded:wght@700&text=TomaTrailers404&display=swap">';
+  const brand = FONTS[lang].includes('Unbounded') ? '' : '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Unbounded:wght@700&text=TomaTrailers404.ge&display=swap">';
   const fonts = `<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>${FONTS[lang] ? `<link rel="stylesheet" href="https://fonts.googleapis.com/css2?${FONTS[lang]}&display=swap">` : ''}${brand}`;
   return `<!DOCTYPE html><html lang="${lang}" data-lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>${esc(title)}</title><meta name="description" content="${esc(description)}">${noindex ? '<meta name="robots" content="noindex">' : `<link rel="canonical" href="${ORIGIN}${path}">${alt}<link rel="alternate" hreflang="x-default" href="${ORIGIN}/">`}
 <meta name="theme-color" content="#0F2233"><meta property="og:type" content="website"><meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(description)}"><meta property="og:url" content="${ORIGIN}${path}"><meta property="og:site_name" content="Toma Trailers">
-<link rel="icon" href="/favicon.svg" type="image/svg+xml">${fonts}<link rel="stylesheet" href="/site.css?v=6"></head>`;
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">${fonts}<link rel="stylesheet" href="/site.css?v=7"></head>`;
 }
 
 function langMenu(lang, u) {
@@ -131,19 +125,23 @@ function langMenu(lang, u) {
 
 const waLink = (c) => `https://wa.me/${c.phone.slice(1)}`;
 
-function product(id, part, d, lang, u, models, art) {
-  const title = pick(part.title, lang, d.title), photo = part.image;
-  const list = models.length ? `<div class="models" aria-label="${esc(u.models)}">${models.map((m) => {
+/** One of the four products: its photo from the panel, or a drawing until there is one. */
+function item(id, part, d, lang, art) {
+  const title = pick(part.title, lang, d.title);
+  return `<li class="item" id="${id}"><figure>${part.image ? `<img src="${esc(part.image)}" alt="${esc(title)}" loading="lazy" decoding="async">` : art()}</figure><h3>${esc(title)}</h3><p>${esc(pick(part.text, lang, d.text))}</p></li>`;
+}
+
+function modelList(models, lang, u) {
+  if (!models.length) return '';
+  return `<div class="models" aria-label="${esc(u.models)}">${models.map((m) => {
     const t = m.t[lang] || m.t.en || Object.values(m.t)[0] || {};
-    const feats = String(t.f || '').split('\n').map((s) => s.trim()).filter(Boolean);
+    const feats = String(t.f || '').split('\n').map((x) => x.trim()).filter(Boolean);
     return `<article class="model">${m.img[0] ? `<img src="${esc(m.img[0])}" alt="${esc(t.n)}" loading="lazy" decoding="async">` : ''}<h4>${esc(t.n)}</h4>${t.d ? `<p>${esc(t.d)}</p>` : ''}${feats.length ? `<ul>${feats.map((f) => `<li>${esc(f)}</li>`).join('')}</ul>` : ''}</article>`;
-  }).join('')}</div>` : '';
-  return `<section class="product" id="${id}"><div class="wrap"><div class="pic">${photo ? `<img src="${esc(photo)}" alt="${esc(title)}" loading="lazy" decoding="async">` : art()}</div>
-<div class="copy"><h2>${esc(title)}</h2>${para(pick(part.text, lang, d.text))}</div></div>${list ? `<div class="wrap">${list}</div>` : ''}</section>`;
+  }).join('')}</div>`;
 }
 
 function footer(lang, u) {
-  return `<footer><div class="wrap"><span class="brand">${LOGO_MARK}Toma Trailers LLC</span><nav aria-label="${esc(u.lang)}">${LANGS.map((l) => langLink(l, lang)).join('')}</nav><a href="/privacy">${esc(u.privacy)}</a><small>© ${new Date().getUTCFullYear()}</small></div></footer>`;
+  return `<footer><div class="wrap"><span class="brand">${LOGO_MARK}Toma Trailers</span><nav aria-label="${esc(u.lang)}">${LANGS.map((l) => langLink(l, lang)).join('')}</nav><a href="/privacy">${esc(u.privacy)}</a><small>© ${Math.max(2027, new Date().getUTCFullYear())} Toma Trailers LLC. ${esc(u.rights)}</small></div></footer>`;
 }
 
 /** The whole page in one language. */
@@ -152,18 +150,19 @@ export function renderPage(lang, content, models = [], { note = '' } = {}) {
   const title = pick(C.seo.title, lang, D.seo.title), description = pick(C.seo.description, lang, D.seo.description);
   const social = [['facebook', 'fb', 'Facebook'], ['instagram', 'ig', 'Instagram'], ['tiktok', 'tt', 'TikTok'], ['youtube', 'yt', 'YouTube']].filter(([k]) => c[k]);
   const org = { '@context': 'https://schema.org', '@type': 'Organization', name: 'Toma Trailers', url: ORIGIN + '/', telephone: c.phone, email: c.email, logo: ORIGIN + '/logo.svg', ...(social.length ? { sameAs: social.map(([k]) => c[k]) } : {}) };
-  const store = C.store.show ? `<section class="store"><div class="wrap"><p>${esc(pick(C.store.text, lang, D.store.text))}</p><a class="btn" href="${esc(C.store.url)}">${esc(pick(C.store.button, lang, D.store.button))}</a></div></section>` : '';
-  const aboutImgs = C.about.images.length ? `<div class="strip">${C.about.images.map((s) => `<img src="${esc(s)}" alt="" loading="lazy" decoding="async">`).join('')}</div>` : '';
+  const H = { ...D.hero, ...C.hero };
+  const store = C.store.show ? `<a class="store" href="${esc(C.store.url)}" rel="noopener">${LOGO_MARK}<span><b>${esc(pick(C.store.button, lang, D.store.button))}</b><small>${esc(pick(C.store.text, lang, D.store.text))}</small></span></a>` : '';
+  const aboutImgs = C.about.images.length ? `<div class="strip">${C.about.images.map((x) => `<img src="${esc(x)}" alt="" loading="lazy" decoding="async">`).join('')}</div>` : '';
   return `${head({ lang, title, description, path: pathOf(lang) })}<body>${FLAG_SPRITE}
 <a class="skip" href="#contact">${esc(u.skip)}</a>
-<header class="hero"><div class="top"><a class="logo" href="${pathOf(lang)}" aria-label="Toma Trailers">${LOGO_MARK}</a>${langMenu(lang, u)}</div>
-${C.hero.image ? `<img class="photo" src="${esc(C.hero.image)}" alt="" fetchpriority="high">` : heroBack()}
-<div class="words"><p>${esc(pick(C.hero.text, lang, D.hero.text))}</p><h1><span>Toma</span> <span>Trailers</span></h1></div>${C.hero.image ? '' : heroFront()}</header>
+<header class="hero"><div class="top wrap"><a class="logo" href="${pathOf(lang)}">${LOGO_MARK}<span>Toma Trailers</span></a>${langMenu(lang, u)}</div>
+<div class="claim wrap"><h1>${esc(pick(H.title, lang, D.hero.title))}</h1><p>${esc(pick(H.text, lang, D.hero.text))}</p><a class="btn" href="#contact">${esc(pick(C.contact.title, lang, D.contact.title))}</a></div>
+${H.image ? `<div class="wrap"><img class="photo" src="${esc(H.image)}" alt="" fetchpriority="high"></div>` : ''}</header>
 <main>
-${product('cargo', C.cargo, D.cargo, lang, u, models.filter((m) => m.cat === 'cargo'), cargoArt)}
-${product('campers', C.campers, D.campers, lang, u, models.filter((m) => m.cat === 'camper'), camperArt)}
-<section class="about" id="about"><div class="wrap"><h2>${esc(pick(C.about.title, lang, D.about.title))}</h2><div class="lede">${para(pick(C.about.text, lang, D.about.text))}</div>${aboutImgs}</div></section>
-${store}
+<section class="range" aria-labelledby="range-h"><div class="wrap"><h2 id="range-h">${esc(u.range)}</h2><ul class="items">
+${item('cargo', C.cargo, D.cargo, lang, cargoArt)}${item('moto', C.moto, D.moto, lang, motoArt)}${item('tent', C.tent, D.tent, lang, tentArt)}${item('campers', C.campers, D.campers, lang, camperArt)}
+</ul>${modelList(models, lang, u)}</div></section>
+<section class="about" id="about"><div class="wrap"><div><h2>${esc(pick(C.about.title, lang, D.about.title))}</h2><div class="lede">${para(pick(C.about.text, lang, D.about.text))}</div></div>${store}</div>${aboutImgs ? `<div class="wrap">${aboutImgs}</div>` : ''}</section>
 <section class="contact" id="contact"><div class="wrap"><div class="reach"><h2>${esc(pick(C.contact.title, lang, D.contact.title))}</h2>${para(pick(C.contact.text, lang, D.contact.text))}
 <ul class="ways"><li><a href="tel:${esc(c.phone)}" style="--c:#FF4B2B" aria-label="${esc(u.call)} ${esc(pretty(c.phone))}">${icon('ph')}${esc(pretty(c.phone))}</a></li>${c.whatsapp ? `<li><a href="${esc(waLink(c))}" rel="noopener" style="--c:#25D366">${icon('wa')}WhatsApp</a></li>` : ''}${c.telegram ? `<li><a href="https://t.me/${esc(c.phone)}" rel="noopener" style="--c:#2AABEE">${icon('tg')}Telegram</a></li>` : ''}${c.viber ? `<li><a href="viber://chat?number=%2B${esc(c.phone.slice(1))}" style="--c:#7360F2">${icon('vb')}Viber</a></li>` : ''}${c.wechat ? `<li><details class="wechat" style="--c:#07C160"><summary>${icon('wc')}WeChat</summary><p lang="${lang}">${esc(u.wechat)} <b lang="en">${esc(c.wechat)}</b></p></details></li>` : ''}<li><a href="mailto:${esc(c.email)}" style="--c:#E6EDF1">${icon('ml')}${esc(c.email)}</a></li></ul>
 ${social.length ? `<ul class="social" aria-label="${esc(u.follow)}">${social.map(([k, i, n]) => `<li><a href="${esc(c[k])}" rel="noopener" aria-label="${n}">${icon(i)}</a></li>`).join('')}</ul>` : ''}</div>

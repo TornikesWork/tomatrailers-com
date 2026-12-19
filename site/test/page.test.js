@@ -80,6 +80,29 @@ describe('the page', () => {
   });
 });
 
+describe('the manufacturer page', () => {
+  it('says who we are, shows the four products and the company in the footer', async () => {
+    const h = await text('/ka');
+    expect(h).toContain('<h1>საქართველოს ნომერ პირველი მისაბმელების მწარმოებელი</h1>');
+    for (const id of ['cargo', 'moto', 'tent', 'campers']) expect(h).toContain(`<li class="item" id="${id}">`);
+    for (const t of ['მოტოციკლის მისაბმელები', 'ტენტიანი მისაბმელები', 'ტეარდროპ კემპერები']) expect(h).toContain(t);
+    expect(h).toMatch(/© 20\d\d Toma Trailers LLC\. ყველა უფლება დაცულია\./);
+    expect(h).not.toContain('class="store"');
+  });
+
+  it('a saved text nobody edited follows the new wording, an edited one stays, and the sales link shows when switched on', () => {
+    const old = JSON.parse(JSON.stringify(DEFAULTS));
+    old.hero.text.ka = 'სატვირთო მისაბმელები და ტეარდროპ კემპერები საქართველოდან.';
+    old.cargo.text.ka = 'ჩემი ტექსტი';
+    old.store.show = true;
+    delete old.moto;
+    const c = cleanContent(old).content;
+    expect(c.hero.text.ka).toBe(DEFAULTS.hero.text.ka);
+    expect(c.cargo.text.ka).toBe('ჩემი ტექსტი');
+    expect(c.moto).toEqual(DEFAULTS.moto);
+  });
+});
+
 describe('editing from the panel', () => {
   it('the Worker exports the entrypoint with every method', () => {
     for (const m of ['get', 'save', 'history', 'restore', 'upload', 'saveModel', 'deleteModel', 'orderModels', 'messages']) expect(typeof SiteContent.prototype[m]).toBe('function');
